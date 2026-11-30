@@ -36,7 +36,7 @@ function readCollection(name) {
 const areas = readCollection('A');
 const stock = readCollection('stockData');
 const docs = new Map();
-for (const [code, a] of Object.entries(areas)) {
+for (const [code, a] of Object.entries(areas).flatMap(([code,a])=>[[code,a],...(a.cycleHistory||[]).map(x=>[code,x.data])])) {
   for (const name of [a.fieldPdf, a.fieldPdfSource,
     ...Object.values(a.fieldPdfHistory || {})].filter(Boolean)) {
     if (!/^[a-z0-9_.-]+\.pdf$/i.test(name))
