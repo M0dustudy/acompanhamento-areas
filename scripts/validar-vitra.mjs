@@ -79,12 +79,33 @@ try {
   }
   assert(html.includes('area-harvest-history'), 'Cartão finalizado sem histórico de colheita');
 
+  const cycles = Object.entries(areas).flatMap(([code,a])=>[
+    {code,id:a.cycleId,data:a,rows:null,current:true},
+    ...(a.cycleHistory||[]).map(x=>({code,id:x.id,data:x.data,rows:x.rows,current:false,status:x.status}))
+  ]);
+  unique(cycles.map(x=>x.id),'Identificador de ciclo produtivo');
+  for(const x of cycles){
+    assert(typeof x.id==='string' && x.id.startsWith(x.code+'-'),'Ciclo sem identificação: '+x.code);
+    assert(x.data.cycleId===x.id,'Identificação divergente: '+x.id);
+    if(!x.current)assert(x.status==='fim' && x.rows && !x.data.cycleHistory,'Histórico inválido: '+x.id);
+    if(!x.id.includes('-LEGADO-')){
+      assert(/^\d{2}\/\d{2}\/\d{4}$/.test(x.data.cyclePoda||''),'Poda não documentada em novo ciclo: '+x.id);
+      for(const row of x.data.t||[])assert(/^\d{2}\/\d{2}\/\d{4}(?:\s*·\s*registro adicional)?$/.test(row[0]),'Titulação sem ano: '+x.id+' '+row[0]);
+      for(const row of x.data.r||[])assert(/\d{2}\/\d{2}\/\d{4}/.test(row[0]),'Recepção sem ano: '+x.id+' '+row[0]);
+    }
+    if(x.rows)for(const [date,item] of Object.entries(x.rows))assert(Array.isArray(item.rows)&&item.rows.length>0,'Medição histórica inválida: '+x.id+' '+date);
+  }
+  for(const [key,item] of Object.entries(titulacoes)){
+    const prefix=key.split('|')[0],cycle=cycles.find(x=>x.current&&(x.id.includes('-LEGADO-')?x.code:x.id)===prefix);
+    assert(Boolean(cycle),'Titulação sem ciclo atual: '+key);
+    if(cycle&&!cycle.id.includes('-LEGADO-'))assert(item.poda===cycle.data.cyclePoda,'Poda da titulação diverge do ciclo: '+key);
+  }
   const recepcoes = [];
   const fieldRefs = new Set();
-  for (const [code, area] of Object.entries(areas)) {
+  for (const {code,id:cycleId,data:area} of cycles) {
     for (const [i, rec] of (area.r || []).entries()) {
       assert(Array.isArray(rec) && rec.length >= 4, 'Recepção incompleta: ' + code + ' #' + i);
-      if (Array.isArray(rec)) recepcoes.push(code + '|' + String(rec[0]));
+      if (Array.isArray(rec)) recepcoes.push(cycleId + '|' + String(rec[0]));
     }
     for (const file of [area.fieldPdf, area.fieldPdfSource,
       ...Object.values(area.fieldPdfHistory || {})].filter(Boolean)) {
@@ -99,7 +120,9 @@ try {
       'Titulação sem medições originais: ' + key);
   }
 
-  const amostra208A=titulacoes['208A|21/11'];
+  const ciclo208A=cycles.find(x=>x.id==='208A-LEGADO-2026');
+  const amostra208A=ciclo208A?.current?titulacoes['208A|21/11']:ciclo208A?.rows?.['21/11'];
+  const historico208A=ciclo208A?.data;
   assert(Boolean(amostra208A) && amostra208A.tipoAmostragem==='ruas_em_colheita',
     'Titulação da 208A em 21/11 deve preservar amostragem das ruas em colheita');
   assert(amostra208A.rows.length===5 && amostra208A.rows[0][0]==='1 a 5',
@@ -108,11 +131,11 @@ try {
     'A condição da fruta no arquivo original precisa ser mantida nos dados');
   assert(amostra208A.observacaoRisco==='A área apresenta grande quantidade de cachos translúcidos.',
     'Falta a observação de cachos translúcidos');
-  assert((areas['208A']?.t||[]).filter(row=>row[0]==='21/11').length===1,
+  assert((historico208A?.t||[]).filter(row=>row[0]==='21/11').length===1,
     'Titulação duplicada ou ausente para 208A em 21/11');
-  assert(areas['208A'].t.find(row=>row[0]==='21/11')[1].includes('Ruas em colheita: Brix 13,80 · Acidez 0,422 · Ratio 33,20'),
+  assert(historico208A.t.find(row=>row[0]==='21/11')[1].includes('Ruas em colheita: Brix 13,80 · Acidez 0,422 · Ratio 33,20'),
     'Médias da titulação representativa incorretas');
-  assert(areas['208A'].t.find(row=>row[0]==='21/11')[1].includes('cachos translúcidos'),
+  assert(historico208A.t.find(row=>row[0]==='21/11')[1].includes('cachos translúcidos'),
     'Observação precisa constar no resumo da titulação');
 
   assert(Array.isArray(estoque), 'Estoque precisa ser uma lista');
