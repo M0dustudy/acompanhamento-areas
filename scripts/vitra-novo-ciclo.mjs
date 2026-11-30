@@ -48,7 +48,7 @@ export function planCycle(html,code,poda,previsao=""){
  const check=collection(result,"A").data[code];
  if(JSON.stringify(check.cycleHistory.at(-1).data)!==JSON.stringify(snapshot)||JSON.stringify(check.cycleHistory.at(-1).rows)!==JSON.stringify(rows))throw Error("Histórico não preservado.");
  if(collection(result,"stockData").data.length!==collection(html,"stockData").data.length)throw Error("Estoque alterado.");
- new Script(result.match(/<script>([\s\S]*?)<\/script>/)[1]);
+ for(const m of result.matchAll(/<script>([\s\S]*?)<\/script>/g))new Script(m[1]);
  return {html:result,area:code,id,archive:archive.id,campo:snapshot.c?.length||0,titulacoes:snapshot.t?.length||0,recepcao:snapshot.r?.length||0,detalhes:Object.keys(rows).length};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
