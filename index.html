@@ -925,6 +925,9 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 #selectedArea .vitra-production-switch>select{width:100%;min-width:0;max-width:100%;padding:9px 7px;border:1px solid #b6c8bc;border-radius:9px;background:#f8fbf8;color:#234637;font:inherit;font-size:12px;line-height:1.4;text-overflow:ellipsis}
 #selectedArea .vitra-production-switch>small{font-size:11px;line-height:1.4;color:inherit;opacity:.85}
 @media(max-width:1050px){#selectedArea .area-identity>.vitra-production-switch{grid-column:1/-1!important;grid-row:auto!important}}
+
+#selectedArea .vitra-harvest-label{display:block;font-size:12px;font-weight:750;line-height:1.45;color:inherit;opacity:.85;margin:2px 0 0;min-width:0}
+@media(max-width:1050px){#selectedArea .area-identity>.vitra-harvest-label{grid-column:1/-1!important;grid-row:auto!important}}
 </style></head><body><div class="vitra-shell"><aside class="vitra-sidebar"><div class="sidebar-logo" onclick="showHome()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showHome()}" aria-label="Voltar à visão geral"><span class="sidebar-monogram" aria-hidden="true">V</span><div><strong>VITRA</strong><small>Inteligência e Rastreabilidade da Uva</small></div></div><div class="sidebar-label">NAVEGAÇÃO</div><nav class="cards" id="cards" aria-label="Módulos do VITRA"></nav></aside><main class="vitra-main"><div class="vitra-hero"><div class="hero-content"><span class="hero-eyebrow">VITRA • INTELIGÊNCIA E RASTREABILIDADE DA UVA</span><h1>Excelência em cada detalhe.</h1></div><div class="hero-seal" aria-hidden="true"><span>V</span><small>VITRA</small></div></div><div class="vitra-kpis" id="vitraKpis"></div><div class="panel" id="panel"><section class="vitra-home" id="vitraHome"><div class="home-welcome"><span class="home-overline">PAINEL DE CONTROLE</span><h2>Seu trabalho, em uma visão clara.</h2><p>Acompanhe avaliações, titulações, recepção e estoque em um só lugar.</p></div></section></div><footer class="vitra-footer">VITRA</footer></main></div>
 <script>
 const vitraAreaLastAppliedEvent=6;
@@ -1263,14 +1266,36 @@ function vitraCycleData(code){return vitraArchive(code)?.data||A[code]||{}}
 function vitraCurrentRows(code,date){const a=A[code]||{};const legacy=String(a.cycleId||"").includes("-LEGADO-");return titulacaoRuas[(legacy?code:a.cycleId)+"|"+date]}
 function vitraCycleRows(code,date){const archive=vitraArchive(code);return archive?archive.rows?.[date]:vitraCurrentRows(code,date)}
 function vitraSelectCycle(code,id){const root=A[code];if(!root||code!==ar)return;if(id!==root.cycleId&&(!vitraCanReadArchive()||!(root.cycleHistory||[]).some(x=>x.id===id)))return;vitraCycleSelection[code]=id;render()}
+function vitraProductionLabels(root,finished){
+ const history=Array.isArray(root.cycleHistory)?root.cycleHistory:[];
+ const entries=[...history.map(h=>({id:h.id,data:h.data||{},closed:true})),{id:root.cycleId,data:root,closed:finished}];
+ const counts=Object.create(null);
+ function harvestYear(d,closed){
+  const parse=(s,legacy)=>{const m=String(s||"").match(/(?:^|\D)(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?(?![\d/])/);if(!m)return null;const y=Number(m[3]||legacy),day=Number(m[1]),month=Number(m[2]);if(!y)return null;const dt=new Date(y,month-1,day);return dt.getFullYear()===y&&dt.getMonth()===month-1&&dt.getDate()===day?{year:y,time:dt.getTime()}:null};
+  const legacy=String(d.cycleId||"").match(/-LEGADO-(\d{4})$/)?.[1];
+  const start=parse(d.harvestStartDate,null);
+  if(start)return start.year;
+  const recep=(d.r||[]).map(x=>parse(x[0],legacy)).filter(Boolean).sort((a,b)=>a.time-b.time);
+  if(recep.length)return recep[0].year;
+  if(closed){const end=parse(d.finalizedDate,null);if(end)return end.year}
+  return null;
+ }
+ return entries.map(e=>{
+  const d=e.data,year=harvestYear(d,e.closed);
+  const partial=d.harvestClosureKind==="sem_colheita_integral";
+  if(!year)return {...e,year,label:e.closed?"Produção encerrada · colheita não documentada":"Produção atual"};
+  const ordinal=(counts[year]||0)+1;counts[year]=ordinal;
+  const word=["","Primeira","Segunda","Terceira","Quarta","Quinta","Sexta","Sétima","Oitava","Nona","Décima"][ordinal]||ordinal+"ª";
+  return {...e,year,ordinal,label:word+" colheita de "+year+(partial?" · parcial":"")};
+ });
+}
 function vitraCycleHeader(code){
  const root=A[code]||{},history=vitraCanReadArchive()?(root.cycleHistory||[]):[];
- if(!history.length)return "";
  const archive=vitraArchive(code),selected=archive?.id||root.cycleId;
- const validDate=v=>/^\d{2}\/\d{2}\/\d{4}$/.test(String(v||""))?v:"";
- const label=(h,i)=>{const d=h.data||{},end=validDate(d.finalizedDate)||validDate(d.harvestClosureDate)||validDate(d.areaFinalizationDate),start=validDate(d.harvestStartDate);
-  return "Colheita anterior "+(i+1)+(end?" · "+(d.harvestClosureKind==="sem_colheita_integral"?"Encerrada ":"Finalizada ")+end:start?" · Início "+start:"")};
- const opts=[{id:root.cycleId,label:st==="fim"?"Última colheita":"Produção atual"},...history.map((h,i)=>({id:h.id,label:label(h,i)})).reverse()];
+ const labels=vitraProductionLabels(history.length===((root.cycleHistory||[]).length)?root:{...root,cycleHistory:[]},st==="fim");
+ const current=labels[labels.length-1];
+ if(!history.length)return st==="fim"?'<small class="vitra-harvest-label">'+esc(current.label)+'</small>':"";
+ const opts=[{id:current.id,label:st==="fim"?current.label:current.year?current.label+" · atual":"Produção atual"},...labels.slice(0,-1).reverse()];
  return '<label class="vitra-production-switch"><span>Histórico de colheitas</span><select aria-label="Selecionar produção da área '+esc(code)+'" onchange="vitraSelectCycle(\''+esc(code)+'\',this.value)">'+opts.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===selected?'selected':'')+'>'+esc(x.label)+'</option>').join("")+'</select>'+(archive?'<small>Produção anterior · somente consulta</small>':'')+'</label>';
 }
 
