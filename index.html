@@ -1270,23 +1270,34 @@ function vitraProductionLabels(root,finished){
  const history=Array.isArray(root.cycleHistory)?root.cycleHistory:[];
  const entries=[...history.map(h=>({id:h.id,data:h.data||{},closed:true})),{id:root.cycleId,data:root,closed:finished}];
  const counts=Object.create(null);
- function harvestYear(d,closed){
-  const parse=(s,legacy)=>{const m=String(s||"").match(/(?:^|\D)(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?(?![\d/])/);if(!m)return null;const y=Number(m[3]||legacy),day=Number(m[1]),month=Number(m[2]);if(!y)return null;const dt=new Date(y,month-1,day);return dt.getFullYear()===y&&dt.getMonth()===month-1&&dt.getDate()===day?{year:y,time:dt.getTime()}:null};
+ function harvestDate(d,closed){
+  const parse=(s,legacy)=>{const m=String(s||"").match(/(?:^|\D)(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?(?![\d/])/);if(!m)return null;const y=Number(m[3]||legacy),day=Number(m[1]),month=Number(m[2]);if(!y)return null;const dt=new Date(y,month-1,day);return dt.getFullYear()===y&&dt.getMonth()===month-1&&dt.getDate()===day?{year:y,month,time:dt.getTime()}:null};
   const legacy=String(d.cycleId||"").match(/-LEGADO-(\d{4})$/)?.[1];
   const start=parse(d.harvestStartDate,null);
-  if(start)return start.year;
+  if(start)return start;
   const recep=(d.r||[]).map(x=>parse(x[0],legacy)).filter(Boolean).sort((a,b)=>a.time-b.time);
-  if(recep.length)return recep[0].year;
-  if(closed){const end=parse(d.finalizedDate,null);if(end)return end.year}
+  if(recep.length)return recep[0];
+  if(closed){const end=parse(d.finalizedDate,null);if(end)return end}
   return null;
  }
- return entries.map(e=>{
-  const d=e.data,year=harvestYear(d,e.closed);
+ const dated=entries.map(e=>({...e,harvest:harvestDate(e.data,e.closed)}));
+ // O histórico anterior ao cadastro inicial não é completo. Nunca inferir
+ // a ordem real das colheitas no ano legado a partir da quantidade cadastrada.
+ const legacyYears=new Set(entries.map(e=>String(e.data.cycleId||e.id||"").match(/-LEGADO-(\d{4})$/)?.[1]).filter(Boolean).map(Number));
+ const months=["","janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+ return dated.map((e,i)=>{
+  const d=e.data,year=e.harvest?.year;
   const partial=d.harvestClosureKind==="sem_colheita_integral";
   if(!year)return {...e,year,label:e.closed?"Produção encerrada · colheita não documentada":"Produção atual"};
+  const suffix=partial?" · parcial":"";
+  if(legacyYears.has(year)){
+   const later=dated.slice(i+1).some(x=>x.harvest?.year===year);
+   const label=e.closed&&!later?"Última colheita registrada de "+year:"Colheita de "+months[e.harvest.month]+" de "+year;
+   return {...e,year,label:label+suffix};
+  }
   const ordinal=(counts[year]||0)+1;counts[year]=ordinal;
   const word=["","Primeira","Segunda","Terceira","Quarta","Quinta","Sexta","Sétima","Oitava","Nona","Décima"][ordinal]||ordinal+"ª";
-  return {...e,year,ordinal,label:word+" colheita de "+year+(partial?" · parcial":"")};
+  return {...e,year,ordinal,label:word+" colheita registrada de "+year+suffix};
  });
 }
 function vitraCycleHeader(code){
