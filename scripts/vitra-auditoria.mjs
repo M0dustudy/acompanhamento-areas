@@ -35,8 +35,12 @@ function audit(){
   assert(JSON.stringify(plan.slots.map(x=>x.stage))==="[21,14,7]",code+" etapas fora de ordem");
   const indices=[...plan.slots.filter(x=>x.index>=0),...plan.extra].map(x=>x.index);
   assert(indices.length===(a.c||[]).length&&new Set(indices).size===indices.length,code+" avaliação omitida ou duplicada");
-  for(const stage of [21,14,7])assert(markup.split('data-field-stage="'+stage+'"').length===2,code+" etapa ausente ou repetida: "+stage);
-  for(const slot of plan.slots)if(slot.index<0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="-'+slot.stage+'"'),code+" lacuna ocultada");
+  for(const slot of plan.slots){
+   const count=markup.split('data-field-stage="'+slot.stage+'"').length-1;
+   assert(count===(slot.index>=0?1:0),code+" etapa fictícia, omitida ou repetida: "+slot.stage);
+   if(slot.index>=0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="'+slot.index+'"'),code+" etapa vinculada ao índice incorreto");
+  }
+  assert(!/Aguardando substituição|Avaliação retirada para correção|Avaliação prevista para a semana correspondente/i.test(markup),code+" aviso de etapa ausente indevidamente exibido");
 
   assert(!/class="vitra-cycle-header"/.test(markup),code+" cabeçalho de ciclo não pode deslocar os painéis");
   return markup;

@@ -1367,21 +1367,14 @@ function campoPlano(a){
  }
  return {slots,extra:extra.sort((a,b)=>a.index-b.index)};
 }
-function campoEstado(a,stage,cycleStatus,hoje=new Date()){
- if(a.fieldPendingReplacement?.[stage])return "Aguardando substituição";
- if(cycleStatus==="fim"||cycleStatus==="colh")return "Não registrada";
- const forecast=campoSegunda(a.originalHarvestDate||a.f);
- const partes=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",day:"2-digit",month:"2-digit",year:"numeric"}).format(hoje);
- const current=campoSegunda(partes);
- return forecast!==null&&current!==null&&current<forecast-stage*86400000?"Prevista":"Não registrada";
-}
-function campoAusente(a,index,cycleStatus){const stage=-index;if(![21,14,7].includes(stage))return "Sem avaliação de campo registrada.";const status=campoEstado(a,stage,cycleStatus);return status==="Prevista"?"Avaliação prevista para a semana correspondente.":status==="Aguardando substituição"?"Avaliação retirada para correção. Aguardando o relatório revisado.":"Avaliação não registrada. Nenhum resultado original disponível para esta etapa."}
+// Etapas ausentes são verificadas na auditoria, nunca exibidas como avaliações.
+function campoAusente(){return "Sem avaliação de campo registrada."}
 function campoTabs(code,a,selected){
- const plan=campoPlano(a),status=vitraArchive(code)?"fim":Object.keys(groups).find(k=>groups[k].includes(code));
+ const plan=campoPlano(a);
  const button=(index,label,extra="")=>'<button type="button" '+extra+' class="'+(index===selected?'on':'')+'" onclick="areaTab(\''+code+'\',\'c\','+index+')">'+label+'</button>';
- const main=plan.slots.map(x=>button(x.index,String(x.stage).padStart(2,"0")+' dias'+(x.index<0?'<small style="display:block;font-size:10px;font-weight:500">'+esc(campoEstado(a,x.stage,status))+'</small>':""),'data-field-stage="'+x.stage+'" data-field-index="'+x.index+'"')).join("");
+ const main=plan.slots.filter(x=>x.index>=0).map(x=>button(x.index,String(x.stage).padStart(2,"0")+' dias','data-field-stage="'+x.stage+'" data-field-index="'+x.index+'"')).join("");
  const extra=plan.extra.length?'<details class="field-history-extra"'+(plan.extra.some(x=>x.index===selected)?' open':'')+'><summary style="font-size:12px;margin:8px 0;cursor:pointer">Registros anteriores e adicionais ('+plan.extra.length+')</summary><div class="chips area-history-tabs">'+plan.extra.map(x=>button(x.index,esc(x.semCachos?"Sem cachos · previsão anterior "+a.priorForecastWithoutBunches:(x.stage?String(x.stage).padStart(2,"0")+" dias · registro adicional":"Avaliação adicional")+(x.date?" · "+x.date:" · registro "+(x.index+1))), 'data-field-extra="'+x.index+'"')).join("")+'</div></details>':"";
- return '<div class="chips area-history-tabs">'+main+'</div>'+extra;
+ return (main?'<div class="chips area-history-tabs">'+main+'</div>':"")+extra;
 }
 function areaTabs(code,items,kind,selected){if(kind==="c")return campoTabs(code,vitraCycleData(code),selected);if(!items||!items.length)return "";return '<div class="chips area-history-tabs">'+items.map((item,i)=>'<button class="'+(i===selected?'on':'')+'" onclick="areaTab(\''+code+'\',\''+kind+'\','+i+')">'+esc(kind==="t"?dataCompletaChip(item[0]):vitraRecepcaoData(item[0],vitraCycleData(code)))+'</button>').join("")+'</div>'}
 function areaStatusLabel(k){return {acomp:"EM ACOMPANHAMENTO",colh:"EM COLHEITA",pausa:"COLHEITA PAUSADA",fim:"FINALIZADA"}[k]||""}
