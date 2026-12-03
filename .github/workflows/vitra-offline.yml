@@ -1,0 +1,26 @@
+name: VITRA - teste de consulta offline
+on:
+  push:
+    branches: [vitra-offline-20261203]
+  pull_request:
+    paths:
+      - 'vitra-sw.js'
+      - 'vitra-offline.js'
+      - 'vitra-access.js'
+      - 'visualizador.html'
+      - 'index.html'
+      - 'scripts/testar-offline-navegador.mjs'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/vitra-auditoria.mjs
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: node scripts/testar-offline-navegador.mjs
