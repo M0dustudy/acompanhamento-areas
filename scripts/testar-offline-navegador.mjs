@@ -68,7 +68,7 @@ try{
  await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
  assert.equal(await page.locator('.va-admin-nav').count(),0);
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
-  await page.locator('#cards [data-main="'+section+'"]').click();
+  await page.locator('#vitraKpis [data-section="'+section+'"]').click();
   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
  }
  for(const width of [360,412,768,1024,1366,1920]){
