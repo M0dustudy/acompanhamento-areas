@@ -61,12 +61,14 @@ try{
  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Disponível offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
  assert.equal(pdfRequests,1);
+ await page.evaluate(()=>localStorage.setItem("vitra_area_events_v1",JSON.stringify([{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}])));
  await p.close();await page.close();
  await context.setOffline(true);
  page=await context.newPage();
  await page.goto(origin);
  await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
  assert.equal(await page.locator('.va-admin-nav').count(),0);
+ assert.equal(await page.evaluate(()=>groups.colh.includes("207A")&&!groups.acomp.includes("207A")),true,"Movimentação sincronizada deve ser restaurada offline");
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
   await page.locator('#vitraKpis [data-section="'+section+'"]').click();
   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());

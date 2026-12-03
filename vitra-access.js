@@ -751,7 +751,10 @@
   }
   session = credentials();
   if (!READY) { loginPage(configError); }
-  else if (!navigator.onLine) { if(!enterOffline())loginPage("Primeiro acesso ou autorização expirada. Conecte-se à internet."); }
+  else if (!navigator.onLine) {
+    const restore=()=>{if(!enterOffline())loginPage("Primeiro acesso ou autorização expirada. Conecte-se à internet.");};
+    if(document.readyState==="complete")restore();else document.addEventListener("DOMContentLoaded",restore,{once:true});
+  }
   else if (session?.access_token) {
     loginPage("", true);
     call("me").then(info => {
