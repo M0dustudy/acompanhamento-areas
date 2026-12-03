@@ -215,9 +215,14 @@
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
     q("#va-signout", account).addEventListener("click", logout);
+    q("#va-update-data", account).addEventListener("click",()=>{
+      account.open=false;
+      window.VitraUpdates?.check(true);
+    });
     q("#va-mobile-access", account)?.addEventListener("click", () => {
       account.open = false;
       openManagement();

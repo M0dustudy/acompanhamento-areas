@@ -27,3 +27,8 @@ Foram revisados estruturalmente 38 cadastros de áreas, 88 avaliações de campo
 - Antes de cadastrar, verificar todos os PDFs daquele ciclo, datas, previsão, etapa e vínculo; não presumir que uma lacuna significa avaliação realizada. Se faltar documento, a etapa deve ficar visível como não registrada, prevista ou aguardando substituição, sem simular medições. Uma avaliação válida posterior não deve ser perdida por ausência de etapa anterior.
 - Conferir todo o calendário e os quatro blocos de áreas antes de publicar. Manter as áreas sem avaliação cadastrada visíveis. A auditoria estrutural deve validar as três etapas, a ausência de botões duplicados, a cobertura de todos os registros e o vínculo individual com o PDF. Divergências de etapa/data de novos documentos devem bloquear a publicação até conferência.
 - As sete avaliações de 30/11 a 02/12 removidas em 03/12 por autorização do usuário aguardam substituição; as duas válidas 104A e 306B foram mantidas. A versão anterior do Git preserva a trilha de auditoria.
+
+## Regra crítica — atualização do aplicativo instalado (03/12/2026)
+- Nunca tratar a primeira resposta online como confirmação de que a página local é atual. Comparar o script de dados realmente carregado com o HTML publicado, usando consulta que não dependa do cache nem do serviço de autenticação.
+- Disponibilizar Atualizar dados na conta. Se a publicação falhar, preservar a versão local, PDFs e sessão; não apagar dados para forçar atualização. A reconexão deve verificar imediatamente a publicação.
+- Testar a regressão de aplicativo que abre com HTML antigo enquanto a publicação já é mais recente, além de reabertura offline e retorno da rede. Não declarar implantação no celular sem teste correspondente.

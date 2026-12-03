@@ -6,6 +6,8 @@ on:
       - "vitra-access.js"
       - "vitra-sw.js"
       - "vitra-offline.js"
+      - "vitra-auto-update.js"
+      - "scripts/testar-atualizacao-navegador.mjs"
       - "index.html"
       - "scripts/testar-offline-navegador.mjs"
       - ".github/workflows/vitra-offline.yml"
@@ -43,3 +45,4 @@ jobs:
       - run: node scripts/validar-vitra.mjs
       - run: npm install --no-save --no-package-lock playwright-core@1.56.1
       - run: node scripts/testar-offline-navegador.mjs
+      - run: node scripts/testar-atualizacao-navegador.mjs
