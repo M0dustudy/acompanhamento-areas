@@ -1,7 +1,7 @@
 /* VITRA: cache de interface separado dos PDFs abertos pelo usuário. */
-const SHELL="vitra-shell-20261203-2", ENGINE="vitra-engine-v1";
+const SHELL="vitra-shell-20261203-3", ENGINE="vitra-engine-v1";
 const BASE=new URL("./",self.location.href);
-const CORE=["./index.html","./visualizador.html","./manifest.webmanifest?v=2","./imagens/vitra-app-v2.svg","./imagens/vitra-app-192-v2.png","./imagens/vitra-app-180-v2.png","./vitra-areas.css?v=20261124adm1","./vitra-access.css?v=20261116permissions5","./vitra-labels-smart.css?v=20261126documentalV6","./vitra-access-config.js?v=20261113r2","./vitra-access.js?v=20261203sync2","./vitra-areas.js?v=20261203sync2","./vitra-labels-smart.js?v=20261126cadernoV1","./vitra-auto-update.js?v=20261203sync2","./vitra-offline.js?v=20261203offline1","./vitra-preview.html","./imagens/variedades/svg/arra-15.svg","./imagens/variedades/svg/arra-cherry.svg","./imagens/variedades/svg/autumn-crisp.svg","./imagens/variedades/svg/brs-isis.svg","./imagens/variedades/svg/brs-vitoria.svg","./imagens/variedades/svg/itum-9.svg","./imagens/variedades/svg/sugar-crisp.svg","./imagens/variedades/svg/sweet-globe.svg"];
+const CORE=["./index.html","./visualizador.html","./manifest.webmanifest?v=2","./imagens/vitra-app-v2.svg","./imagens/vitra-app-192-v2.png","./imagens/vitra-app-180-v2.png","./imagens/vitra-app-512-v2.png","./imagens/vitra-app-maskable-512-v2.png","./vitra-areas.css?v=20261124adm1","./vitra-access.css?v=20261116permissions5","./vitra-labels-smart.css?v=20261126documentalV6","./vitra-access-config.js?v=20261113r2","./vitra-access.js?v=20261203sync2","./vitra-areas.js?v=20261203sync2","./vitra-labels-smart.js?v=20261126cadernoV1","./vitra-auto-update.js?v=20261203sync2","./vitra-offline.js?v=20261203offline1","./vitra-preview.html","./imagens/variedades/svg/arra-15.svg","./imagens/variedades/svg/arra-cherry.svg","./imagens/variedades/svg/autumn-crisp.svg","./imagens/variedades/svg/brs-isis.svg","./imagens/variedades/svg/brs-vitoria.svg","./imagens/variedades/svg/itum-9.svg","./imagens/variedades/svg/sugar-crisp.svg","./imagens/variedades/svg/sweet-globe.svg"];
 const CDN="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
 const engineNames={"vitra-pdf.min.mjs":"pdf.min.mjs","vitra-pdf.worker.min.mjs":"pdf.worker.min.mjs"};
 const abs=x=>new URL(x,BASE).href;
@@ -22,9 +22,12 @@ async function engine(name){
  await c.put(key,local.clone());return local;
 }
 async function navigation(req,key){
- const c=await caches.open(SHELL);
- try{const r=await fetch(req);if(r.ok){await c.put(key,r.clone());return r}}catch{}
- return (await c.match(key))||new Response("Abra o VITRA com internet uma vez para preparar o modo offline.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+ const c=await caches.open(SHELL),saved=await c.match(key);
+ if(saved&&self.navigator.onLine===false)return saved;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),3500);
+ try{const r=await fetch(req,{signal:controller.signal});if(r.ok){await c.put(key,r.clone());return r}}catch{}finally{clearTimeout(timer)}
+ return saved||new Response("Abra o VITRA com internet uma vez para preparar o modo offline.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
 }
 self.addEventListener("fetch",e=>{
  const req=e.request,u=new URL(req.url);

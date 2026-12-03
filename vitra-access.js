@@ -31,7 +31,7 @@
   const credentials = () => {
     try { return JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch { return null; }
   };
-  const remember = () => { if (session) sessionStorage.setItem(KEY, JSON.stringify(session)); else sessionStorage.removeItem(KEY); };
+  const remember = () => { try { if (session) sessionStorage.setItem(KEY, JSON.stringify(session)); else sessionStorage.removeItem(KEY); } catch {} };
   const errorMessage = (e) => e && e.message || "Não foi possível concluir a operação.";
   const configError = "A autenticação está em preparação. O VITRA oficial permanece disponível sem alterações.";
   function loginPage(message = "", busy = false) {
@@ -766,19 +766,30 @@
         f => { if (f.get("confirm") !== "EXCLUIR") throw new Error("Confirmação incorreta."); return call("remove", { id:u.id }); });
     }
   }
-  session = credentials();
-  if (!READY) { loginPage(configError); }
-  else if (!navigator.onLine) {
-    const restore=()=>{if(!enterOffline())loginPage("Primeiro acesso ou autorização expirada. Conecte-se à internet.");};
-    if(document.readyState==="complete")restore();else document.addEventListener("DOMContentLoaded",restore,{once:true});
-  }
-  else if (session?.access_token) {
+  function restoreAccess() {
+    session = credentials();
+    if (!READY) { loginPage(configError); return; }
+    // A consulta previamente autorizada não depende da sessão temporária nem da rede.
+    // Somente uma confirmação online reativa operações administrativas.
+    if (enterOffline()) {
+      if (navigator.onLine && session?.access_token) checkSession();
+      return;
+    }
+    if (!navigator.onLine) {
+      loginPage("Primeiro acesso ou autorização expirada. Conecte-se à internet.");
+      return;
+    }
+    if (!session?.access_token) { loginPage(); return; }
     loginPage("", true);
     call("me").then(info => {
       if (!info.profile?.username || info.profile.enabled!==true) throw new Error("Acesso encerrado");
       me = info.profile; offlineMode=false; saveOffline(me); unlock();
     }).catch(err => { if(temporaryFailure(err)&&enterOffline())return;lockLocal("Entre novamente."); });
-  } else loginPage();
+  }
+  // Disparar depois dos demais scripts defer, inclusive a restauração de movimentações.
+  if(document.readyState==="complete") restoreAccess();
+  else if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",restoreAccess,{once:true});
+  else { let started=false; const start=()=>{if(!started){started=true;restoreAccess()}}; document.addEventListener("DOMContentLoaded",start,{once:true}); setTimeout(start,0); }
   window.addEventListener("offline",()=>{if(me&&!offlineMode) {if(!enterOffline())lockLocal("Conecte-se para renovar o acesso.");}});
   window.addEventListener("online",()=>{if(offlineMode||session)checkSession();});
   document.addEventListener("click", event => {
