@@ -2,7 +2,7 @@
 (()=>{
 "use strict";
 const CFG=window.VITRA_ACCESS_CONFIG||{},API=String(CFG.url||"")+"/functions/v1/vitra-areas",CACHE="vitra_area_events_v1";
-let role=null,busy=false;
+let role=null,busy=false,localOnly=false,refreshing=null,retryTimer=null,retryDelay=5000,epoch=0;
 const applied=new Set();
 const base=typeof vitraAreaLastAppliedEvent==="number"?vitraAreaLastAppliedEvent:0;
 const q=(s,p=document)=>p.querySelector(s);
@@ -74,29 +74,36 @@ function apply(events){
  if(changed&&typeof render==="function"&&typeof st!=="undefined"&&st)render();
 }
 async function request(action,payload={}){
- const session=JSON.parse(sessionStorage.getItem("vitra_access_session_v1")||"null");
- if(!session?.access_token)throw Error("É necessário entrar no VITRA novamente.");
- if(!navigator.onLine)throw Error("Conecte-se à internet para salvar ou sincronizar.");
- const resp=await fetch(API,{method:"POST",cache:"no-store",headers:{
-   "Content-Type":"application/json","apikey":CFG.publishableKey,"Authorization":"Bearer "+session.access_token
- },body:JSON.stringify({action,...payload})});
- const data=await resp.json().catch(()=>null);
- if(!resp.ok||!data?.ok)throw Error(data?.message||"Falha ao comunicar com o servidor");
- return data;
+ if(!navigator.onLine||localOnly)throw Error("Conecte-se à internet para salvar ou sincronizar.");
+ if(typeof window.VITRA_AREA_REQUEST!=="function")throw Error("Entre novamente para sincronizar.");
+ return window.VITRA_AREA_REQUEST({action,...payload});
 }
-async function refresh(){
- if(!role||!navigator.onLine)return false;
- try{
+function cancelRetry(){clearTimeout(retryTimer);retryTimer=null}
+function retry(){if(!role||localOnly||!navigator.onLine||document.hidden||retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;refresh()},retryDelay);retryDelay=Math.min(retryDelay*2,60000)}
+function refresh(){
+ if(!role||localOnly||!navigator.onLine)return Promise.resolve(false);
+ if(refreshing)return refreshing;
+ cancelRetry();const generation=epoch;
+ refreshing=(async()=>{
+  try{
    const data=await request("list");
-   localStorage.setItem(CACHE,JSON.stringify(data.events));
-   apply(data.events);
-   return true;
- }catch(e){console.warn("VITRA: sincronização de áreas",e.message);return false}
+   if(generation!==epoch||!role||localOnly)return false;
+   if(!Array.isArray(data.events))throw Error("Histórico inválido");
+   // A resposta deve preservar todas as movimentações conhecidas; falha nunca apaga o cache.
+   let previous=[];try{previous=JSON.parse(localStorage.getItem(CACHE)||"[]")}catch{}
+   if(!Array.isArray(previous))previous=[];
+   const ids=new Set(data.events.map(x=>x.id));
+   if(previous.some(x=>x.id>base&&!ids.has(x.id)))throw Error("Histórico incompleto");
+   try{localStorage.setItem(CACHE,JSON.stringify(data.events))}catch{}
+   apply(data.events);retryDelay=5000;return true;
+  }catch(e){if(generation===epoch){console.warn("VITRA: consulta local preservada; nova tentativa de sincronização",e.message);retry()}return false}
+ })().finally(()=>{refreshing=null});
+ return refreshing;
 }
 function remove(){q("#va-area-admin-card")?.remove();q("#va-area-modal")?.remove()}
 function showAdmin(){window.VITRA_IS_MASTER=role==="master";}
 function openModal(areaCode){
- if(role!=="master"||!/^\d{3}[AB]$/.test(String(areaCode||""))||!A[areaCode])return;
+ if(localOnly||!navigator.onLine||role!=="master"||!/^\d{3}[AB]$/.test(String(areaCode||""))||!A[areaCode])return;
  const current=groupOf(areaCode);
  const options={
    acomp:[{op:"start",label:"Iniciar colheita",to:"Em colheita"},{op:"pause",label:"Pausar área",to:"Pausada"}],
@@ -164,12 +171,14 @@ document.addEventListener("click",event=>{
  openModal(btn.dataset.vitraArea);
 });
 window.addEventListener("vitra:authenticated",e=>{
- role=e.detail?.role||null;
+ epoch++;role=e.detail?.role||null;localOnly=!!e.detail?.offline;cancelRetry();retryDelay=5000;
  if(role==="master")showAdmin();else{window.VITRA_IS_MASTER=false;remove();}
  try{const cache=JSON.parse(localStorage.getItem(CACHE)||"[]");if(Array.isArray(cache))apply(cache)}catch{}
  refresh();
 });
-window.addEventListener("vitra:logout",()=>{role=null;window.VITRA_IS_MASTER=false;remove()});
+window.addEventListener("vitra:logout",()=>{epoch++;role=null;localOnly=true;cancelRetry();window.VITRA_IS_MASTER=false;remove()});
+window.addEventListener("offline",()=>{cancelRetry()});
+window.addEventListener("online",()=>{if(role&&!localOnly)refresh()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&role)refresh()});
 setInterval(()=>{if(role&&!document.hidden)refresh()},120000);
 window.VitraAreas={refresh,open:openModal};
