@@ -7,6 +7,13 @@
   const READY = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(settings.url || "") &&
     /^sb_publishable_[A-Za-z0-9_-]+$|^eyJ[A-Za-z0-9._-]+$/.test(settings.publishableKey || "");
   const KEY = "vitra_access_session_v1";
+  const OFFLINE_KEY = "vitra_offline_access_v1", OFFLINE_TTL = 7*24*60*60*1000;
+  let offlineMode = false;
+  function forgetOffline(){try{localStorage.removeItem(OFFLINE_KEY)}catch{}}
+  function saveOffline(profile){if(!profile?.username||profile.enabled!==true)return;try{localStorage.setItem(OFFLINE_KEY,JSON.stringify({profile:{username:profile.username,display_name:profile.display_name,role:profile.role,module_access:profile.module_access||{},enabled:true},verifiedAt:Date.now()}))}catch{}}
+  function offlineProfile(){try{const g=JSON.parse(localStorage.getItem(OFFLINE_KEY)||"null");const age=Date.now()-g?.verifiedAt;if(g?.profile?.enabled===true&&g.profile.username&&age>=0&&age<OFFLINE_TTL)return g.profile}catch{}return null}
+  function enterOffline(){const profile=offlineProfile();if(!profile)return false;me=profile;offlineMode=true;window.showHome?.();unlock();return true}
+  function lockLocal(message){offlineMode=false;session=null;me=null;remember();forgetOffline();window.VITRA_IS_MASTER=false;window.dispatchEvent(new Event("vitra:logout"));removeManagement();window.showHome?.();loginPage(message)}
   const ENDPOINT = READY ? settings.url + "/functions/v1/vitra-access" : "";
   const root = document.createElement("div");
   root.id = "vitra-access-root";
@@ -78,6 +85,7 @@
   }
   async function call(action, payload = {}, needAuth = true) {
     if (!READY) throw new Error(configError);
+    if (!navigator.onLine) throw new Error("Conecte-se à internet para esta operação.");
     if (needAuth) await freshSession();
     const headers = { "Content-Type": "application/json", "apikey": settings.publishableKey };
     if (needAuth && session?.access_token) headers.Authorization = "Bearer " + session.access_token;
@@ -112,10 +120,10 @@
     q("#va-submit").textContent = "Verificando acesso…";
     try {
       const data = await call("login", { username, password }, false);
-      if (!data.session?.access_token || !data.profile?.username) throw new Error("Sessão inválida.");
+      if (!data.session?.access_token || !data.profile?.username || data.profile.enabled!==true) throw new Error("Sessão inválida.");
       session = data.session;
       remember();
-      me = data.profile;
+      me = data.profile; offlineMode=false; saveOffline(me);
       unlock();
     } catch (e) {
       const msg = /fetch/i.test(errorMessage(e)) ? "Não foi possível conectar ao serviço. Tente novamente." : errorMessage(e);
@@ -136,7 +144,7 @@
     document.documentElement.classList.remove("va-locked");
     removeManagement();
 
-    if (me?.role === "master") {
+    if (!offlineMode && me?.role === "master") {
       const nav = document.createElement("div");
       nav.className = "card va-admin-nav";
       nav.dataset.main = "access";
@@ -149,7 +157,7 @@
       nav.classList.toggle("active", !!q(".vitra-shell.va-admin-view"));
       q("#cards")?.appendChild(nav);
     }
-    if (me?.role==="master"||me?.module_access?.labels===true) {
+    if (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)) {
       const navLabels = document.createElement("div");
       navLabels.className = "card vl-nav";
       navLabels.dataset.main = "labels";
@@ -171,8 +179,8 @@
       '<span class="va-account-name">' + safe(firstName) + '</span>' +
       '<svg class="va-account-chevron" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>' +
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
-      (me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
-      (me?.role==="master"||me?.module_access?.labels===true?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
+      (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
     q("#va-signout", account).addEventListener("click", logout);
@@ -189,7 +197,9 @@
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
     document.documentElement.classList.toggle("va-no-reception",!window.VITRA_MODULE_ALLOWED("reception"));
     applyModuleVisibility();
-    window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:me?.role||"member"}}));
+    document.documentElement.classList.toggle("vitra-offline-mode",offlineMode);
+    if(offlineMode){const note=document.createElement("div");note.setAttribute("role","status");note.style.cssText="font-size:12px;padding:6px 10px;color:inherit";note.textContent="Offline · última sincronização disponível";account.appendChild(note);}
+    window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:offlineMode?"member":me?.role||"member"}}));
   }
   const moduleKeys={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished","external-reception":"reception",stock:"stock",recep:"reception",titul:"titulation",estoque:"stock"};
   function applyModuleVisibility(){
@@ -204,7 +214,9 @@
     managementRequestId++;
     labelRequestId++;
     stopLabelCamera();revokeLabelPhoto();
-    try { if (session?.access_token) await call("logout", {}, true); } catch { /* Saída local sempre prevalece */ }
+    forgetOffline(); offlineMode=false;
+    try { if (session?.access_token && navigator.onLine) await call("logout", {}, true); } catch { /* Saída local sempre prevalece */ }
+    try{await caches.delete("vitra-pdfs-v1")}catch{}
     session = null;
     me = null;
     remember();
@@ -215,19 +227,22 @@
     window.dispatchEvent(new Event("vitra:logout"));
   }
   async function checkSession() {
-    if (!session || checkInProgress || !READY) return;
+    if (checkInProgress || !READY || (!session && !offlineMode)) return;
+    if (!navigator.onLine){if(!offlineProfile()){lockLocal("Conecte-se à internet para renovar o acesso.");return;}if(!offlineMode)enterOffline();return;}
+    if (!session?.access_token){lockLocal("Conectado novamente. Entre para atualizar seu acesso.");return;}
     checkInProgress = true;
     try {
       const info = await call("me");
       if (!info.profile?.username || info.profile.enabled !== true) throw new Error("Acesso revogado.");
-      if (!me || info.profile.role !== me.role || info.profile.username !== me.username ||
+      saveOffline(info.profile);
+      if (offlineMode || !me || info.profile.role !== me.role || info.profile.username !== me.username ||
           JSON.stringify(info.profile.module_access||{})!==JSON.stringify(me.module_access||{})) {
-        me = info.profile;
-        if(typeof window.showHome==="function")window.showHome();
-        unlock();
+        me = info.profile; offlineMode=false;
+        window.showHome?.(); unlock();
       }
     } catch (err) {
-      session = null; me = null; remember(); root.innerHTML = ""; removeManagement(); loginPage("Sessão encerrada. Entre novamente.");
+      if ((!navigator.onLine || err instanceof TypeError) && enterOffline()) return;
+      lockLocal("Sessão encerrada. Entre novamente.");
     } finally { checkInProgress = false; }
   }
   function notify(message, isError = false) {
@@ -509,7 +524,7 @@
     finally{if(btn.isConnected)btn.disabled=false;}
   }
   async function openLabelReview(){
-    if(me?.role!=="master"&&me?.module_access?.labels!==true)return;
+    if(offlineMode||!navigator.onLine||(me?.role!=="master"&&me?.module_access?.labels!==true))return;
     const requestId=++labelRequestId;
     q(".va-account")?.removeAttribute("open");
     if(typeof window.markMain==="function")window.markMain("labels");
@@ -525,7 +540,7 @@
   }
 
   async function openManagement() {
-    if (me?.role !== "master") return;
+    if (offlineMode || !navigator.onLine || me?.role !== "master") return;
     const requestId = ++managementRequestId;
     q(".va-account")?.removeAttribute("open");
     if (typeof window.markMain === "function") window.markMain("access");
@@ -736,13 +751,16 @@
   }
   session = credentials();
   if (!READY) { loginPage(configError); }
+  else if (!navigator.onLine) { if(!enterOffline())loginPage("Primeiro acesso ou autorização expirada. Conecte-se à internet."); }
   else if (session?.access_token) {
     loginPage("", true);
     call("me").then(info => {
-      if (!info.profile?.username || !info.profile.enabled) throw new Error("Acesso encerrado");
-      me = info.profile; unlock();
-    }).catch(() => { session = null; remember(); loginPage(); });
+      if (!info.profile?.username || info.profile.enabled!==true) throw new Error("Acesso encerrado");
+      me = info.profile; offlineMode=false; saveOffline(me); unlock();
+    }).catch(err => { if((!navigator.onLine||err instanceof TypeError)&&enterOffline())return;lockLocal("Entre novamente."); });
   } else loginPage();
+  window.addEventListener("offline",()=>{if(me&&!offlineMode) {if(!enterOffline())lockLocal("Conecte-se para renovar o acesso.");}});
+  window.addEventListener("online",()=>{if(offlineMode||session)checkSession();});
   document.addEventListener("click", event => {
     const menu = q(".va-account");
     if (menu?.open && !menu.contains(event.target)) menu.open = false;
@@ -750,6 +768,6 @@
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") q(".va-account")?.removeAttribute("open");
   });
-  setInterval(() => { if (session && !document.hidden) checkSession(); }, 60000);
+  setInterval(() => { if ((session||offlineMode) && !document.hidden) checkSession(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkSession(); });
 })();
