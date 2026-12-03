@@ -89,6 +89,8 @@ try{
  await page.goto(origin);
  await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
  assert.equal(await page.locator('.va-admin-nav').count(),0);
+ assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_access_device_session_v1")),true,"Sessão persistente ausente após fechar o aplicativo");
+ assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('va-locked')),false);
  assert.equal(await page.evaluate(()=>groups.colh.includes("207A")&&!groups.acomp.includes("207A")),true,"Movimentação sincronizada deve ser restaurada offline");
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
   await page.locator('#vitraKpis [data-section="'+section+'"]').click();
@@ -108,5 +110,17 @@ try{
  await offline.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF ainda não armazenado'));
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
  console.log('PASSOU: login online, nenhum PDF pré-carregado, PDF salvo, fechamento e reabertura offline, módulos, seis larguras e PDF não visitado.');
+ await context.setOffline(false);
+ await page.waitForFunction(()=>!document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'),{},{timeout:45000});
+ assert.equal(await page.locator('.va-admin-nav').count(),1,"Permissões online não restauradas");
+ await page.close();
+ page=await context.newPage();
+ await page.goto(origin);
+ await page.waitForFunction(()=>!document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'),{},{timeout:45000});
+ assert.equal(await page.locator('.va-admin-nav').count(),1,"Sessão perdida na reabertura online");
+ await page.evaluate(()=>document.querySelector("#va-signout").click());
+ await page.waitForSelector("#va-login-form");
+ assert.equal(await page.evaluate(()=>localStorage.getItem("vitra_access_device_session_v1")),null,"Sair deve remover a sessão persistente");
+ console.log("PASSOU: retorno de conexão, sincronização sem novo login, reabertura online e saída explícita.");
  await context.close();
 }finally{await browser.close();server.close()}

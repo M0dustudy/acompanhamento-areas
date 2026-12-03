@@ -1,7 +1,14 @@
 name: VITRA - teste de consulta offline
 on:
   push:
-    branches: [vitra-offline-20261203, vitra-sync-20261203]
+    branches: [main, vitra-offline-20261203, vitra-sync-20261203]
+    paths:
+      - "vitra-access.js"
+      - "vitra-sw.js"
+      - "vitra-offline.js"
+      - "index.html"
+      - "scripts/testar-offline-navegador.mjs"
+      - ".github/workflows/vitra-offline.yml"
   pull_request:
     paths:
       - 'vitra-sw.js'

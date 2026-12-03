@@ -8,6 +8,8 @@
   Promise.allSettled(["./vitra-pdf.min.mjs","./vitra-pdf.worker.min.mjs"].map(url=>fetch(url)));
  }
  navigator.serviceWorker.addEventListener("controllerchange",prepare);
- window.addEventListener("online",()=>{if(registration)registration.update().catch(()=>{});prepare()});
+ const update=()=>{if(registration&&navigator.onLine)registration.update().catch(()=>{});prepare()};
+ window.addEventListener("online",update);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)update()});
  navigator.serviceWorker.register("./vitra-sw.js",{scope:"./",updateViaCache:"none"}).then(r=>{registration=r;return navigator.serviceWorker.ready}).then(prepare).catch(e=>console.warn("VITRA offline: preparação indisponível",e));
 })();
