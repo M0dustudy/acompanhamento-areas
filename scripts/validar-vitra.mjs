@@ -141,7 +141,11 @@ try {
   assert(Array.isArray(estoque), 'Estoque precisa ser uma lista');
   unique(estoque.map(x => String(x.id)), 'Identificador de estoque');
   unique(estoque.map(x => String(x.file)), 'PDF de estoque');
-  const stockRefs = new Set(estoque.map(x => 'relatorios/estoque/' + x.file));
+  const versionFiles=estoque.flatMap(x=>(x.sourceVersions||[]).map(v=>v.file));
+  unique([...estoque.map(x=>x.file),...versionFiles],'PDF de estoque (principal e versões anteriores)');
+  const stockRefs = new Set([...estoque.map(x=>x.file),...versionFiles].map(name => 'relatorios/estoque/' + name));
+  for(const x of estoque)for(const v of x.sourceVersions||[]){assert(typeof v.file==='string'&&v.file.endsWith('.pdf'),'Versão anterior inválida: '+v.file);assert(tracked.has('relatorios/estoque/'+v.file),'PDF anterior ausente: '+v.file);}
+  if(versionFiles.length)assert(html.includes('encodeURIComponent(v.file)'),'Links de versões anteriores ausentes');
   const pendingStock = estoque.filter(x => x.pendingPdf === true);
   const namePattern = /^ESTOQUE_(\d{4})-(\d{2})-(\d{2})_DOC_(\d+)_LOT(ES|E)_([\d-]+)\.pdf$/;
   const automaticPattern = /^AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR\.CQ\.-\d+-pt_BR\.pdf$/;
@@ -175,8 +179,8 @@ try {
     'Visualizador não recebe arquivos de estoque');
   assert(viewerHtml.includes('https://raw.githubusercontent.com/M0dustudy/acompanhamento-areas/'),
     'Visualizador deve ler os PDFs pelo GitHub Raw, pois estão excluídos do GitHub Pages');
-  assert(viewerHtml.includes('getDocument(url)'),
-    'Visualizador não carrega a URL resolvida do PDF');
+  assert(viewerHtml.includes('fetch(url,') && viewerHtml.includes('cache.match(url)') && viewerHtml.includes('getDocument({data:new Uint8Array(bytes)') || viewerHtml.includes('getDocument(url)'),
+    'Visualizador não carrega os bytes do PDF resolvido');
   assert(!viewerHtml.includes('const fieldVerifiedFiles=new Set('),
     'Visualizador possui lista duplicada de documentos de campo');
 
@@ -279,7 +283,7 @@ try {
   assert(fieldFiles.length === fieldRefs.size,
     'Relação de PDFs de campo não está 1:1 com os registros');
   assert(stockFiles.length === stockRefs.size,
-    'Relação de PDFs de estoque não está 1:1 com os registros');
+    'Relação de PDFs de estoque não corresponde aos registros e versões anteriores');
   for (const path of fieldFiles) checkRoute(path.split('/').pop(), 'campo');
   for (const path of stockFiles) checkRoute(path.split('/').pop(), 'estoque');
   for (const id of historicalIds) {

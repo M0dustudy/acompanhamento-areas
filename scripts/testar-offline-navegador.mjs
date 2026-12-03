@@ -28,12 +28,15 @@ const browser=await chromium.launch({headless:true,executablePath:chrome,args:['
 try{
  const context=await browser.newContext({viewport:{width:412,height:850}});
  const profile={username:'teste.offline',display_name:'Teste Offline',role:'master',enabled:true,module_access:{}};
- let pdfRequests=0;
+ let pdfRequests=0,serverFailure=false,areaFailure=false,areaCalls=0,remoteEvents=[];
  await context.route('https://**.supabase.co/**',async route=>{
   const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   let action;try{action=req.postDataJSON()?.action}catch{}
-  const body=action==='login'?{ok:true,profile,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:action==='me'?{ok:true,profile}:{ok:true,events:[]};
+  const isArea=req.url().includes('/vitra-areas');
+  if(isArea&&action==='list')areaCalls++;
+  if((serverFailure&&action==='me')||(areaFailure&&isArea))return route.fulfill({status:503,headers,contentType:'application/json',body:JSON.stringify({ok:false,message:'Servidor temporariamente indisponível'})});
+  const body=action==='login'?{ok:true,profile,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:action==='me'?{ok:true,profile}:{ok:true,events:remoteEvents};
   await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
  });
  await context.route('https://raw.githubusercontent.com/M0dustudy/acompanhamento-areas/**',async route=>{
@@ -52,6 +55,24 @@ try{
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),0);
  assert.equal(pdfRequests,0,'Nenhum PDF deve ser pré-baixado');
+ remoteEvents=[{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
+ await page.evaluate(()=>window.VitraAreas.refresh());
+ await page.waitForFunction(()=>groups.colh.includes("207A"));
+ areaFailure=true;
+ assert.equal(await page.evaluate(()=>window.VitraAreas.refresh()),false);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("vitra_area_events_v1")).length),1);
+ areaFailure=false;
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem("vitra_area_events_v1")).length===1);
+ serverFailure=true;
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));
+ assert.equal(await page.evaluate(()=>!!sessionStorage.getItem("vitra_access_session_v1")),true);
+ assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_offline_access_v1")),true);
+ serverFailure=false;
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ await page.waitForFunction(()=>!document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
+ console.log("PASSOU: falha de rede/servidor preserva sessão e histórico; recuperação automática.");
+
  await page.evaluate(id=>{toggleStock();const g=stockGroups().find(([k,rows])=>rows.some(x=>x.id===id));toggleStockDetail(g[0]);},known.id);
  const button=page.locator('a.pdfbtn[href*="estoque="]').first();
  const stockLink=await button.evaluate(el=>el.href);

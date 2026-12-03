@@ -39,7 +39,7 @@
   }
 
   function tentarRecarregar() {
-    if (!pendente || !podeRecarregar()) return;
+    if (!navigator.onLine || !pendente || !podeRecarregar()) return;
     const destino = new URL(location.href);
     destino.searchParams.set("_vitra_atualizado", String(Date.now()));
     location.replace(destino.href); // URL nova impede recuperar HTML antigo do cache.
