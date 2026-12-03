@@ -102,6 +102,7 @@ try {
   }
   const recepcoes = [];
   const fieldRefs = new Set();
+  const fieldAssignment = new Map();
   for (const {code,id:cycleId,data:area} of cycles) {
     for (const [i, rec] of (area.r || []).entries()) {
       assert(Array.isArray(rec) && rec.length >= 4, 'Recepção incompleta: ' + code + ' #' + i);
@@ -121,12 +122,28 @@ try {
     }
     for(const [k,file] of Object.entries(area.fieldPdfHistory||{}))assert(Boolean(area.c?.[Number(k)]),cycleId+" PDF sem avaliação: "+file);
     unique(Object.values(area.fieldPdfHistory||{}),cycleId+" PDF de campo por avaliação");
+    // Um PDF físico corresponde a uma avaliação, não ao ponteiro auxiliar do cartão.
+    const fieldMap={...(area.fieldPdfHistory||{})};
+    if(area.fieldPdf&&!Object.values(fieldMap).includes(area.fieldPdf)){
+      const k=area.fieldPdfEvaluationIndex;
+      assert(Number.isInteger(k)&&Boolean(area.c?.[k]),cycleId+" PDF principal sem avaliação");
+      assert(!fieldMap[k]||fieldMap[k]===area.fieldPdf,cycleId+" PDF principal conflita com histórico");
+      fieldMap[k]=area.fieldPdf;
+    }
+    for(const [k,file] of Object.entries(fieldMap)){
+      const owner=cycleId+" #"+k;
+      assert(Boolean(area.c?.[Number(k)]),owner+" PDF sem avaliação correspondente");
+      assert(!fieldAssignment.has(file),owner+" PDF já vinculado a "+fieldAssignment.get(file));
+      fieldAssignment.set(file,owner);
+    }
+    if(area.fieldPdfSource)assert(Object.values(fieldMap).includes(area.fieldPdfSource),cycleId+" fonte sem avaliação vinculada");
     for (const file of [area.fieldPdf, area.fieldPdfSource,
       ...Object.values(area.fieldPdfHistory || {})].filter(Boolean)) {
       fieldRefs.add('relatorios/acompanhamento de área/' + file);
     }
   }
   unique(recepcoes, 'Recepção');
+  assert(fieldAssignment.size===fieldRefs.size,'Cada PDF de campo deve ter exatamente uma avaliação vinculada');
   for (const path of fieldRefs) assert(tracked.has(path), 'PDF de campo não encontrado: ' + path);
 
   for (const [key, item] of Object.entries(titulacoes)) {
