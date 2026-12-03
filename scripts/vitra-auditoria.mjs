@@ -14,6 +14,11 @@ const result=new Function("document","window","requestAnimationFrame",source+"\n
 console.log(JSON.stringify(result,null,2));
 function audit(){
  const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+ assert(campoPrazoCalendario("19/11/2026","07/12/2026")===21,"Calendário 21 dias");
+ assert(campoPrazoCalendario("24/11/2026","07/12/2026")===14,"Calendário 14 dias");
+ assert(campoPrazoCalendario("01/12/2026","07/12/2026")===7,"Calendário 07 dias");
+ assert(campoPlano({c:[["21 dias"],["07 dias"]]}).slots[1].index===-14,"Lacuna de 14 dias");
+ assert(campoPlano({c:[["21 dias"],["21 dias"]]}).extra.length===1,"Duplicidade visível de etapa");
  const total={areas:0,campo:0,titulacao:0,recepcao:0,estoque:0,externa:0,medicoesPorRua:0,pendencias:[]};
  const assigned=Object.values(groups).flat();
  assert(assigned.length===new Set(assigned).size,"Área duplicada nos blocos");
@@ -26,6 +31,13 @@ function audit(){
   assert(markup.includes('class="area-identity')&&markup.includes('class="area-information"'),code+" sem estrutura de cartão");
   assert(markup.indexOf('class="area-identity')<markup.indexOf('class="area-information"'),code+" ordem estrutural inválida");
   for(const cls of ["field-column","tit-column","reception-column"])assert(markup.includes(cls),code+" painel ausente: "+cls);
+  const a=vitraCycleData(code),plan=campoPlano(a);
+  assert(JSON.stringify(plan.slots.map(x=>x.stage))==="[21,14,7]",code+" etapas fora de ordem");
+  const indices=[...plan.slots.filter(x=>x.index>=0),...plan.extra].map(x=>x.index);
+  assert(indices.length===(a.c||[]).length&&new Set(indices).size===indices.length,code+" avaliação omitida ou duplicada");
+  for(const stage of [21,14,7])assert(markup.split('data-field-stage="'+stage+'"').length===2,code+" etapa ausente ou repetida: "+stage);
+  for(const slot of plan.slots)if(slot.index<0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="-'+slot.stage+'"'),code+" lacuna ocultada");
+
   assert(!/class="vitra-cycle-header"/.test(markup),code+" cabeçalho de ciclo não pode deslocar os painéis");
   return markup;
  };

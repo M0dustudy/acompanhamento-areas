@@ -107,6 +107,20 @@ try {
       assert(Array.isArray(rec) && rec.length >= 4, 'Recepção incompleta: ' + code + ' #' + i);
       if (Array.isArray(rec)) recepcoes.push(cycleId + '|' + String(rec[0]));
     }
+    // Etapas de PDFs com previsão documentada precisam corresponder à semana real.
+    const monday=value=>{const m=String(value||"").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return null;const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));if(d.getUTCFullYear()!==+m[3]||d.getUTCMonth()!==+m[2]-1||d.getUTCDate()!==+m[1])return null;d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.getTime()};
+    for(const [k,meta] of Object.entries(area.fieldReportHistory||{})){
+      const row=area.c?.[Number(k)],file=area.fieldPdfHistory?.[k];
+      assert(Boolean(row),cycleId+" metadado de campo sem avaliação: "+k);
+      if(meta?.forecast&&meta?.date&&row){
+        const dt=monday(meta.date),fc=monday(meta.forecast);
+        const stage=Number(String(row[0]).match(/^(21|14|0?7)\s+dias\b/i)?.[1]);
+        const expected=dt!==null&&fc!==null?(fc-dt)/86400000:null;
+        assert(dt!==null&&fc!==null&&(![21,14,7].includes(expected)||stage===expected),cycleId+" etapa incompatível com calendário: "+file);
+      }
+    }
+    for(const [k,file] of Object.entries(area.fieldPdfHistory||{}))assert(Boolean(area.c?.[Number(k)]),cycleId+" PDF sem avaliação: "+file);
+    unique(Object.values(area.fieldPdfHistory||{}),cycleId+" PDF de campo por avaliação");
     for (const file of [area.fieldPdf, area.fieldPdfSource,
       ...Object.values(area.fieldPdfHistory || {})].filter(Boolean)) {
       fieldRefs.add('relatorios/acompanhamento de área/' + file);

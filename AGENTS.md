@@ -20,3 +20,10 @@ Estas regras se aplicam a qualquer alteração, inclusive correções pequenas.
 
 ## Auditoria de 30/11/2026
 Foram revisados estruturalmente 38 cadastros de áreas, 88 avaliações de campo, 144 titulações, 62 recepções próprias, 1 recepção externa, 1.179 medições por rua e 528 avaliações de estoque. A revisão da apresentação foi publicada sem alteração das coleções originais. Há 73 registros de estoque sem detalhamento individual de caixas cadastrado; a conferência de cada PDF original continua pendente. A validação visual em navegador também continua pendente. Os números acima são históricos; recalcular na próxima auditoria.
+
+## Regra crítica — sequência das avaliações de campo (03/12/2026)
+- Cada área/ciclo deve apresentar exatamente três etapas principais, na ordem 21 → 14 → 07 dias. Calcular a etapa pela semana (segunda-feira) da data real da avaliação em relação à semana prevista para colheita, sem alterar datas originais.
+- Não misturar avaliações sem cachos de uma previsão anterior nem registros adicionais com as três etapas operacionais. Preservá-los em histórico separado. Não repetir o botão de etapa nem usar "Reavaliação" como etapa principal.
+- Antes de cadastrar, verificar todos os PDFs daquele ciclo, datas, previsão, etapa e vínculo; não presumir que uma lacuna significa avaliação realizada. Se faltar documento, a etapa deve ficar visível como não registrada, prevista ou aguardando substituição, sem simular medições. Uma avaliação válida posterior não deve ser perdida por ausência de etapa anterior.
+- Conferir todo o calendário e os quatro blocos de áreas antes de publicar. Manter as áreas sem avaliação cadastrada visíveis. A auditoria estrutural deve validar as três etapas, a ausência de botões duplicados, a cobertura de todos os registros e o vínculo individual com o PDF. Divergências de etapa/data de novos documentos devem bloquear a publicação até conferência.
+- As sete avaliações de 30/11 a 02/12 removidas em 03/12 por autorização do usuário aguardam substituição; as duas válidas 104A e 306B foram mantidas. A versão anterior do Git preserva a trilha de auditoria.
