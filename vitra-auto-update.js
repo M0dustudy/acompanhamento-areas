@@ -58,7 +58,7 @@
   }
 
   async function verificarPublicacao() {
-    if (verificando || pendente || document.hidden) return;
+    if (verificando || pendente || document.hidden || !navigator.onLine) return;
     verificando = true;
     ultimaConsulta = Date.now();
     try {
@@ -86,5 +86,6 @@
   });
   window.addEventListener("focus", verificarSeNecessario);
   setInterval(verificarSeNecessario, 15000);
-  verificarPublicacao();
+  window.addEventListener("online",verificarSeNecessario);
+  window.addEventListener("vitra:authenticated",()=>{setTimeout(verificarSeNecessario,15000);},{once:true});
 })();
