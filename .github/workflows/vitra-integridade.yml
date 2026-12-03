@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Auditar sequência e renderização de campo
+        run: node scripts/vitra-auditoria.mjs
       - name: Verificar integridade sem alterar registros
         run: node scripts/validar-vitra.mjs
       - name: Conferir reconhecimento e regras de etiquetas

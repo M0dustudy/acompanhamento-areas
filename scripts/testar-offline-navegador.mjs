@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFileSync,existsSync,statSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright-core';
+
+const root=process.cwd(),index=readFileSync('index.html','utf8');
+const start=index.indexOf('const stockData=')+16;
+const stock=JSON.parse(index.slice(start,index.indexOf('];',start)+1));
+const known=stock.find(x=>existsSync(resolve(root,'relatorios/estoque',x.file))),unknown=stock.find(x=>x.file!==known?.file);
+assert(known&&unknown,'PDF de amostra ausente');
+assert(known.file!==unknown.file);
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.pdf':'application/pdf'};
+const server=createServer((req,res)=>{
+ try {
+  let p=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+  if(p==='/')p='/index.html';
+  const f=resolve(root,'.'+p);
+  if(!f.startsWith(root+'/')||!existsSync(f)||!statSync(f).isFile()){res.writeHead(404);res.end();return;}
+  res.writeHead(200,{'Content-Type':types[extname(f)]||'application/octet-stream','Cache-Control':'no-cache'});
+  res.end(req.method==='HEAD'?undefined:readFileSync(f));
+ }catch{res.writeHead(500);res.end()}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/opt/google/chrome/chrome'].find(p=>p&&existsSync(p));
+const browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox','--disable-dev-shm-usage']});
+try{
+ const context=await browser.newContext({viewport:{width:412,height:850}});
+ const profile={username:'teste.offline',display_name:'Teste Offline',role:'master',enabled:true,module_access:{}};
+ let pdfRequests=0,serverFailure=false,areaFailure=false,areaCalls=0,remoteEvents=[];
+ await context.route('https://**.supabase.co/**',async route=>{
+  const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
+  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+  let action;try{action=req.postDataJSON()?.action}catch{}
+  const isArea=req.url().includes('/vitra-areas');
+  if(isArea&&action==='list')areaCalls++;
+  if((serverFailure&&action==='me')||(areaFailure&&isArea))return route.fulfill({status:503,headers,contentType:'application/json',body:JSON.stringify({ok:false,message:'Servidor temporariamente indisponível'})});
+  const body=action==='login'?{ok:true,profile,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:action==='me'?{ok:true,profile}:{ok:true,events:remoteEvents};
+  await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await context.route('https://raw.githubusercontent.com/M0dustudy/acompanhamento-areas/**',async route=>{
+  const name=decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop());
+  const file=resolve(root,'relatorios/estoque',name);
+  if(!name.endsWith('.pdf')||!existsSync(file))return route.fulfill({status:404});
+  pdfRequests++;
+  await route.fulfill({status:200,contentType:'application/pdf',headers:{'Access-Control-Allow-Origin':'*'},body:readFileSync(file)});
+ });
+ let page=await context.newPage();
+ await page.goto(origin);
+ await page.locator('#va-user').fill('teste.offline');
+ await page.locator('#va-password').fill('senha-de-teste');
+ await page.locator('#va-submit').click();
+ await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
+ assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),0);
+ assert.equal(pdfRequests,0,'Nenhum PDF deve ser pré-baixado');
+ remoteEvents=[{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
+ await page.evaluate(()=>window.VitraAreas.refresh());
+ await page.waitForFunction(()=>groups.colh.includes("207A"));
+ areaFailure=true;
+ assert.equal(await page.evaluate(()=>window.VitraAreas.refresh()),false);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("vitra_area_events_v1")).length),1);
+ areaFailure=false;
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem("vitra_area_events_v1")).length===1);
+ serverFailure=true;
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));
+ assert.equal(await page.evaluate(()=>!!sessionStorage.getItem("vitra_access_session_v1")),true);
+ assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_offline_access_v1")),true);
+ serverFailure=false;
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ await page.waitForFunction(()=>!document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
+ console.log("PASSOU: falha de rede/servidor preserva sessão e histórico; recuperação automática.");
+
+ await page.evaluate(id=>{toggleStock();const g=stockGroups().find(([k,rows])=>rows.some(x=>x.id===id));toggleStockDetail(g[0]);},known.id);
+ const button=page.locator('a.pdfbtn[href*="estoque="]').first();
+ const stockLink=await button.evaluate(el=>el.href);
+ assert(stockLink.includes(encodeURIComponent(known.file)));
+ const [p]=await Promise.all([context.waitForEvent('page'),button.click()]);
+
+ await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Disponível offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
+ assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
+ assert.equal(pdfRequests,1);
+ await page.evaluate(()=>localStorage.setItem("vitra_area_events_v1",JSON.stringify([{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}])));
+ await p.close();await page.close();
+ await context.setOffline(true);
+ page=await context.newPage();
+ await page.goto(origin);
+ await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
+ assert.equal(await page.locator('.va-admin-nav').count(),0);
+ assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_access_device_session_v1")),true,"Sessão persistente ausente após fechar o aplicativo");
+ assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('va-locked')),false);
+ assert.equal(await page.evaluate(()=>groups.colh.includes("207A")&&!groups.acomp.includes("207A")),true,"Movimentação sincronizada deve ser restaurada offline");
+ for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
+  await page.locator('#vitraKpis [data-section="'+section+'"]').click();
+  await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
+ }
+ for(const width of [360,412,768,1024,1366,1920]){
+  await page.setViewportSize({width,height:900});
+  await page.evaluate(()=>showHome());
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Rolagem horizontal: '+width);
+ }
+ await page.evaluate(id=>{showHome();toggleStock();const g=stockGroups().find(([k,rows])=>rows.some(x=>x.id===id));toggleStockDetail(g[0]);},known.id);
+ const [offline]=await Promise.all([context.waitForEvent('page'),page.locator('a.pdfbtn[href*="estoque="]').first().click()]);
+
+ await offline.waitForFunction(()=>document.querySelector('#status').textContent.includes('Relatório aberto offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
+ assert.equal(pdfRequests,1,'PDF salvo não deve usar rede');
+ await offline.goto(origin+'/visualizador.html?estoque='+encodeURIComponent(unknown.file));
+ await offline.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF ainda não armazenado'));
+ assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
+ console.log('PASSOU: login online, nenhum PDF pré-carregado, PDF salvo, fechamento e reabertura offline, módulos, seis larguras e PDF não visitado.');
+ await context.setOffline(false);
+ await page.waitForFunction(()=>!document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'),{},{timeout:45000});
+ assert.equal(await page.locator('.va-admin-nav').count(),1,"Permissões online não restauradas");
+ await page.close();
+ page=await context.newPage();
+ await page.goto(origin);
+ await page.waitForFunction(()=>!document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'),{},{timeout:45000});
+ assert.equal(await page.locator('.va-admin-nav').count(),1,"Sessão perdida na reabertura online");
+ await page.evaluate(()=>document.querySelector("#va-signout").click());
+ await page.waitForSelector("#va-login-form");
+ assert.equal(await page.evaluate(()=>localStorage.getItem("vitra_access_device_session_v1")),null,"Sair deve remover a sessão persistente");
+ console.log("PASSOU: retorno de conexão, sincronização sem novo login, reabertura online e saída explícita.");
+ await context.close();
+}finally{await browser.close();server.close()}

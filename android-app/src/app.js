@@ -2,7 +2,9 @@
 (()=>{
 "use strict";
 const REPO="M0dustudy/acompanhamento-areas";
-const BASE_SHA="0ff8a2fc0baa404651b289ccb568a70ed0d00e46";
+const BASE_SHA="147bc832b0da9aad7f4a2d1ab3e441b48f50dc48";
+const SNAPSHOT_SCHEMA=2;
+const BUILD_AT=window.VITRA_NATIVE_BUILD_AT||"2026-12-03T16:36:00Z";
 const CSS=["vitra-access.css","vitra-labels-smart.css","vitra-areas.css"];
 const JS=["vitra-access-config.js","vitra-access.js","vitra-areas.js","vitra-labels-smart.js"];
 const FILES=["index.html",...CSS,...JS];
@@ -100,6 +102,7 @@ function installFrameHandlers(){
  },true);
  if(mode!=="dashboard")return;
  let touchStart=null;
+ doc.addEventListener("touchcancel",()=>touchStart=null,{passive:true});
  doc.addEventListener("touchstart",event=>{
   touchStart=null;
   if(event.touches.length!==1)return;
@@ -112,8 +115,9 @@ function installFrameHandlers(){
   const dx=event.changedTouches[0].clientX-touchStart.x;
   const dy=event.changedTouches[0].clientY-touchStart.y;
   touchStart=null;
-  if(dy>115&&Math.abs(dx)<75)check(true);
+  if(dy>75&&Math.abs(dx)<75)check(true);
  },{passive:true});
+ try{FRAME.contentWindow.VitraUpdates={check:()=>check(true)}}catch{}
  if(pending&&canApplyAutomatically())applyPending(false);
 }
 FRAME.addEventListener("load",installFrameHandlers);
@@ -126,7 +130,7 @@ function assemble(fetched){
   return '<style data-vitra-mobile="'+name+'">'+fetched[name].replace(/<\/style/gi,"<\\/style")+"</style>";
  });
  html=html.replace(/<script\b[^>]*src="\.\/([^"?]+)(?:\?[^"]*)?"[^>]*><\/script>/gi,(tag,name)=>{
-  if(name==="vitra-auto-update.js")return "";
+  if(["vitra-auto-update.js","vitra-offline.js"].includes(name))return "";
   if(!JS.includes(name))return tag;
   jsFound.add(name);
   return "";
@@ -135,20 +139,22 @@ function assemble(fetched){
  const close="</scr"+"ipt>";
  const inline=JS.map(name=>{
   let source=fetched[name];
-  if(name==="vitra-access.js"){
-   const target="} catch (err) {\n      session = null; me = null; remember();";
-   if(!source.includes(target))throw Error("Autenticação alterada; conferir antes de atualizar.");
-   source=source.replace(target,"} catch (err) {\n      if (!navigator.onLine) return;\n      session = null; me = null; remember();");
-  }
+  // A autenticação oficial já implementa autorização offline persistente.
+  // Nunca depender de trechos literais de implementação ou desativar validação.
+  if(name==="vitra-access.js"&&(!source.includes("vitra_offline_access_v1")||!source.includes("vitra_access_device_session_v1")))throw Error("Versão sem autorização offline compatível");
   return '<script data-vitra-mobile="'+name+'">'+source.replace(/<\/script/gi,"<\\/script")+close;
  }).join("\n");
- html=html.replace(/<head>/i,'<head><base href="'+location.origin+'/">');
+ html=html.replace(/<head>/i,'<head><base href="'+location.origin+'/"><style>#va-update-data{display:none!important}html{overscroll-behavior-y:contain}</style>');
  if(!html.includes("</body>"))throw Error("Página VITRA incompleta");
  return html.replace(/<\/body>/i,inline+"</body>");
 }
+async function boundedFetch(url){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),20000);
+ try{return await fetch(url,{cache:"no-store",signal:c.signal})}finally{clearTimeout(timer)}
+}
 async function fetchText(path,sha){
- const url="https://raw.githubusercontent.com/"+REPO+"/"+sha+"/"+path;
- const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(15000)});
+ const url="https://raw.githubusercontent.com/"+REPO+"/"+sha+"/"+path+(sha==="main"?"?_vitra="+Date.now():"");
+ const r=await boundedFetch(url);
  if(!r.ok)throw Error("Recurso temporariamente indisponível: "+path);
  return r.text();
 }
@@ -162,9 +168,9 @@ async function applyPending(manual){
   FRAME.addEventListener("load",done);
   FRAME.removeAttribute("src");
   FRAME.srcdoc=target;
-  setTimeout(done,8000);
+  setTimeout(done,12000);
  });
- if(manual)indicator("Atualizado",1050);
+ if(manual)indicator("Atualizado",1250);
  return true;
 }
 async function refreshAreaEvents(){
@@ -173,39 +179,49 @@ async function refreshAreaEvents(){
 async function check(manual=false){
  if(syncing)return;
  if(!navigator.onLine){
-  if(manual)indicator("Sem internet",1000);
+  if(manual)indicator("Sem internet · consulta local",1800);
   return;
  }
  syncing=true;lastCheck=Date.now();
  if(manual)indicator("Sincronizando...");
  try{
-  const versionResponse=await fetch("https://api.github.com/repos/"+REPO+"/commits/main",{cache:"no-store",signal:AbortSignal.timeout(15000)});
-  if(!versionResponse.ok)throw Error("Não foi possível verificar a versão");
-  const sha=(await versionResponse.json()).sha;
-  if(!/^[a-f0-9]{40}$/.test(sha))throw Error("Versão inválida");
-  await refreshAreaEvents();
+  // A API de commits pode limitar requisições anônimas. Se falhar,
+  // conferir diretamente os arquivos oficiais de main sem apagar a cópia local.
+  let sha=null;
+  try{
+   const r=await boundedFetch("https://api.github.com/repos/"+REPO+"/commits/main");
+   if(r.ok){const value=(await r.json()).sha;if(/^[a-f0-9]{40}$/.test(value))sha=value}
+  }catch{}
+  void refreshAreaEvents();
   const current=pending?.sha||snapshot?.sha||BASE_SHA;
-  if(sha!==current){
-   const fetched=Object.fromEntries(await Promise.all(FILES.map(async name=>[name,await fetchText(name,sha)])));
-   const newHtml=assemble(fetched);
-   // O snapshot anterior só é substituído depois de validar todos os arquivos.
-   const candidate={sha,html:newHtml,at:new Date().toISOString()};
-   await saveSnapshot(candidate);
-   pending=candidate;
-   if(manual||canApplyAutomatically()){
-    const applied=await applyPending(manual);
-    if(!applied&&manual)indicator("",0);
-   }else if(manual)indicator("",0);
-  }else if(manual){
-   if(pending)await applyPending(true);
-   else indicator("",0); // não anunciar "atualizado" sem mudanças reais
+  if(sha&&sha===current){
+   if(pending&&(manual||canApplyAutomatically()))await applyPending(manual);
+   else if(manual)indicator("Atualizado",1250);
+   return;
   }
+  const revision=sha||"main";
+  const fetched=Object.fromEntries(await Promise.all(FILES.map(async name=>[name,await fetchText(name,revision)])));
+  // Sem SHA fixo, reler o HTML para detectar uma publicação concorrente.
+  if(!sha&&await fetchText("index.html","main")!==fetched["index.html"])throw Error("Publicação em atualização");
+  const newHtml=assemble(fetched);
+  if(snapshot?.html===newHtml||pending?.html===newHtml){
+   if(pending&&(manual||canApplyAutomatically()))await applyPending(manual);
+   else if(manual)indicator("Atualizado",1250);
+   return;
+  }
+  const candidate={schema:SNAPSHOT_SCHEMA,sha:sha||"main",html:newHtml,at:new Date().toISOString()};
+  await saveSnapshot(candidate);
+  pending=candidate;
+  if(manual||canApplyAutomatically()){
+   const applied=await applyPending(manual);
+   if(!applied&&manual)indicator("Atualização pronta · termine a edição",2000);
+  }else if(manual)indicator("",0);
  }catch(error){
   console.warn("VITRA: sincronização sem perda de histórico",error);
-  if(manual)indicator("Não foi possível sincronizar",1250);
+  if(manual)indicator("Sincronização indisponível · dados locais preservados",2200);
  }finally{syncing=false}
 }
-window.addEventListener("online",()=>{if(Date.now()-lastCheck>30000)check(false)});
+window.addEventListener("online",()=>check(false));
 document.addEventListener("visibilitychange",()=>{
  if(!document.hidden){
   if(pending&&canApplyAutomatically())applyPending(false);
@@ -216,10 +232,11 @@ setInterval(()=>{
  if(!document.hidden&&Date.now()-lastCheck>=POLL_MS)check(false);
 },15000);
 getSaved().then(saved=>{
- if(saved?.html&&/^[a-f0-9]{40}$/.test(saved.sha)){
+ if(saved?.html&&saved.schema===SNAPSHOT_SCHEMA&&(saved.sha==="main"||/^[a-f0-9]{40}$/.test(saved.sha))&&Date.parse(saved.at)>=Date.parse(BUILD_AT)){
   snapshot=saved;navigateDashboard();
  }
 }).catch(error=>console.warn("VITRA: dados locais preservados",error)).finally(()=>{
  if(navigator.onLine)check(false);
 });
+window.VitraNative={sync:()=>check(true)};
 })();

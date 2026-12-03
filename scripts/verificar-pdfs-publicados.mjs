@@ -36,7 +36,7 @@ function readCollection(name) {
 const areas = readCollection('A');
 const stock = readCollection('stockData');
 const docs = new Map();
-for (const [code, a] of Object.entries(areas)) {
+for (const [code, a] of Object.entries(areas).flatMap(([code,a])=>[[code,a],...(a.cycleHistory||[]).map(x=>[code,x.data])])) {
   for (const name of [a.fieldPdf, a.fieldPdfSource,
     ...Object.values(a.fieldPdfHistory || {})].filter(Boolean)) {
     if (!/^[a-z0-9_.-]+\.pdf$/i.test(name))
@@ -47,7 +47,10 @@ for (const [code, a] of Object.entries(areas)) {
 for (const r of stock.filter(x => !x.pendingPdf)) {
   if (!/^[a-z0-9_.-]+\.pdf$/i.test(r.file))
     throw new Error('Nome inválido em estoque: ' + r.file);
-  docs.set('estoque/' + r.file, { name: r.file, category: 'estoque', code: r.doc || r.id, expectedBytes: Number.isFinite(r.sourceBytes) ? r.sourceBytes : null });
+  for(const v of [r,...(r.sourceVersions||[])]){
+    if(!/^[a-z0-9_.-]+\.pdf$/i.test(v.file))throw Error('Nome inválido em estoque: '+v.file);
+    docs.set('estoque/' + v.file, { name: v.file, category: 'estoque', code: r.doc || r.id, expectedBytes: Number.isFinite(v.sourceBytes) ? v.sourceBytes : null });
+  }
 }
 
 const viewerHtml = readFileSync(join(root, 'visualizador.html'), 'utf8');

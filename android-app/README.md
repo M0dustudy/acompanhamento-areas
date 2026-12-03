@@ -42,3 +42,9 @@ Os arquivos de estoque **não** são incluídos no APK. Há arquivos públicos d
 - Mostrar apenas datas realmente documentadas, preservando os valores históricos originais.
 - PDF consultado pela primeira vez é salvo no armazenamento privado do aplicativo; aberturas seguintes usam a cópia local.
 - Versões de teste com assinaturas diferentes podem exigir desinstalação. Atualizações futuras dependem de assinatura Android permanente.
+
+## V4 — correção de 03/12/2026
+- A branch incorpora a versão oficial de main (147bc832b0da9aad7f4a2d1ab3e441b48f50dc48), mantendo o identificador Android e os bancos locais existentes. A autorização offline oficial exige um login online válido antes da consulta e expira após sete dias; não há contorno de autenticação.
+- O sincronizador não depende mais da antiga estrutura textual da autenticação. Usa SHA fixo quando disponível e recurso direto de main como alternativa. A cópia local só é substituída após reunir e verificar todos os arquivos.
+- Gesto no topo, verificação automática e retorno de conexão acionam a sincronização. O aplicativo retém dados e PDFs em caso de falha. PDFs sob demanda usam o banco existente.
+- APK v4 precisa ser instalado sobre a versão anterior com a mesma assinatura Android. A assinatura da instalação anterior precisa ser confirmada; não desinstalar nem limpar dados para forçar atualização.

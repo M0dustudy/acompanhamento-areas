@@ -6,7 +6,20 @@
   const settings = window.VITRA_ACCESS_CONFIG || {};
   const READY = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(settings.url || "") &&
     /^sb_publishable_[A-Za-z0-9_-]+$|^eyJ[A-Za-z0-9._-]+$/.test(settings.publishableKey || "");
-  const KEY = "vitra_access_session_v1";
+  const KEY = "vitra_access_session_v1", PERSISTENT_KEY = "vitra_access_device_session_v1";
+  const OFFLINE_KEY = "vitra_offline_access_v1", OFFLINE_TTL = 7*24*60*60*1000;
+  let offlineMode = false, refreshInFlight=null;
+  const temporaryFailure=e=>!navigator.onLine||e instanceof TypeError||e?.name==="TimeoutError"||e?.name==="AbortError"||e?.temporary===true;
+  function serviceError(message,status){const e=new Error(message);e.status=status;e.temporary=status===408||status===425||status===429||status>=500;return e}
+  const timedFetch=async(url,options)=>{
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+    try{return await fetch(url,{...options,signal:controller.signal})}finally{clearTimeout(timer)}
+  };
+  function forgetOffline(){try{localStorage.removeItem(OFFLINE_KEY)}catch{}}
+  function saveOffline(profile){if(!profile?.username||profile.enabled!==true)return;try{localStorage.setItem(OFFLINE_KEY,JSON.stringify({profile:{username:profile.username,display_name:profile.display_name,role:profile.role,module_access:profile.module_access||{},enabled:true},verifiedAt:Date.now()}))}catch{}}
+  function offlineProfile(){try{const g=JSON.parse(localStorage.getItem(OFFLINE_KEY)||"null");const age=Date.now()-g?.verifiedAt;if(g?.profile?.enabled===true&&g.profile.username&&age>=0&&age<OFFLINE_TTL)return g.profile}catch{}return null}
+  function enterOffline(){const profile=offlineProfile();if(!profile)return false;if(offlineMode&&me)return true;me=profile;offlineMode=true;if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module"))window.showHome?.();unlock();return true}
+  function lockLocal(message){offlineMode=false;session=null;me=null;remember();forgetOffline();window.VITRA_IS_MASTER=false;window.dispatchEvent(new Event("vitra:logout"));removeManagement();window.showHome?.();loginPage(message)}
   const ENDPOINT = READY ? settings.url + "/functions/v1/vitra-access" : "";
   const root = document.createElement("div");
   root.id = "vitra-access-root";
@@ -18,10 +31,16 @@
   const stamp = (value) => value ? new Date(value).toLocaleString("pt-BR", {
     dateStyle: "short", timeStyle: "short", timeZone: "America/Bahia"
   }) : "—";
-  const credentials = () => {
-    try { return JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch { return null; }
+  // A sessão autenticada pertence a este navegador, inclusive após fechar a PWA.
+  const storedSession=()=>{try{const value=JSON.parse(localStorage.getItem(PERSISTENT_KEY)||"null");return value?.access_token&&value?.refresh_token?value:null}catch{return null}};
+  const credentials=()=>{
+    const saved=storedSession();if(saved)return saved;
+    try{const old=JSON.parse(sessionStorage.getItem(KEY)||"null");return old?.access_token&&old?.refresh_token?old:null}catch{return null}
   };
-  const remember = () => { if (session) sessionStorage.setItem(KEY, JSON.stringify(session)); else sessionStorage.removeItem(KEY); };
+  const remember=()=>{
+    try{if(session)localStorage.setItem(PERSISTENT_KEY,JSON.stringify(session));else localStorage.removeItem(PERSISTENT_KEY)}catch{}
+    try{if(session)sessionStorage.setItem(KEY,JSON.stringify(session));else sessionStorage.removeItem(KEY)}catch{}
+  };
   const errorMessage = (e) => e && e.message || "Não foi possível concluir a operação.";
   const configError = "A autenticação está em preparação. O VITRA oficial permanece disponível sem alterações.";
   function loginPage(message = "", busy = false) {
@@ -39,6 +58,11 @@
       q("#va-show-pass").textContent = field.type === "password" ? "Mostrar" : "Ocultar";
     });
     q("#va-login-form").addEventListener("submit", submitLogin);
+    if(offlineMode&&offlineProfile()){
+      const back=document.createElement("button");back.type="button";back.className="va-action";back.style.cssText="display:block;margin:14px auto 0";
+      back.textContent="Voltar à consulta local";back.addEventListener("click",()=>{if(!working){unlock()}});
+      q("#va-login-form").after(back);
+    }
     q("#va-forgot").addEventListener("click", recoveryPage);
     if (!busy && window.matchMedia("(min-width: 801px)").matches) q("#va-user").focus();
   }
@@ -78,30 +102,47 @@
   }
   async function call(action, payload = {}, needAuth = true) {
     if (!READY) throw new Error(configError);
+    if (!navigator.onLine) throw serviceError("Sem conexão. A consulta local permanece disponível.",503);
     if (needAuth) await freshSession();
     const headers = { "Content-Type": "application/json", "apikey": settings.publishableKey };
     if (needAuth && session?.access_token) headers.Authorization = "Bearer " + session.access_token;
-    const response = await fetch(ENDPOINT, { method: "POST", headers,
+    const response = await timedFetch(ENDPOINT, { method: "POST", headers,
       body: JSON.stringify({ action, ...payload }), cache: "no-store" });
     let result;
-    try { result = await response.json(); } catch { throw new Error("Resposta inválida do serviço de autenticação."); }
-    if (!response.ok || result?.ok === false) throw new Error(result?.message || "Acesso não autorizado.");
+    try { result = await response.json(); } catch { throw serviceError("Resposta inválida do serviço de autenticação.", response.ok?503:response.status); }
+    if (!response.ok || result?.ok === false) throw serviceError(result?.message || "Acesso não autorizado.",response.status);
     return result;
   }
   async function freshSession() {
+    const saved=storedSession();
+    if(saved&&session&&saved.refresh_token!==session.refresh_token)session=saved;
     if (!session?.access_token || !session?.refresh_token) throw new Error("Faça login novamente.");
-    const expiry = session.expires_at || 0;
-    if (expiry && Date.now() / 1000 < expiry - 90) return;
-    const response = await fetch(settings.url + "/auth/v1/token?grant_type=refresh_token", {
-      method: "POST", headers: { "Content-Type": "application/json", "apikey": settings.publishableKey },
-      body: JSON.stringify({ refresh_token: session.refresh_token }), cache: "no-store"
-    });
-    const newTokens = await response.json();
-    if (!response.ok || !newTokens.access_token) throw new Error("Sua sessão expirou. Entre novamente.");
-    session = { access_token: newTokens.access_token, refresh_token: newTokens.refresh_token,
-      expires_at: newTokens.expires_at || Math.floor(Date.now() / 1000) + newTokens.expires_in };
-    remember();
+    if (session.expires_at && Date.now()/1000 < session.expires_at-90) return;
+    if(refreshInFlight)return refreshInFlight;
+    const previous=session;
+    refreshInFlight=(async()=>{
+      const response=await timedFetch(settings.url+"/auth/v1/token?grant_type=refresh_token",{
+        method:"POST",headers:{"Content-Type":"application/json","apikey":settings.publishableKey},
+        body:JSON.stringify({refresh_token:previous.refresh_token}),cache:"no-store"
+      });
+      const tokens=await response.json().catch(()=>null);
+      if(!response.ok||!tokens?.access_token||!tokens?.refresh_token)throw serviceError("Não foi possível renovar a sessão.",response.ok?503:response.status);
+      if(session!==previous)throw Error("Sessão alterada.");
+      session={access_token:tokens.access_token,refresh_token:tokens.refresh_token,expires_at:tokens.expires_at||Math.floor(Date.now()/1000)+tokens.expires_in};
+      remember();
+    })();
+    try{await refreshInFlight}finally{refreshInFlight=null}
   }
+  // Reutiliza a renovação da autenticação nas leituras e gravações de áreas.
+  window.VITRA_AREA_REQUEST=async(payload)=>{
+    if(offlineMode||!me||!navigator.onLine)throw serviceError("Consulta local ativa. Conecte-se para sincronizar.",503);
+    await freshSession();
+    if(offlineMode||!me||!session?.access_token)throw Error("Acesso não autorizado.");
+    const response=await timedFetch(settings.url+"/functions/v1/vitra-areas",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify(payload)});
+    const result=await response.json().catch(()=>null);
+    if(!response.ok||!result?.ok)throw serviceError(result?.message||"Falha ao comunicar com o servidor.",response.ok?503:response.status);
+    return result;
+  };
   async function submitLogin(ev) {
     ev.preventDefault();
     if (working || !READY) return;
@@ -112,12 +153,13 @@
     q("#va-submit").textContent = "Verificando acesso…";
     try {
       const data = await call("login", { username, password }, false);
-      if (!data.session?.access_token || !data.profile?.username) throw new Error("Sessão inválida.");
+      if (!data.session?.access_token || !data.profile?.username || data.profile.enabled!==true) throw new Error("Sessão inválida.");
       session = data.session;
       remember();
-      me = data.profile;
+      me = data.profile; offlineMode=false; saveOffline(me);
       unlock();
     } catch (e) {
+      if(temporaryFailure(e)&&offlineMode&&offlineProfile()){unlock();return;}
       const msg = /fetch/i.test(errorMessage(e)) ? "Não foi possível conectar ao serviço. Tente novamente." : errorMessage(e);
       loginPage(msg);
       q("#va-user").value = username;
@@ -136,7 +178,7 @@
     document.documentElement.classList.remove("va-locked");
     removeManagement();
 
-    if (me?.role === "master") {
+    if (!offlineMode && me?.role === "master") {
       const nav = document.createElement("div");
       nav.className = "card va-admin-nav";
       nav.dataset.main = "access";
@@ -149,7 +191,7 @@
       nav.classList.toggle("active", !!q(".vitra-shell.va-admin-view"));
       q("#cards")?.appendChild(nav);
     }
-    if (me?.role==="master"||me?.module_access?.labels===true) {
+    if (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)) {
       const navLabels = document.createElement("div");
       navLabels.className = "card vl-nav";
       navLabels.dataset.main = "labels";
@@ -171,11 +213,16 @@
       '<span class="va-account-name">' + safe(firstName) + '</span>' +
       '<svg class="va-account-chevron" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>' +
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
-      (me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
-      (me?.role==="master"||me?.module_access?.labels===true?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
+      (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
     q("#va-signout", account).addEventListener("click", logout);
+    q("#va-update-data", account).addEventListener("click",()=>{
+      account.open=false;
+      window.VitraUpdates?.check(true);
+    });
     q("#va-mobile-access", account)?.addEventListener("click", () => {
       account.open = false;
       openManagement();
@@ -189,7 +236,9 @@
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
     document.documentElement.classList.toggle("va-no-reception",!window.VITRA_MODULE_ALLOWED("reception"));
     applyModuleVisibility();
-    window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:me?.role||"member"}}));
+    document.documentElement.classList.toggle("vitra-offline-mode",offlineMode);
+    if(offlineMode){const note=document.createElement("div");note.setAttribute("role","status");note.style.cssText="font-size:12px;padding:6px 10px;color:inherit";note.textContent=navigator.onLine?"Consulta local · sincronização pendente":"Sem internet · consulta local disponível";q(".va-account-options",account)?.prepend(note);if(!session?.access_token){const b=document.createElement("button");b.type="button";b.textContent="Reconectar conta";b.addEventListener("click",()=>{if(navigator.onLine)loginPage("Entre para sincronizar novamente.");});q(".va-account-options",account)?.prepend(b);}}
+    window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:offlineMode?"member":me?.role||"member",offline:offlineMode}}));
   }
   const moduleKeys={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished","external-reception":"reception",stock:"stock",recep:"reception",titul:"titulation",estoque:"stock"};
   function applyModuleVisibility(){
@@ -204,7 +253,9 @@
     managementRequestId++;
     labelRequestId++;
     stopLabelCamera();revokeLabelPhoto();
-    try { if (session?.access_token) await call("logout", {}, true); } catch { /* Saída local sempre prevalece */ }
+    forgetOffline(); offlineMode=false;
+    try { if (session?.access_token && navigator.onLine) await call("logout", {}, true); } catch { /* Saída local sempre prevalece */ }
+    try{await caches.delete("vitra-pdfs-v1")}catch{}
     session = null;
     me = null;
     remember();
@@ -215,19 +266,22 @@
     window.dispatchEvent(new Event("vitra:logout"));
   }
   async function checkSession() {
-    if (!session || checkInProgress || !READY) return;
+    if (working || checkInProgress || !READY || (!session && !offlineMode)) return;
+    if (!navigator.onLine){if(!offlineProfile()){lockLocal("Conecte-se à internet para renovar o acesso.");return;}if(!offlineMode)enterOffline();return;}
+    if (!session?.access_token){session=storedSession();if(!session?.access_token){if(!offlineProfile())lockLocal("Conecte-se à internet para renovar o acesso.");return;}}
     checkInProgress = true;
     try {
       const info = await call("me");
       if (!info.profile?.username || info.profile.enabled !== true) throw new Error("Acesso revogado.");
-      if (!me || info.profile.role !== me.role || info.profile.username !== me.username ||
+      saveOffline(info.profile);
+      if (offlineMode || !me || info.profile.role !== me.role || info.profile.username !== me.username ||
           JSON.stringify(info.profile.module_access||{})!==JSON.stringify(me.module_access||{})) {
-        me = info.profile;
-        if(typeof window.showHome==="function")window.showHome();
-        unlock();
+        me = info.profile; offlineMode=false;
+        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module"))window.showHome?.(); unlock();
       }
     } catch (err) {
-      session = null; me = null; remember(); root.innerHTML = ""; removeManagement(); loginPage("Sessão encerrada. Entre novamente.");
+      if (temporaryFailure(err) && enterOffline()) return;
+      lockLocal("Sessão encerrada. Entre novamente.");
     } finally { checkInProgress = false; }
   }
   function notify(message, isError = false) {
@@ -509,7 +563,7 @@
     finally{if(btn.isConnected)btn.disabled=false;}
   }
   async function openLabelReview(){
-    if(me?.role!=="master"&&me?.module_access?.labels!==true)return;
+    if(offlineMode||!navigator.onLine||(me?.role!=="master"&&me?.module_access?.labels!==true))return;
     const requestId=++labelRequestId;
     q(".va-account")?.removeAttribute("open");
     if(typeof window.markMain==="function")window.markMain("labels");
@@ -525,7 +579,7 @@
   }
 
   async function openManagement() {
-    if (me?.role !== "master") return;
+    if (offlineMode || !navigator.onLine || me?.role !== "master") return;
     const requestId = ++managementRequestId;
     q(".va-account")?.removeAttribute("open");
     if (typeof window.markMain === "function") window.markMain("access");
@@ -734,15 +788,39 @@
         f => { if (f.get("confirm") !== "EXCLUIR") throw new Error("Confirmação incorreta."); return call("remove", { id:u.id }); });
     }
   }
-  session = credentials();
-  if (!READY) { loginPage(configError); }
-  else if (session?.access_token) {
+  function restoreAccess() {
+    session = credentials();
+    if(session)remember(); // Migra uma sessão válida da versão anterior.
+    if (!READY) { loginPage(configError); return; }
+    // A consulta previamente autorizada não depende da sessão temporária nem da rede.
+    // Somente uma confirmação online reativa operações administrativas.
+    if (enterOffline()) {
+      if (navigator.onLine && session?.access_token) checkSession();
+      return;
+    }
+    if (!navigator.onLine) {
+      loginPage("Primeiro acesso ou autorização expirada. Conecte-se à internet.");
+      return;
+    }
+    if (!session?.access_token) { loginPage(); return; }
     loginPage("", true);
     call("me").then(info => {
-      if (!info.profile?.username || !info.profile.enabled) throw new Error("Acesso encerrado");
-      me = info.profile; unlock();
-    }).catch(() => { session = null; remember(); loginPage(); });
-  } else loginPage();
+      if (!info.profile?.username || info.profile.enabled!==true) throw new Error("Acesso encerrado");
+      me = info.profile; offlineMode=false; saveOffline(me); unlock();
+    }).catch(err => { if(temporaryFailure(err)&&enterOffline())return;lockLocal("Entre novamente."); });
+  }
+  // Disparar depois dos demais scripts defer, inclusive a restauração de movimentações.
+  if(document.readyState==="complete") restoreAccess();
+  else if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",restoreAccess,{once:true});
+  else { let started=false; const start=()=>{if(!started){started=true;restoreAccess()}}; document.addEventListener("DOMContentLoaded",start,{once:true}); setTimeout(start,0); }
+  window.addEventListener("offline",()=>{
+    if(me&&!offlineMode){if(!enterOffline())lockLocal("Conecte-se para renovar o acesso.");}
+    else if(offlineMode&&offlineProfile()&&!working)unlock();
+  });
+  window.addEventListener("storage",event=>{
+    if(event.key===PERSISTENT_KEY&&!event.newValue&&session){lockLocal("A conta foi desconectada neste dispositivo.");}
+  });
+  window.addEventListener("online",()=>{if(offlineMode||session)checkSession();});
   document.addEventListener("click", event => {
     const menu = q(".va-account");
     if (menu?.open && !menu.contains(event.target)) menu.open = false;
@@ -750,6 +828,7 @@
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") q(".va-account")?.removeAttribute("open");
   });
-  setInterval(() => { if (session && !document.hidden) checkSession(); }, 60000);
+  setInterval(() => { if ((session||offlineMode) && !document.hidden) checkSession(); }, 15000);
+  window.addEventListener("focus",()=>{if(session||offlineMode)checkSession()});
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkSession(); });
 })();

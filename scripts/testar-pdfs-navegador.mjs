@@ -27,7 +27,7 @@ function collection(name) {
 }
 const stock = collection('stockData').filter(r => !r.pendingPdf);
 const areas = collection('A');
-const fields = [...new Set(Object.values(areas).flatMap(a =>
+const fields = [...new Set(Object.values(areas).flatMap(a=>[a,...(a.cycleHistory||[]).map(x=>x.data)]).flatMap(a =>
   [a.fieldPdf, a.fieldPdfSource, ...Object.values(a.fieldPdfHistory || {})].filter(Boolean)))];
 if (!stock.length || !fields.length) throw new Error('Coleções sem relatórios');
 const historic = JSON.parse(viewer.match(/const historicLegacyIds=new Set\((\[[^;]+\])\);/)?.[1] || '[]');

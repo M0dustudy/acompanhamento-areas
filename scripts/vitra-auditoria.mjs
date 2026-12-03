@@ -1,0 +1,76 @@
+/* VITRA — validação obrigatória antes de publicar. Node 20+.
+   node scripts/vitra-auditoria.mjs [index.html]
+   Verifica o cadastro e a geração de HTML; não substitui testes de navegador nem conferência dos PDFs. */
+import {readFileSync} from "node:fs";
+import {Script} from "node:vm";
+const html=readFileSync(process.argv[2]||"index.html","utf8");
+const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]);
+for(const s of scripts)if(s.trim())new Script(s);
+const source=scripts.find(s=>s.includes("const stockData="));
+if(!source)throw Error("Script principal ausente");
+const panel={innerHTML:"",querySelector:()=>null,querySelectorAll:()=>[],classList:{toggle(){}}};
+const doc={querySelector:()=>panel,querySelectorAll:()=>[],getElementById:()=>null};
+const result=new Function("document","window","requestAnimationFrame",source+"\n"+audit.toString()+"\nreturn audit();")(doc,{},()=>{});
+console.log(JSON.stringify(result,null,2));
+function audit(){
+ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+ assert(campoPrazoCalendario("19/11/2026","07/12/2026")===21,"Calendário 21 dias");
+ assert(campoPrazoCalendario("24/11/2026","07/12/2026")===14,"Calendário 14 dias");
+ assert(campoPrazoCalendario("01/12/2026","07/12/2026")===7,"Calendário 07 dias");
+ assert(campoPlano({c:[["21 dias"],["07 dias"]]}).slots[1].index===-14,"Lacuna de 14 dias");
+ assert(campoPlano({c:[["21 dias"],["21 dias"]]}).extra.length===1,"Duplicidade visível de etapa");
+ const total={areas:0,campo:0,titulacao:0,recepcao:0,estoque:0,externa:0,medicoesPorRua:0,pendencias:[]};
+ const assigned=Object.values(groups).flat();
+ assert(assigned.length===new Set(assigned).size,"Área duplicada nos blocos");
+ assert(assigned.length===Object.keys(A).length&&assigned.every(k=>A[k]),"Área ausente ou sem bloco");
+ assert(stockData.length===new Set(stockData.map(x=>x.id)).size,"ID de estoque duplicado");
+ assert(stockData.length===new Set(stockData.map(x=>x.file)).size,"PDF de estoque duplicado");
+ const renderOne=(code,status)=>{
+  st=status;ar=code;
+  const markup=renderAreaCard(code);
+  assert(markup.includes('class="area-identity')&&markup.includes('class="area-information"'),code+" sem estrutura de cartão");
+  assert(markup.indexOf('class="area-identity')<markup.indexOf('class="area-information"'),code+" ordem estrutural inválida");
+  for(const cls of ["field-column","tit-column","reception-column"])assert(markup.includes(cls),code+" painel ausente: "+cls);
+  const a=vitraCycleData(code),plan=campoPlano(a);
+  assert(JSON.stringify(plan.slots.map(x=>x.stage))==="[21,14,7]",code+" etapas fora de ordem");
+  const indices=[...plan.slots.filter(x=>x.index>=0),...plan.extra].map(x=>x.index);
+  assert(indices.length===(a.c||[]).length&&new Set(indices).size===indices.length,code+" avaliação omitida ou duplicada");
+  for(const stage of [21,14,7])assert(markup.split('data-field-stage="'+stage+'"').length===2,code+" etapa ausente ou repetida: "+stage);
+  for(const slot of plan.slots)if(slot.index<0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="-'+slot.stage+'"'),code+" lacuna ocultada");
+
+  assert(!/class="vitra-cycle-header"/.test(markup),code+" cabeçalho de ciclo não pode deslocar os painéis");
+  return markup;
+ };
+ for(const [status,codes] of Object.entries(groups)){
+  for(const code of codes){
+   renderOne(code,status);total.areas++;
+   const root=A[code],productions=[{data:root},...(root.cycleHistory||[])];
+   for(const p of productions){
+    const data=p.data;
+    if(p.id){vitraCycleSelection[code]=p.id;renderOne(code,status)}
+    const selection=areaSelection(code);
+    for(const [kind,items] of [["c",data.c||[]],["t",titulacoesOrdenadas(data)],["r",recepcoesOrdenadas(data)]]){
+     for(let i=0;i<items.length;i++){selection[kind]=i;renderOne(code,status);total[{c:"campo",t:"titulacao",r:"recepcao"}[kind]]++}
+    }
+    if(p.id)for(const [date,detail] of Object.entries(p.rows||{})){assert(data.t?.some(t=>t[0]===date),code+" titulação arquivada ausente: "+date);total.medicoesPorRua+=(detail.rows||[]).length}
+    delete vitraCycleSelection[code];
+   }
+  }
+ }
+ for(const [key,detail] of Object.entries(titulacaoRuas)){
+  const [id,date]=key.split("|"),area=A[id]||Object.values(A).find(a=>a.cycleId===id);
+  assert(area?.t?.some(t=>t[0]===date),"Medição sem titulação: "+key);total.medicoesPorRua+=(detail.rows||[]).length;
+ }
+ for(const [g,rows] of stockGroups()){
+  const x=rows[0];assert(/^\d{2}\/\d{2}\/\d{4}$/.test(x.date),"Data de estoque inválida: "+x.id);
+  if(x.boxDetails)assert(x.boxDetails.length===x.boxes.length,"Caixas divergentes: "+x.id);
+  else total.pendencias.push({id:x.id,file:x.file,date:x.date,tipo:"Detalhamento individual de caixas não cadastrado"});
+  stockOpen=true;stockDetail=true;stockGroup=g;stockLot=x.lot;stockReport=x.id;stockSearch="";
+  renderStock();assert(document.querySelector("#panel").innerHTML.includes("AVALIAÇÃO DE CAIXAS"),"Falha ao renderizar estoque "+x.id);total.estoque++;
+ }
+ assert(total.estoque===stockData.length,"Estoque não renderizado integralmente");
+ renderExternalReception();assert(document.querySelector("#panel").innerHTML.includes("RECEPÇÃO DE PRODUTORES EXTERNOS"),"Falha de recepção externa");total.externa=externalReceptionData.length;
+ assert(renderRecepcaoClassificacao("Extra 100%","vermelho café | alo aberto 15,1 Brix").includes("Vermelho café (alo aberto)"),"Regressão de Brix histórico");
+ assert(vitraRecepcaoData("4ª viagem · 13/10",{cycleId:"A-LEGADO-2026"})==="4ª viagem · 13/10/2026","Regressão de data histórica");
+ return total;
+}

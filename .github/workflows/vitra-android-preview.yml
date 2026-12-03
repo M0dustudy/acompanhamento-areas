@@ -35,6 +35,8 @@ jobs:
             /android-app/
             /vitra-areas.js
             /vitra-areas.css
+            /vitra-label-ai-worker.js
+            /scripts/vitra-auditoria.mjs
             /scripts/vitra-area-sync.mjs
 
       - name: Configurar Node.js
@@ -66,7 +68,7 @@ jobs:
           node --check android-app/src/app.js
           node --check android-app/prepare.mjs
           node --check scripts/vitra-area-sync.mjs
-          node android-app/test-areas.mjs
+          node scripts/vitra-auditoria.mjs
           node -e 'fetch("https://avzdnzzohryokzyrxnap.supabase.co/functions/v1/vitra-areas?scope=publish").then(async r=>{const j=await r.json();if(!r.ok||!j.ok||!Array.isArray(j.events))throw Error("Endpoint indisponível");console.log("API de áreas ativa, eventos:",j.events.length)}).catch(e=>{console.error(e);process.exit(1)})'
 
       - name: Instalar dependências
@@ -88,8 +90,14 @@ jobs:
         working-directory: android-app
         run: |
           grep -q "versionCode 1" android/app/build.gradle || { echo "Código Android inesperado"; exit 1; }
-          sed -i 's/versionCode 1/versionCode 3/' android/app/build.gradle
-          grep "versionCode 3" android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 4/' android/app/build.gradle
+          grep "versionCode 4" android/app/build.gradle
+
+      - name: Testar APK webview em navegador
+        working-directory: android-app
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1.56.1
+          node test-native.mjs
 
       - name: Compilar APK de testes
         working-directory: android-app/android

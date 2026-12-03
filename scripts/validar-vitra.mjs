@@ -79,13 +79,48 @@ try {
   }
   assert(html.includes('area-harvest-history'), 'Cartão finalizado sem histórico de colheita');
 
+  const cycles = Object.entries(areas).flatMap(([code,a])=>[
+    {code,id:a.cycleId,data:a,rows:null,current:true},
+    ...(a.cycleHistory||[]).map(x=>({code,id:x.id,data:x.data,rows:x.rows,current:false,status:x.status}))
+  ]);
+  unique(cycles.map(x=>x.id),'Identificador de ciclo produtivo');
+  for(const x of cycles){
+    assert(typeof x.id==='string' && x.id.startsWith(x.code+'-'),'Ciclo sem identificação: '+x.code);
+    assert(x.data.cycleId===x.id,'Identificação divergente: '+x.id);
+    if(!x.current)assert(x.status==='fim' && x.rows && !x.data.cycleHistory,'Histórico inválido: '+x.id);
+    if(!x.id.includes('-LEGADO-')){
+      assert(/^\d{2}\/\d{2}\/\d{4}$/.test(x.data.cyclePoda||''),'Poda não documentada em novo ciclo: '+x.id);
+      for(const row of x.data.t||[])assert(/^\d{2}\/\d{2}\/\d{4}(?:\s*·\s*registro adicional)?$/.test(row[0]),'Titulação sem ano: '+x.id+' '+row[0]);
+      for(const row of x.data.r||[])assert(/\d{2}\/\d{2}\/\d{4}/.test(row[0]),'Recepção sem ano: '+x.id+' '+row[0]);
+    }
+    if(x.rows)for(const [date,item] of Object.entries(x.rows))assert(Array.isArray(item.rows)&&item.rows.length>0,'Medição histórica inválida: '+x.id+' '+date);
+  }
+  for(const [key,item] of Object.entries(titulacoes)){
+    const prefix=key.split('|')[0],cycle=cycles.find(x=>x.current&&(x.id.includes('-LEGADO-')?x.code:x.id)===prefix);
+    assert(Boolean(cycle),'Titulação sem ciclo atual: '+key);
+    if(cycle&&!cycle.id.includes('-LEGADO-'))assert(item.poda===cycle.data.cyclePoda,'Poda da titulação diverge do ciclo: '+key);
+  }
   const recepcoes = [];
   const fieldRefs = new Set();
-  for (const [code, area] of Object.entries(areas)) {
+  for (const {code,id:cycleId,data:area} of cycles) {
     for (const [i, rec] of (area.r || []).entries()) {
       assert(Array.isArray(rec) && rec.length >= 4, 'Recepção incompleta: ' + code + ' #' + i);
-      if (Array.isArray(rec)) recepcoes.push(code + '|' + String(rec[0]));
+      if (Array.isArray(rec)) recepcoes.push(cycleId + '|' + String(rec[0]));
     }
+    // Etapas de PDFs com previsão documentada precisam corresponder à semana real.
+    const monday=value=>{const m=String(value||"").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return null;const d=new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));if(d.getUTCFullYear()!==+m[3]||d.getUTCMonth()!==+m[2]-1||d.getUTCDate()!==+m[1])return null;d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.getTime()};
+    for(const [k,meta] of Object.entries(area.fieldReportHistory||{})){
+      const row=area.c?.[Number(k)],file=area.fieldPdfHistory?.[k];
+      assert(Boolean(row),cycleId+" metadado de campo sem avaliação: "+k);
+      if(meta?.forecast&&meta?.date&&row){
+        const dt=monday(meta.date),fc=monday(meta.forecast);
+        const stage=Number(String(row[0]).match(/^(21|14|0?7)\s+dias\b/i)?.[1]);
+        const expected=dt!==null&&fc!==null?(fc-dt)/86400000:null;
+        assert(dt!==null&&fc!==null&&(![21,14,7].includes(expected)||stage===expected),cycleId+" etapa incompatível com calendário: "+file);
+      }
+    }
+    for(const [k,file] of Object.entries(area.fieldPdfHistory||{}))assert(Boolean(area.c?.[Number(k)]),cycleId+" PDF sem avaliação: "+file);
+    unique(Object.values(area.fieldPdfHistory||{}),cycleId+" PDF de campo por avaliação");
     for (const file of [area.fieldPdf, area.fieldPdfSource,
       ...Object.values(area.fieldPdfHistory || {})].filter(Boolean)) {
       fieldRefs.add('relatorios/acompanhamento de área/' + file);
@@ -99,7 +134,9 @@ try {
       'Titulação sem medições originais: ' + key);
   }
 
-  const amostra208A=titulacoes['208A|21/11'];
+  const ciclo208A=cycles.find(x=>x.id==='208A-LEGADO-2026');
+  const amostra208A=ciclo208A?.current?titulacoes['208A|21/11']:ciclo208A?.rows?.['21/11'];
+  const historico208A=ciclo208A?.data;
   assert(Boolean(amostra208A) && amostra208A.tipoAmostragem==='ruas_em_colheita',
     'Titulação da 208A em 21/11 deve preservar amostragem das ruas em colheita');
   assert(amostra208A.rows.length===5 && amostra208A.rows[0][0]==='1 a 5',
@@ -108,17 +145,21 @@ try {
     'A condição da fruta no arquivo original precisa ser mantida nos dados');
   assert(amostra208A.observacaoRisco==='A área apresenta grande quantidade de cachos translúcidos.',
     'Falta a observação de cachos translúcidos');
-  assert((areas['208A']?.t||[]).filter(row=>row[0]==='21/11').length===1,
+  assert((historico208A?.t||[]).filter(row=>row[0]==='21/11').length===1,
     'Titulação duplicada ou ausente para 208A em 21/11');
-  assert(areas['208A'].t.find(row=>row[0]==='21/11')[1].includes('Ruas em colheita: Brix 13,80 · Acidez 0,422 · Ratio 33,20'),
+  assert(historico208A.t.find(row=>row[0]==='21/11')[1].includes('Ruas em colheita: Brix 13,80 · Acidez 0,422 · Ratio 33,20'),
     'Médias da titulação representativa incorretas');
-  assert(areas['208A'].t.find(row=>row[0]==='21/11')[1].includes('cachos translúcidos'),
+  assert(historico208A.t.find(row=>row[0]==='21/11')[1].includes('cachos translúcidos'),
     'Observação precisa constar no resumo da titulação');
 
   assert(Array.isArray(estoque), 'Estoque precisa ser uma lista');
   unique(estoque.map(x => String(x.id)), 'Identificador de estoque');
   unique(estoque.map(x => String(x.file)), 'PDF de estoque');
-  const stockRefs = new Set(estoque.map(x => 'relatorios/estoque/' + x.file));
+  const versionFiles=estoque.flatMap(x=>(x.sourceVersions||[]).map(v=>v.file));
+  unique([...estoque.map(x=>x.file),...versionFiles],'PDF de estoque (principal e versões anteriores)');
+  const stockRefs = new Set([...estoque.map(x=>x.file),...versionFiles].map(name => 'relatorios/estoque/' + name));
+  for(const x of estoque)for(const v of x.sourceVersions||[]){assert(typeof v.file==='string'&&v.file.endsWith('.pdf'),'Versão anterior inválida: '+v.file);assert(tracked.has('relatorios/estoque/'+v.file),'PDF anterior ausente: '+v.file);}
+  if(versionFiles.length)assert(html.includes('encodeURIComponent(v.file)'),'Links de versões anteriores ausentes');
   const pendingStock = estoque.filter(x => x.pendingPdf === true);
   const namePattern = /^ESTOQUE_(\d{4})-(\d{2})-(\d{2})_DOC_(\d+)_LOT(ES|E)_([\d-]+)\.pdf$/;
   const automaticPattern = /^AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR\.CQ\.-\d+-pt_BR\.pdf$/;
@@ -152,8 +193,8 @@ try {
     'Visualizador não recebe arquivos de estoque');
   assert(viewerHtml.includes('https://raw.githubusercontent.com/M0dustudy/acompanhamento-areas/'),
     'Visualizador deve ler os PDFs pelo GitHub Raw, pois estão excluídos do GitHub Pages');
-  assert(viewerHtml.includes('getDocument(url)'),
-    'Visualizador não carrega a URL resolvida do PDF');
+  assert(viewerHtml.includes('fetch(url,') && viewerHtml.includes('cache.match(url)') && viewerHtml.includes('getDocument({data:new Uint8Array(bytes)') || viewerHtml.includes('getDocument(url)'),
+    'Visualizador não carrega os bytes do PDF resolvido');
   assert(!viewerHtml.includes('const fieldVerifiedFiles=new Set('),
     'Visualizador possui lista duplicada de documentos de campo');
 
@@ -256,7 +297,7 @@ try {
   assert(fieldFiles.length === fieldRefs.size,
     'Relação de PDFs de campo não está 1:1 com os registros');
   assert(stockFiles.length === stockRefs.size,
-    'Relação de PDFs de estoque não está 1:1 com os registros');
+    'Relação de PDFs de estoque não corresponde aos registros e versões anteriores');
   for (const path of fieldFiles) checkRoute(path.split('/').pop(), 'campo');
   for (const path of stockFiles) checkRoute(path.split('/').pop(), 'estoque');
   for (const id of historicalIds) {

@@ -1,0 +1,48 @@
+name: VITRA - teste de consulta offline
+on:
+  push:
+    branches: [main, vitra-offline-20261203, vitra-sync-20261203]
+    paths:
+      - "vitra-access.js"
+      - "vitra-sw.js"
+      - "vitra-offline.js"
+      - "vitra-auto-update.js"
+      - "scripts/testar-atualizacao-navegador.mjs"
+      - "index.html"
+      - "scripts/testar-offline-navegador.mjs"
+      - ".github/workflows/vitra-offline.yml"
+  pull_request:
+    paths:
+      - 'vitra-sw.js'
+      - 'vitra-offline.js'
+      - 'vitra-access.js'
+      - 'visualizador.html'
+      - 'index.html'
+      - 'scripts/testar-offline-navegador.mjs'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.html
+            /*.js
+            /*.css
+            /manifest.webmanifest
+            /imagens/
+            /scripts/
+            /relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1796212766254-pt_BR.pdf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/vitra-auditoria.mjs
+      - run: node scripts/validar-vitra.mjs
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: node scripts/testar-offline-navegador.mjs
+      - run: node scripts/testar-atualizacao-navegador.mjs

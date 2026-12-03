@@ -1,86 +1,35 @@
-import { readFileSync, writeFileSync, cpSync, mkdirSync, existsSync } from "node:fs";
-import { resolve, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const here=resolve(fileURLToPath(new URL(".",import.meta.url)));
-const root=resolve(here,"..");
-const target=join(here,"www");
+import {readFileSync,writeFileSync,cpSync,mkdirSync,existsSync} from "node:fs";
+import {resolve,join} from "node:path";
+import {fileURLToPath} from "node:url";
+const here=resolve(fileURLToPath(new URL(".",import.meta.url))),root=resolve(here,".."),target=join(here,"www");
 mkdirSync(target,{recursive:true});
-const read=name=>readFileSync(join(root,name),"utf8");
-const write=(name,content)=>writeFileSync(join(target,name),content,"utf8");
-const copy=name=>cpSync(join(root,name),join(target,name),{recursive:true,force:true});
-
-for(const name of [
- "vitra-access.css","vitra-labels-smart.css","vitra-areas.css","vitra-access-config.js",
- "vitra-access.js","vitra-areas.js","vitra-labels-smart.js"
-])copy(name);
-copy("imagens"); // Fotos das variedades, sem incluir PDFs ou relatórios.
-const dashboard=read("index.html").replace(/<script\b[^>]*src="\.\/vitra-auto-update\.js[^"]*"[^>]*><\/script>/i,"");
+const read=name=>readFileSync(join(root,name),"utf8"),write=(name,content)=>writeFileSync(join(target,name),content,"utf8");
+const resources=["vitra-access.css","vitra-labels-smart.css","vitra-areas.css","vitra-access-config.js","vitra-access.js","vitra-areas.js","vitra-labels-smart.js","vitra-label-ai-worker.js"];
+for(const name of resources)cpSync(join(root,name),join(target,name),{force:true});
+cpSync(join(root,"imagens"),join(target,"imagens"),{recursive:true,force:true});
+const access=read("vitra-access.js");
+if(!access.includes("vitra_offline_access_v1")||!access.includes("vitra_access_device_session_v1"))throw Error("Autorização offline oficial ausente");
+const dashboard=read("index.html").replace(/<script\b[^>]*src="\.\/vitra-(?:auto-update|offline)\.js[^"]*"[^>]*><\/script>/gi,"").replace(/<head>/i,"<head><style>#va-update-data{display:none!important}html{overscroll-behavior-y:contain}</style>");
 write("dashboard.html",dashboard);
-// Durante uma perda de conexão, não expulsar o usuário já autenticado.
-const accessPath=join(target,"vitra-access.js");
-let access=readFileSync(accessPath,"utf8");
-const expired='} catch (err) {\n      session = null; me = null; remember();';
-if(!access.includes(expired))throw new Error("Fluxo de login foi alterado; revisar adaptação offline");
-access=access.replace(expired,'} catch (err) {\n      if (!navigator.onLine) return;\n      session = null; me = null; remember();');
-writeFileSync(accessPath,access,"utf8");
 let viewer=read("visualizador.html");
-function replaceOnce(original, replacement,description){
- if(viewer.split(original).length!==2)throw new Error("Visualizador mudou: "+description);
- viewer=viewer.replace(original,replacement);
-}
-replaceOnce(
- '<script type="module">',
- '<script src="./pdf-cache.js"></script><script type="module">',
- "biblioteca de cache"
-);
-replaceOnce(
- 'await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs")',
- 'await import("./pdf.min.mjs")',
- "PDF.js local"
-);
-replaceOnce(
- 'pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";',
- 'pdfjsLib.GlobalWorkerOptions.workerSrc="./pdf.worker.min.mjs";',
- "PDF.js worker local"
-);
-replaceOnce(
- 'pdf=await pdfjsLib.getDocument(url).promise;',
- [
-  'const offlinePdfBytes=await window.VitraPdfCache.open(url);',
-  'const downloadObjectUrl=URL.createObjectURL(new Blob([offlinePdfBytes],{type:"application/pdf"}));',
-  'download.href=downloadObjectUrl;',
-  'download.download=name;',
-  'download.hidden=false;',
-  'direct.hidden=true;',
-  'pdf=await pdfjsLib.getDocument({data:new Uint8Array(offlinePdfBytes.slice(0))}).promise;'
- ].join("\n  "),
- "visualização de PDF pelo cache"
-);
-replaceOnce(
- 'if(url){direct.href=url;download.href=url;download.download=name;direct.hidden=false;download.hidden=false;}',
- 'if(url){download.download=name;direct.hidden=true;download.hidden=true;}',
- "controles de PDF sem baixar de novo"
-);
-viewer=viewer
- .replaceAll("Relatório exibido online","Relatório disponível offline")
- .replaceAll("Relatório aberto online","Relatório armazenado no aparelho")
- .replaceAll("Carregando relatório para visualização online","Abrindo relatório")
- .replace("Visualização integrada indisponível. O PDF original pode ser aberto diretamente.",
-          "Não foi possível abrir o documento. Para o primeiro acesso, conecte o celular à internet.");
-// Evitar fallback silencioso para o PDF remoto: isso causaria novo download.
-viewer=viewer.replace('if(url){\n    const a=document.createElement("a");',
-                      'if(false && url){\n    const a=document.createElement("a");');
-write("visualizador.html",viewer);
+function replaceOnce(from,to){if(viewer.split(from).length!==2)throw Error("Visualizador incompatível: "+from.slice(0,60));viewer=viewer.replace(from,to)}
+replaceOnce('<script type="module">','<script src="./pdf-cache.js"></script><script type="module">');
+const start=viewer.indexOf("  let cache=null,response=null;"),end=viewer.indexOf("  await render();",start);
+if(start<0||end<0)throw Error("Visualizador sem bloco de leitura");
+viewer=viewer.slice(0,start)+`  fromCache=await window.VitraPdfCache.exists(url);
+  const bytes=await window.VitraPdfCache.open(url);
+  const blob=new Blob([bytes],{type:"application/pdf"});
+  localPdfUrl=URL.createObjectURL(blob);
+  direct.href=localPdfUrl;download.href=localPdfUrl;direct.hidden=false;download.hidden=false;
+  const pdfjsLib=await import("./pdf.min.mjs");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="./pdf.worker.min.mjs";
+  pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0)),disableRange:true,disableStream:true}).promise;
+  savedPdf=true;
 
-const base=join(here,"src");
-for(const name of ["boot.html","app.js","pdf-cache.js"]){
- write(name==="boot.html"?"index.html":name,readFileSync(join(base,name),"utf8"));
-}
-const pdfjs=join(here,"node_modules","pdfjs-dist","build");
-for(const name of ["pdf.min.mjs","pdf.worker.min.mjs"]){
- const source=join(pdfjs,name);
- if(!existsSync(source))throw new Error("PDF.js não foi instalado: "+source);
- cpSync(source,join(target,name));
-}
-console.log("VITRA Android preparado: HTML e dados locais, documentos PDF sob demanda.");
+`+viewer.slice(end);
+write("visualizador.html",viewer);
+const src=join(here,"src");
+write("index.html",readFileSync(join(src,"boot.html"),"utf8").replace('<script src="./app.js" defer></script>','<script>window.VITRA_NATIVE_BUILD_AT='+JSON.stringify(new Date().toISOString())+';</script><script src="./app.js" defer></script>'));
+for(const name of ["app.js","pdf-cache.js"])write(name,readFileSync(join(src,name),"utf8"));
+for(const name of ["pdf.min.mjs","pdf.worker.min.mjs"]){const p=join(here,"node_modules","pdfjs-dist","build",name);if(!existsSync(p))throw Error("PDF.js ausente");cpSync(p,join(target,name))}
+console.log("VITRA Android preparado, com autenticação offline oficial e dados locais.");
