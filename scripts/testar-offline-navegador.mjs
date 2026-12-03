@@ -7,7 +7,8 @@ import {chromium} from 'playwright-core';
 const root=process.cwd(),index=readFileSync('index.html','utf8');
 const start=index.indexOf('const stockData=')+16;
 const stock=JSON.parse(index.slice(start,index.indexOf('];',start)+1));
-const known=stock[0],unknown=stock[1];
+const known=stock.find(x=>existsSync(resolve(root,'relatorios/estoque',x.file))),unknown=stock.find(x=>x.file!==known?.file);
+assert(known&&unknown,'PDF de amostra ausente');
 assert(known.file!==unknown.file);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.pdf':'application/pdf'};
 const server=createServer((req,res)=>{
@@ -51,9 +52,12 @@ try{
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),0);
  assert.equal(pdfRequests,0,'Nenhum PDF deve ser pré-baixado');
- const stockLink=origin+'/visualizador.html?estoque='+encodeURIComponent(known.file);
- const p=await context.newPage();
- await p.goto(stockLink);
+ await page.evaluate(id=>{toggleStock();const g=stockGroups().find(([k,rows])=>rows.some(x=>x.id===id));toggleStockDetail(g[0]);},known.id);
+ const button=page.locator('a.pdfbtn[href*="estoque="]').first();
+ const stockLink=await button.evaluate(el=>el.href);
+ assert(stockLink.includes(encodeURIComponent(known.file)));
+ const [p]=await Promise.all([context.waitForEvent('page'),button.click()]);
+
  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Disponível offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
  assert.equal(pdfRequests,1);
@@ -72,8 +76,9 @@ try{
   await page.evaluate(()=>showHome());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Rolagem horizontal: '+width);
  }
- const offline=await context.newPage();
- await offline.goto(stockLink);
+ await page.evaluate(id=>{showHome();toggleStock();const g=stockGroups().find(([k,rows])=>rows.some(x=>x.id===id));toggleStockDetail(g[0]);},known.id);
+ const [offline]=await Promise.all([context.waitForEvent('page'),page.locator('a.pdfbtn[href*="estoque="]').first().click()]);
+
  await offline.waitForFunction(()=>document.querySelector('#status').textContent.includes('Relatório aberto offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
  assert.equal(pdfRequests,1,'PDF salvo não deve usar rede');
  await offline.goto(origin+'/visualizador.html?estoque='+encodeURIComponent(unknown.file));

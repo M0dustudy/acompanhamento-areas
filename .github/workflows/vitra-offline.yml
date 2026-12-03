@@ -18,6 +18,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.html
+            /*.js
+            /*.css
+            /manifest.webmanifest
+            /imagens/
+            /scripts/
+            /relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1796212766254-pt_BR.pdf
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
