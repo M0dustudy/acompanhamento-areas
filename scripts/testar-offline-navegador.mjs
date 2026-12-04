@@ -84,7 +84,7 @@ try{
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     const layout=await panel.evaluate(el=>{
      const bounds=el.getBoundingClientRect(),bad=[];
-     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-kpis,.vtp-table,.vtp-streets,.vtp-street')){
+     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-kpis,.vtp-table,.vtp-streets,.vtp-street,.vtp-metric-chart,.vtp-cbar-label,.vtp-extrema,.vtp-extrema>div,.vtp-point')){
       if(!node.getClientRects().length)continue;const b=node.getBoundingClientRect();
       if(b.left<bounds.left-2||b.right>bounds.right+2||node.scrollWidth>node.clientWidth+2)bad.push(node.className||node.tagName);
      }
@@ -95,6 +95,8 @@ try{
     assert.deepEqual(layout.bad,[],'Sobreposição ou extrapolação de largura: '+fixture.key+' '+width);
     assert(layout.panelWidth>0,'Painel sem largura');
    }
+   assert.equal(await panel.locator('.vtp-metric-chart').count(),3,'Gráficos de indicadores ausentes');
+   assert.equal(await panel.locator('.vtp-extrema').count(),await panel.locator('.vtp-group').count(),'Extremos não alinhados');
    if(fixture.field){
     assert.equal(await panel.locator('[data-vtp-street]').count(),30);
     await panel.locator('[data-vtp-street]').last().click();
