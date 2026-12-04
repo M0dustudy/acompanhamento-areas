@@ -84,7 +84,7 @@ try{
    const check=async(width,view)=>{
     const layout=await panel.evaluate(el=>{
      const bounds=el.getBoundingClientRect(),bad=[];
-     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-table,.vtp-streets,.vtp-street,.vtp-overview-row,.vtp-overview-value,.vtp-extrema,.vtp-navigation,.vtp-navigation button,.vtp-datebar,.vtp-evo-inspect,.vtp-real-chart')){
+     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-table,.vtp-streets,.vtp-street,.vtp-overview-row,.vtp-overview-value,.vtp-extrema,.vtp-navigation,.vtp-navigation button,.vtp-datebar,.vtp-trend,.vtp-trend-number,.vtp-trend-numbers,.vtp-real-chart')){
       if(!node.getClientRects().length)continue;const b=node.getBoundingClientRect();
       if(b.left<bounds.left-2||b.right>bounds.right+2||node.scrollWidth>node.clientWidth+2)bad.push(node.className?.baseVal||node.className||node.tagName);
      }
@@ -113,11 +113,24 @@ try{
     assert(await panel.locator('[data-vtp-color-panel]:visible table').isVisible());
    }
    await panel.locator('[data-vtp-view="evolution"]').click();
-   for(const tab of await panel.locator('[data-vtp-metric]').all()){
-    await tab.click();assert.equal(await panel.locator('[data-vtp-metric-panel]:visible').count(),1);
-    assert.equal(await panel.locator('.vtp-real-chart:visible').count(),1);
-    const select=panel.locator('[data-vtp-evo-date]:visible');
-    await select.selectOption('0');assert.equal(await panel.locator('[data-vtp-evo-date-panel]:visible').count(),1);
+
+   if(await panel.locator('.vtp-trend-grid').count()){
+    assert.equal(await panel.locator('[data-vtp-trend]:visible').count(),3,'Os três indicadores precisam estar simultaneamente visíveis');
+    assert.equal(await panel.locator('.vtp-trend-chart:visible').count(),3);
+   }
+   assert.equal(await panel.locator('select:visible').count(),1,'Um único seletor de avaliação');
+   assert.equal(await panel.locator('[data-vtp-metric],[data-vtp-evo-date]').count(),0,'Sem seleção separada por indicador');
+   if(fixture.key==='206A|01/12/2026'){
+    const oldIndex=await page.evaluate(()=>titulacoesOrdenadas(vitraCycleData('206A')).findIndex(t=>t[0]==='25/11'));
+    const currentIndex=await page.evaluate(()=>titulacoesOrdenadas(vitraCycleData('206A')).findIndex(t=>t[0]==='01/12/2026'));
+    const means=async()=>await panel.locator('.vtp-trend-number>strong').allTextContents();
+    assert.deepEqual(await means(),['17,88','15,48','0,600','0,670','30,20','23,40']);
+    await panel.locator('[data-vtp-date]').selectOption(String(oldIndex));
+    await panel.locator('[data-vtp-view-panel="evolution"]').waitFor({state:'visible'});
+    assert.deepEqual(await means(),['16,04','14,04','0,710','0,836','22,80','17,00']);
+    await panel.locator('[data-vtp-date]').selectOption(String(currentIndex));
+    await panel.locator('[data-vtp-view-panel="evolution"]').waitFor({state:'visible'});
+    assert.deepEqual(await means(),['17,88','15,48','0,600','0,670','30,20','23,40']);
    }
    if(fixture.field){
     await panel.locator('[data-vtp-view="field"]').click();
