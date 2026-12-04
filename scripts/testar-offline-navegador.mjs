@@ -79,32 +79,48 @@ try{
    await panel.waitFor({state:'visible'});
    assert.equal(await panel.locator('[data-vtp-lab-row]').count(),fixture.rows,'Leituras laboratoriais divergentes: '+fixture.key);
    assert.equal(await panel.getByText('Comparação por cobertura',{exact:true}).count(),fixture.field?1:0,'Cobertura indevida: '+fixture.key);
-   for(const width of [320,360,412,768,1366,1920]){
-    await page.setViewportSize({width,height:900});
-    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+
+   const widths=[320,360,412,768,1366,1920];
+   const check=async(width,view)=>{
     const layout=await panel.evaluate(el=>{
      const bounds=el.getBoundingClientRect(),bad=[];
-     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-table,.vtp-streets,.vtp-street,.vtp-overview-row,.vtp-overview-value,.vtp-extrema,.vtp-extrema>div,.vtp-point')){
+     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-table,.vtp-streets,.vtp-street,.vtp-overview-row,.vtp-overview-value,.vtp-extrema,.vtp-navigation,.vtp-navigation button,.vtp-datebar,.vtp-evo-inspect,.vtp-real-chart')){
       if(!node.getClientRects().length)continue;const b=node.getBoundingClientRect();
-      if(b.left<bounds.left-2||b.right>bounds.right+2||node.scrollWidth>node.clientWidth+2)bad.push(node.className||node.tagName);
+      if(b.left<bounds.left-2||b.right>bounds.right+2||node.scrollWidth>node.clientWidth+2)bad.push(node.className?.baseVal||node.className||node.tagName);
      }
-     const kpis=[...el.querySelectorAll('.vtp-kpis strong')].map(x=>x.getBoundingClientRect());
-     return {bad,viewport:document.documentElement.scrollWidth<=innerWidth+2,panelWidth:bounds.width};
+     return {bad,viewport:document.documentElement.scrollWidth<=innerWidth+2};
     });
-    assert.equal(layout.viewport,true,'Rolagem horizontal da página: '+fixture.key+' '+width);
-    assert.deepEqual(layout.bad,[],'Sobreposição ou extrapolação de largura: '+fixture.key+' '+width);
-    assert(layout.panelWidth>0,'Painel sem largura');
+    assert.equal(layout.viewport,true,'Rolagem horizontal: '+fixture.key+' '+width+' '+view);
+    assert.deepEqual(layout.bad,[],'Extrapolação: '+fixture.key+' '+width+' '+view);
+   };
+   assert.equal(await panel.locator('header').count(),0,'Evitar conflito de cabeçalhos');
+   assert.equal(await panel.locator('[data-vtp-view-panel]:visible').count(),1);
+   for(const width of widths){
+    await page.setViewportSize({width,height:900});
+    for(const tab of await panel.locator('[data-vtp-view]').all()){
+     await tab.click();
+     const view=await tab.getAttribute('data-vtp-view');
+     assert.equal(await panel.locator('[data-vtp-view-panel]:visible').count(),1);
+     await check(width,view);
+    }
    }
-   assert.equal(await panel.locator('header').count(),0,'Cabeçalhos globais não podem interferir no painel');
-   assert.equal(await panel.locator('[data-vtp-color-panel]:visible').count(),1,'Exibir somente uma coloração');
-   assert.equal(await panel.locator('details[open]').count(),0,'Detalhes recolhidos por padrão');
+   await panel.locator('[data-vtp-view="overview"]').click();
+   assert.equal(await panel.locator('.vtp-real-chart:visible').count(),1,'Gráfico do perfil ausente');
+   assert.equal(await panel.locator('details:visible').count(),0,'Sem expansões na visão geral');
+   await panel.locator('[data-vtp-view="readings"]').click();
    for(const tab of await panel.locator('[data-vtp-color]').all()){
     await tab.click();assert.equal(await panel.locator('[data-vtp-color-panel]:visible').count(),1);
-    const active=panel.locator('[data-vtp-color-panel]:visible');await active.locator('summary').click();assert(await active.locator('table').isVisible());await active.locator('summary').click();
+    assert(await panel.locator('[data-vtp-color-panel]:visible table').isVisible());
    }
-   assert.equal(await panel.locator('.vtp-extrema').count(),await panel.locator('.vtp-group').count(),'Extremos não alinhados');
+   await panel.locator('[data-vtp-view="evolution"]').click();
+   for(const tab of await panel.locator('[data-vtp-metric]').all()){
+    await tab.click();assert.equal(await panel.locator('[data-vtp-metric-panel]:visible').count(),1);
+    assert.equal(await panel.locator('.vtp-real-chart:visible').count(),1);
+    const select=panel.locator('[data-vtp-evo-date]:visible');
+    await select.selectOption('0');assert.equal(await panel.locator('[data-vtp-evo-date-panel]:visible').count(),1);
+   }
    if(fixture.field){
-    await panel.locator('.vtp-field > summary').click();
+    await panel.locator('[data-vtp-view="field"]').click();
     assert.equal(await panel.locator('[data-vtp-street]').count(),30);
     await panel.locator('[data-vtp-street]').last().click();
     assert(await panel.locator('.vtp-street-detail').isVisible());
@@ -112,11 +128,12 @@ try{
     await panel.getByText('Acidez de referência e ratio estimado por rua',{exact:true}).click();
     assert.equal(await panel.locator('[data-vtp-ref]').count(),30);
    }
+   await panel.locator('[data-vtp-view="overview"]').click();
   }
   assert.equal(await page.evaluate(()=>JSON.stringify(titulacaoRuas)),originalRows,'Dados de titulação modificados pelo renderer');
   await page.setViewportSize({width:412,height:850});
   await page.evaluate(()=>showHome());
-  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, seis larguras, leituras, cobertura condicional, interação e dados intactos.');
+  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, seis larguras, navegação exclusiva, gráficos, histórico, cobertura condicional, interação e dados intactos.');
  }
 
  remoteEvents=[{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
