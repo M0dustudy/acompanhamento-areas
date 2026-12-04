@@ -15,7 +15,7 @@ Antes de cadastrar ou atualizar qualquer avaliação (campo, recepção, titula�
 - 208A, Sugar Crisp, 26/11/2026, fruta madura: alteração de 11 a 19 para 11 a 16 revertida em 04/12/2026 após confirmação do usuário de que o estudo comparativo entre tela e lona estava correto. Preservado o intervalo original 11 a 19 (Brix 14,2; acidez 0,41; ratio 35). Commit da reversão: 02dee935703eb22222ed430357ffc666fd29be5e.
 - 304A, 11/11/2026: intervalo 33 a 40 repetido na fruta vermelha; 9 a 16 ausente. Atribuição de leitura não é inequívoca. Pendente.
 - 306A, 18/11/2026: divergência de produtor entre condições. Pendente.
-- 208A, 21/11/2026: lacuna 6 a 10; 206A, 25/11 e 01/12/2026: lacuna 21 a 24. Conferir se eram exclusões de amostragem.
+- 208A, 21/11/2026: ausência de ruas 6 a 10; não classificar como erro apenas pela ausência. 206A, 25/11 e 01/12/2026: ausência de ruas 21 a 24, reclassificada como amostragem válida após esclarecimento do usuário (ver regra de abrangência abaixo).
 - Auditoria numérica preliminar: 126 leituras em 35 avaliações com diferença absoluta superior a 1,1 entre ratio registrado e Brix/acidez. Não substituir os números originais sem conferir os documentos e a metodologia.
 
 Commit original da auditoria (a alteração de 208A foi posteriormente revertida): 6ce018449d277c38dda8394840102df73b90d8ac. Esta auditoria analisou 126 avaliações de titulação e 1.249 leituras cadastradas; não equivale à revisão individual de todos os documentos originais dos outros módulos.
@@ -26,3 +26,9 @@ Commit original da auditoria (a alteração de 208A foi posteriormente revertida
 - Datas diferentes e conteúdo diferente: cadastrar separadamente na data correta. Se não houver data em nova avaliação de recepção, usar a data do envio.
 - Conteúdo idêntico, mesmo em datas diferentes: bloquear o cadastro e alertar no início da resposta sobre possível duplicidade. Em casos ambíguos, preservar o histórico e pedir confirmação antes de sobrescrever ou duplicar.
 - Exemplo confirmado: 307B Arra 15, 2ª viagem em 27/11/2026 e 2ª viagem em 04/12/2026, com resultados distintos; ambas são válidas.
+
+## Titulação — abrangência da amostragem e histórico de colheita (04/12/2026)
+- Ausência de ruas, início em intervalo intermediário, lacunas ou cobertura parcial não constituem erro por si só. Uma titulação pode abranger exclusivamente as ruas ainda disponíveis para amostragem.
+- Antes de emitir alerta, consultar as titulações anteriores do mesmo ciclo, situação da área, registros de colheita, recepção, pausas e retomadas. Considerar que a colheita pode ter avançado parcialmente e sido interrompida por Brix insuficiente ou outra condição de maturação; novas titulações podem acompanhar Brix e acidez das ruas restantes para orientar a retomada.
+- Interpretar a abrangência com base no contexto, sem afirmar quais ruas foram colhidas ou por qual motivo a colheita parou sem evidência específica. Não preencher lacunas, extrapolar medições ou impor uma sequência completa. A mera ausência de ruas não gera alerta de erro; sinalizar somente divergências concretas sustentadas pela fonte ou pelo contexto.
+- 206A, BRS Vitória, avaliações de 25/11, 01/12 e 04/12/2026: intervalos 1 a 8, 9 a 16, 17 a 20, 25 a 32 e 33 a 40 nas duas condições. Usuário confirmou que a ausência de ruas é compatível com as ruas disponíveis para titulação e não constitui erro. Retiradas as sinalizações indevidas de 01/12 e 04/12 sem alterar medições. Commit: 738c1c1127ce85ab5936af123fdb7582f6341bdc.
