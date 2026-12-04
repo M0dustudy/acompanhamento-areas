@@ -55,6 +55,61 @@ try{
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),0);
  assert.equal(pdfRequests,0,'Nenhum PDF deve ser pré-baixado');
+
+ // Auditoria responsiva da titulação premium, usando os registros reais e sem mutar dados.
+ const premiumSource=readFileSync('vitra-areas.js','utf8').includes('VITRA_TITULACAO_PREMIUM_BEGIN');
+ if(premiumSource){
+  const originalRows=await page.evaluate(()=>JSON.stringify(titulacaoRuas));
+  const fixtures=await page.evaluate(()=>{
+   const samples=Object.entries(titulacaoRuas),pick=(predicate)=>samples.find(([key,d])=>predicate(d,key));
+   return [pick((d,k)=>k==="208A|26/11"),pick(d=>!d.brixCampo&&d.rows.some(x=>x[1]==="Madura")&&d.rows.some(x=>x[1]==="Verde")),pick(d=>d.rows.some(x=>x[1]==="Negra")&&d.rows.some(x=>x[1]==="Vermelha")),pick(d=>d.rows.some(x=>x[1]==="Rosado"))].filter(Boolean).map(([key,d])=>({key,rows:d.rows.length,field:!!d.brixCampo}));
+  });
+  assert(fixtures.length>=3,'Amostras reais insuficientes');
+  for(const fixture of fixtures){
+   const [area,date]=fixture.key.split('|');
+   await page.evaluate(({area,date})=>{
+    // A função em produção usa a área e a data selecionadas no cartão.
+    const dates=titulacoesOrdenadas(vitraCycleData(area)),selected=dates.findIndex(x=>x[0]===date);
+    if(selected<0)throw Error('Data não encontrada: '+area+' '+date);
+    const status=Object.keys(groups).find(k=>groups[k].includes(area));
+    if(!status)throw Error('Área não encontrada: '+area);
+    ps(status);ar=area;areaSelection(area).t=selected;render();
+   },{area,date});
+   const panel=page.locator('#area-'+area+' .vtp');
+   await panel.waitFor({state:'visible'});
+   assert.equal(await panel.locator('[data-vtp-lab-row]').count(),fixture.rows,'Leituras laboratoriais divergentes: '+fixture.key);
+   assert.equal(await panel.getByText('Comparação por cobertura',{exact:true}).count(),fixture.field?1:0,'Cobertura indevida: '+fixture.key);
+   for(const width of [360,412,768,1366,1920]){
+    await page.setViewportSize({width,height:900});
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const layout=await panel.evaluate(el=>{
+     const bounds=el.getBoundingClientRect(),bad=[];
+     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-kpis,.vtp-table,.vtp-streets,.vtp-street')){
+      if(!node.getClientRects().length)continue;const b=node.getBoundingClientRect();
+      if(b.left<bounds.left-2||b.right>bounds.right+2||node.scrollWidth>node.clientWidth+2)bad.push(node.className||node.tagName);
+     }
+     const kpis=[...el.querySelectorAll('.vtp-kpis strong')].map(x=>x.getBoundingClientRect());
+     return {bad,viewport:document.documentElement.scrollWidth<=innerWidth+2,panelWidth:bounds.width};
+    });
+    assert.equal(layout.viewport,true,'Rolagem horizontal da página: '+fixture.key+' '+width);
+    assert.deepEqual(layout.bad,[],'Sobreposição ou extrapolação de largura: '+fixture.key+' '+width);
+    assert(layout.panelWidth>0,'Painel sem largura');
+   }
+   if(fixture.field){
+    assert.equal(await panel.locator('[data-vtp-street]').count(),30);
+    await panel.locator('[data-vtp-street]').last().click();
+    assert(await panel.locator('.vtp-street-detail').isVisible());
+    assert.match(await panel.locator('.vtp-street-detail').innerText(),/Rua 40.*14,14/);
+    await panel.getByText('Acidez de referência e ratio estimado por rua',{exact:true}).click();
+    assert.equal(await panel.locator('[data-vtp-ref]').count(),30);
+   }
+  }
+  assert.equal(await page.evaluate(()=>JSON.stringify(titulacaoRuas)),originalRows,'Dados de titulação modificados pelo renderer');
+  await page.setViewportSize({width:412,height:850});
+  await page.evaluate(()=>showHome());
+  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, cinco larguras, leituras, cobertura condicional, interação e dados intactos.');
+ }
+
  remoteEvents=[{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
  await page.evaluate(()=>window.VitraAreas.refresh());
  await page.waitForFunction(()=>groups.colh.includes("207A"));
