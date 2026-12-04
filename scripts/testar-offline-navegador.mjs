@@ -84,7 +84,7 @@ try{
    const check=async(width,view)=>{
     const layout=await panel.evaluate(el=>{
      const bounds=el.getBoundingClientRect(),bad=[];
-     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-table,.vtp-streets,.vtp-street,.vtp-overview-row,.vtp-overview-value,.vtp-extrema,.vtp-navigation,.vtp-navigation button,.vtp-datebar,.vtp-trend,.vtp-trend-number,.vtp-trend-numbers,.vtp-real-chart')){
+     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-table,.vtp-streets,.vtp-street,.vtp-extrema,.vtp-navigation,.vtp-navigation button,.vtp-datebar,.vtp-fruit-card,.vtp-fruit-metric,.vtp-spark')){
       if(!node.getClientRects().length)continue;const b=node.getBoundingClientRect();
       if(b.left<bounds.left-2||b.right>bounds.right+2||node.scrollWidth>node.clientWidth+2)bad.push(node.className?.baseVal||node.className||node.tagName);
      }
@@ -105,32 +105,33 @@ try{
     }
    }
    await panel.locator('[data-vtp-view="overview"]').click();
-   assert.equal(await panel.locator('.vtp-real-chart:visible').count(),1,'Gráfico do perfil ausente');
+   assert(await panel.locator('.vtp-fruit-card:visible').count()>0,'Resumo por coloração ausente');
+   assert.equal(await panel.locator('.vtp-fruit-metric:visible').count(),3*await panel.locator('.vtp-fruit-card:visible').count());
+   assert.equal(await panel.locator('select').count(),0,'Usar botões de datas');
+   assert.equal(await panel.locator('[data-vtp-date][aria-pressed=true]').count(),1);
+   assert(await panel.evaluate(el=>{const tit=el.closest('.tit-column'),rec=tit?.parentElement?.querySelector('.reception-column');return !!tit&&!!rec&&(tit.compareDocumentPosition(rec)&Node.DOCUMENT_POSITION_FOLLOWING)!==0}),'Titulação deve estar no próprio módulo antes da recepção');
+   assert.equal(await page.locator('#area-'+area+' .vtp-link').count(),0,'Sem link de painel redundante');
    assert.equal(await panel.locator('details:visible').count(),0,'Sem expansões na visão geral');
    await panel.locator('[data-vtp-view="readings"]').click();
    for(const tab of await panel.locator('[data-vtp-color]').all()){
     await tab.click();assert.equal(await panel.locator('[data-vtp-color-panel]:visible').count(),1);
     assert(await panel.locator('[data-vtp-color-panel]:visible table').isVisible());
    }
-   await panel.locator('[data-vtp-view="evolution"]').click();
 
-   if(await panel.locator('.vtp-trend-grid').count()){
-    assert.equal(await panel.locator('[data-vtp-trend]:visible').count(),3,'Os três indicadores precisam estar simultaneamente visíveis');
-    assert.equal(await panel.locator('.vtp-trend-chart:visible').count(),3);
-   }
-   assert.equal(await panel.locator('select:visible').count(),1,'Um único seletor de avaliação');
-   assert.equal(await panel.locator('[data-vtp-metric],[data-vtp-evo-date]').count(),0,'Sem seleção separada por indicador');
+   await panel.locator('[data-vtp-view="overview"]').click();
+   assert.equal(await panel.locator('[data-vtp-view="evolution"]').count(),0,'Histórico integrado no resumo');
    if(fixture.key==='206A|01/12/2026'){
     const oldIndex=await page.evaluate(()=>titulacoesOrdenadas(vitraCycleData('206A')).findIndex(t=>t[0]==='25/11'));
     const currentIndex=await page.evaluate(()=>titulacoesOrdenadas(vitraCycleData('206A')).findIndex(t=>t[0]==='01/12/2026'));
-    const means=async()=>await panel.locator('.vtp-trend-number>strong').allTextContents();
-    assert.deepEqual(await means(),['17,88','15,48','0,600','0,670','30,20','23,40']);
-    await panel.locator('[data-vtp-date]').selectOption(String(oldIndex));
-    await panel.locator('[data-vtp-view-panel="evolution"]').waitFor({state:'visible'});
-    assert.deepEqual(await means(),['16,04','14,04','0,710','0,836','22,80','17,00']);
-    await panel.locator('[data-vtp-date]').selectOption(String(currentIndex));
-    await panel.locator('[data-vtp-view-panel="evolution"]').waitFor({state:'visible'});
-    assert.deepEqual(await means(),['17,88','15,48','0,600','0,670','30,20','23,40']);
+    const means=async()=>await panel.locator('.vtp-fruit-metric>strong').allTextContents();
+    assert.deepEqual(await means(),['17,88','0,600','30,20','15,48','0,670','23,40']);
+    assert.equal(await panel.locator('.vtp-spark:visible').count(),6);
+    await panel.locator('[data-vtp-index="'+oldIndex+'"]').click();
+    await panel.locator('[data-vtp-view-panel="overview"]').waitFor({state:'visible'});
+    assert.deepEqual(await means(),['16,04','0,710','22,80','14,04','0,836','17,00']);
+    await panel.locator('[data-vtp-index="'+currentIndex+'"]').click();
+    await panel.locator('[data-vtp-view-panel="overview"]').waitFor({state:'visible'});
+    assert.deepEqual(await means(),['17,88','0,600','30,20','15,48','0,670','23,40']);
    }
    if(fixture.field){
     await panel.locator('[data-vtp-view="field"]').click();
@@ -146,7 +147,7 @@ try{
   assert.equal(await page.evaluate(()=>JSON.stringify(titulacaoRuas)),originalRows,'Dados de titulação modificados pelo renderer');
   await page.setViewportSize({width:412,height:850});
   await page.evaluate(()=>showHome());
-  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, seis larguras, navegação exclusiva, gráficos, histórico, cobertura condicional, interação e dados intactos.');
+  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, seis larguras, módulos em ordem, resumo integrado, datas sincronizadas e dados intactos.');
  }
 
  remoteEvents=[{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
