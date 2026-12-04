@@ -52,6 +52,7 @@ function apply(events){
     groups[event.to_status].sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true}));
     changed=true;
   }
+  const historyKind=event.action==="resume"&&!area.harvestStartDate?"inicio":event.action==="pause"&&event.from_status==="acomp"?"pausa_acomp":({start:"inicio",pause:"pausa",resume:"retomada",finish:"fim"})[event.action];
   if(event.action==="start"){
     if(!area.harvestStartDate){area.harvestStartDate=date;changed=true}
     note(code,"Colheita iniciada em "+date+".");
@@ -68,7 +69,7 @@ function apply(events){
     if(!area.finalizedDate){area.finalizedDate=date;changed=true}
     note(code,"Colheita finalizada em "+date+".");
   }
-  (area.vitraMovementEvents??=[]).push({id:event.id,action:event.action,date,from_status:event.from_status,to_status:event.to_status});
+  (area.vitraMovementEvents??=[]).push({id:event.id,action:event.action,kind:historyKind,date,from_status:event.from_status,to_status:event.to_status});changed=true;
   applied.add(event.id);
  }
  updateCounters();
