@@ -62,7 +62,7 @@ try{
   const originalRows=await page.evaluate(()=>JSON.stringify(titulacaoRuas));
   const fixtures=await page.evaluate(()=>{
    const samples=Object.entries(titulacaoRuas),pick=(predicate)=>samples.find(([key,d])=>predicate(d,key));
-   return [pick((d,k)=>k==="208A|26/11"),pick(d=>!d.brixCampo&&d.rows.some(x=>x[1]==="Madura")&&d.rows.some(x=>x[1]==="Verde")),pick(d=>d.rows.some(x=>x[1]==="Negra")&&d.rows.some(x=>x[1]==="Vermelha")),pick(d=>d.rows.some(x=>x[1]==="Rosado"))].filter(Boolean).map(([key,d])=>({key,rows:d.rows.length,field:!!d.brixCampo}));
+   return [pick((d,k)=>k==="208A|26/11"),pick((d,k)=>k==="206A|01/12/2026"),pick(d=>!d.brixCampo&&d.rows.some(x=>x[1]==="Madura")&&d.rows.some(x=>x[1]==="Verde")),pick(d=>d.rows.some(x=>x[1]==="Negra")&&d.rows.some(x=>x[1]==="Vermelha")),pick(d=>d.rows.some(x=>x[1]==="Rosado"))].filter(Boolean).map(([key,d])=>({key,rows:d.rows.length,field:!!d.brixCampo}));
   });
   assert(fixtures.length>=3,'Amostras reais insuficientes');
   for(const fixture of fixtures){
@@ -79,12 +79,12 @@ try{
    await panel.waitFor({state:'visible'});
    assert.equal(await panel.locator('[data-vtp-lab-row]').count(),fixture.rows,'Leituras laboratoriais divergentes: '+fixture.key);
    assert.equal(await panel.getByText('Comparação por cobertura',{exact:true}).count(),fixture.field?1:0,'Cobertura indevida: '+fixture.key);
-   for(const width of [360,412,768,1366,1920]){
+   for(const width of [320,360,412,768,1366,1920]){
     await page.setViewportSize({width,height:900});
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     const layout=await panel.evaluate(el=>{
      const bounds=el.getBoundingClientRect(),bad=[];
-     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-kpis,.vtp-table,.vtp-streets,.vtp-street,.vtp-metric-chart,.vtp-cbar-label,.vtp-extrema,.vtp-extrema>div,.vtp-point')){
+     for(const node of el.querySelectorAll('.vtp-hero,.vtp-surface,.vtp-group,.vtp-table,.vtp-streets,.vtp-street,.vtp-overview-row,.vtp-overview-value,.vtp-extrema,.vtp-extrema>div,.vtp-point')){
       if(!node.getClientRects().length)continue;const b=node.getBoundingClientRect();
       if(b.left<bounds.left-2||b.right>bounds.right+2||node.scrollWidth>node.clientWidth+2)bad.push(node.className||node.tagName);
      }
@@ -95,9 +95,16 @@ try{
     assert.deepEqual(layout.bad,[],'Sobreposição ou extrapolação de largura: '+fixture.key+' '+width);
     assert(layout.panelWidth>0,'Painel sem largura');
    }
-   assert.equal(await panel.locator('.vtp-metric-chart').count(),3,'Gráficos de indicadores ausentes');
+   assert.equal(await panel.locator('header').count(),0,'Cabeçalhos globais não podem interferir no painel');
+   assert.equal(await panel.locator('[data-vtp-color-panel]:visible').count(),1,'Exibir somente uma coloração');
+   assert.equal(await panel.locator('details[open]').count(),0,'Detalhes recolhidos por padrão');
+   for(const tab of await panel.locator('[data-vtp-color]').all()){
+    await tab.click();assert.equal(await panel.locator('[data-vtp-color-panel]:visible').count(),1);
+    const active=panel.locator('[data-vtp-color-panel]:visible');await active.locator('summary').click();assert(await active.locator('table').isVisible());await active.locator('summary').click();
+   }
    assert.equal(await panel.locator('.vtp-extrema').count(),await panel.locator('.vtp-group').count(),'Extremos não alinhados');
    if(fixture.field){
+    await panel.locator('.vtp-field > summary').click();
     assert.equal(await panel.locator('[data-vtp-street]').count(),30);
     await panel.locator('[data-vtp-street]').last().click();
     assert(await panel.locator('.vtp-street-detail').isVisible());
@@ -109,7 +116,7 @@ try{
   assert.equal(await page.evaluate(()=>JSON.stringify(titulacaoRuas)),originalRows,'Dados de titulação modificados pelo renderer');
   await page.setViewportSize({width:412,height:850});
   await page.evaluate(()=>showHome());
-  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, cinco larguras, leituras, cobertura condicional, interação e dados intactos.');
+  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, seis larguras, leituras, cobertura condicional, interação e dados intactos.');
  }
 
  remoteEvents=[{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
