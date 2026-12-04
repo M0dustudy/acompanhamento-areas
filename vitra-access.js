@@ -24,7 +24,7 @@
   const root = document.createElement("div");
   root.id = "vitra-access-root";
   document.body.appendChild(root);
-  let session = null, me = null, userRows = [], logRows = [], working = false, checkInProgress = false, managementRequestId = 0, labelAccessReserved = 0;
+  let session = null, me = null, userRows = [], actionCatalog = [], logRows = [], working = false, checkInProgress = false, managementRequestId = 0, labelAccessReserved = 0;
   const q = (selector, base = document) => base.querySelector(selector);
   const safe = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, s =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
@@ -232,6 +232,7 @@
       openLabelReview();
     });
     if (me?.role !== "master" && q("#panel .vl-module") && typeof window.showHome === "function") window.showHome();
+    window.VITRA_ACTION_ALLOWED = key => !offlineMode && !!me && (me.role==="master"||me.action_access?.[key]===true);
     window.VITRA_MODULE_ALLOWED = key => me?.role==="master"||me?.module_access?.[key]!==false;
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
     document.documentElement.classList.toggle("va-no-reception",!window.VITRA_MODULE_ALLOWED("reception"));
@@ -275,7 +276,7 @@
       if (!info.profile?.username || info.profile.enabled !== true) throw new Error("Acesso revogado.");
       saveOffline(info.profile);
       if (offlineMode || !me || info.profile.role !== me.role || info.profile.username !== me.username ||
-          JSON.stringify(info.profile.module_access||{})!==JSON.stringify(me.module_access||{})) {
+          JSON.stringify(info.profile.module_access||{})!==JSON.stringify(me.module_access||{}) || JSON.stringify(info.profile.action_access||{})!==JSON.stringify(me.action_access||{})) {
         me = info.profile; offlineMode=false;
         if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module"))window.showHome?.(); unlock();
       }
@@ -489,6 +490,7 @@
     window.VITRA_LABEL_SMART.mount({
       canAccess:()=>(me?.role==="master"||me?.module_access?.labels===true)&&!!session?.access_token,
       isMaster:()=>me?.role==="master",
+      canAction:key=>window.VITRA_ACTION_ALLOWED?.(key)===true,
       api:labelApi,stamp,
       back:()=>{if(typeof window.showHome==="function")window.showHome();}
     });
@@ -528,6 +530,7 @@
     if(me?.role!=="master"&&me?.module_access?.labels!==true)throw Error("Acesso restrito");
     await freshSession();
     const isUpload=action==="save";
+    if((isUpload&&!window.VITRA_ACTION_ALLOWED?.("label_save"))||(["hide","restore","archived"].includes(action)&&!window.VITRA_ACTION_ALLOWED?.("label_archive")))throw Error("Sem permissão para executar esta ação.");
     const response=await fetch(settings.url+"/functions/v1/vitra-etiquetas",{
       method:"POST",headers:{apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token,...(!isUpload?{"Content-Type":"application/json"}:{})},
       body:isUpload?payload:JSON.stringify({action,...payload}),cache:"no-store"
@@ -547,7 +550,7 @@
     }catch(e){if(q("#vl-history"))q("#vl-history").textContent="Não foi possível carregar o histórico.";}
   }
   async function labelSave(){
-    if(me?.role!=="master")return;
+    if(!window.VITRA_ACTION_ALLOWED?.("label_save"))return;
     const client=labelSelected("vl-client"),kind=labelSelected("vl-kind"),variety=labelSelected("vl-variety"),klass=labelSelected("vl-class");
     if(!client||!kind||!variety||!klass){labelNotice("Selecione cliente, tipo de etiqueta, variedade e classificação.",true);return;}
     if(!q("#vl-confirm")?.checked){labelNotice("Confirme a conferência manual antes de registrar.",true);return;}
@@ -587,10 +590,12 @@
     if (panel) panel.innerHTML = '<section class="va-management"><div class="va-loading" role="status">Carregando acessos…</div></section>';
     if (window.innerWidth <= 900) q(".vitra-main")?.scrollIntoView({ block: "start" });
     try {
-      const users = (await call("list")).users || [];
+      const listing = await call("list");
+      const users = listing.users || [];
       const logs = (await call("logs")).logs || [];
       if (requestId !== managementRequestId || !q(".vitra-shell.va-admin-view")) return;
       userRows = users;
+      actionCatalog = Array.isArray(listing.action_catalog)?listing.action_catalog:[];
       logRows = logs;
     } catch (e) {
       if (requestId === managementRequestId && q(".vitra-shell.va-admin-view") && panel)
@@ -608,7 +613,8 @@
       (u.enabled ? '<span class="va-status-on">Ativo</span>' : '<span class="va-status-off">Bloqueado</span>')) +
       '</td><td>' + safe(stamp(u.last_login_at)) + '</td><td>' +
       (u.role === "master" ? '<span class="va-subtle">Conta principal</span>' :
-      '<button type="button" class="va-action" data-va-action="modules" data-id="' + safe(u.id) + '">Módulos</button>' +
+      '<button type="button" class="va-action" data-va-action="modules" data-id="' + safe(u.id) + '">Visualização</button>' +
+      '<button type="button" class="va-action" data-va-action="actions" data-id="' + safe(u.id) + '">Edições</button>' +
        '<button type="button" class="va-action" data-va-action="edit" data-id="' + safe(u.id) + '">Editar</button>' +
       '<button type="button" class="va-action" data-va-action="password" data-id="' + safe(u.id) + '">Senha</button>' +
       '<button type="button" class="va-action" data-va-action="toggle" data-id="' + safe(u.id) + '">' + (u.enabled ? "Bloquear" : "Ativar") + '</button>' +
@@ -618,7 +624,7 @@
       '</td><td><strong>' + safe(x.username) + '</strong></td><td>' +
       safe(({login:"Entrou no VITRA",logout:"Saiu",create_user:"Usuário criado",
         update_user:"Acesso alterado",reset_password:"Senha redefinida",
-        block_user:"Acesso bloqueado",unblock_user:"Acesso reativado",delete_user:"Acesso excluído",recovery_code_created:"Código de recuperação gerado",recovery_password_reset:"Senha recuperada"}[x.event] || x.event)) +
+        block_user:"Acesso bloqueado",unblock_user:"Acesso reativado",delete_user:"Acesso excluído",recovery_code_created:"Código de recuperação gerado",recovery_password_reset:"Senha recuperada",module_permissions:"Permissões de visualização alteradas",action_permissions:"Permissões de edição alteradas"}[x.event] || x.event)) +
       '</td></tr>').join("");
     q("#panel").innerHTML = '<section class="va-management">' +
       '<header class="va-heading"><h2>Gestão de acessos</h2><button class="va-admin-back" type="button" id="va-back-home">← Voltar</button></header>' +
@@ -645,7 +651,7 @@
       '<label class="va-full">Senha inicial<input name="password" minlength="10" maxlength="128" type="password" required autocomplete="new-password" placeholder="Ao menos 10 caracteres"></label>' +
       '<div class="va-full"><button class="va-primary" type="submit">Criar usuário</button></div></form>' +
       '<p class="va-subtle">As senhas não são exibidas depois de cadastradas. Você poderá redefini-las quando necessário.</p></section>' +
-      '<section class="va-panel"><div class="va-panel-head"><h3>Usuários autorizados</h3></div>' +
+      '<section class="va-panel"><div class="va-panel-head"><h3>Usuários autorizados</h3></div><p class="va-subtle">Visualização define o que cada pessoa pode consultar. Edições define as operações que ela pode executar. Somente a conta principal gerencia permissões.</p>' +
       '<div class="va-table-wrap"><table class="va-table"><thead><tr><th>Pessoa / usuário</th><th>Situação</th><th>Última entrada</th><th>Gerenciar</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="va-empty">Nenhuma conta cadastrada.</td></tr>') + '</tbody></table></div></section>' +
       '<section class="va-panel"><div class="va-panel-head"><h3>Histórico de acessos</h3><span class="va-subtle">Últimos 100 eventos</span></div>' +
       '<div class="va-table-wrap"><table class="va-table"><thead><tr><th>Data / hora</th><th>Conta</th><th>Atividade</th></tr></thead><tbody>' +
@@ -658,7 +664,9 @@
     q("#panel").querySelectorAll("[data-va-action]").forEach(btn => btn.addEventListener("click", manageUser));
   }
   async function refreshManagement(message) {
-    userRows = (await call("list")).users || [];
+    const listing=await call("list");
+    userRows = listing.users || [];
+    actionCatalog=Array.isArray(listing.action_catalog)?listing.action_catalog:[];
     logRows = (await call("logs")).logs || [];
     renderManagement();
     if (message) notify(message);
@@ -765,9 +773,16 @@
     if (action === "modules") {
       const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"]];
       const current=u.module_access||{};
-      modal("Permissões dos módulos","Escolha os módulos que @"+u.username+" poderá abrir. O acesso às etiquetas também é validado no servidor.",
+      modal("Permissões de visualização","Escolha os módulos que @"+u.username+" poderá abrir.",
         '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+label+'</label>').join("")+'</div>',
         f=>call("modules",{id:u.id,modules:Object.fromEntries(fields.map(([key])=>[key,f.has(key)]))}));
+    } else if (action === "actions") {
+      const fields=actionCatalog.filter(x=>typeof x.key==="string"&&/^[a-z][a-z0-9_]{2,63}$/.test(x.key));
+      if(!fields.length){notify("Catálogo de edições indisponível. Atualize os dados.",true);return;}
+      const current=u.action_access||{};
+      modal("Permissões de edição","Escolha as ações que @"+u.username+" poderá executar. As demais permanecem bloqueadas.",
+        '<div class="va-module-choices">'+fields.map(x=>'<label class="va-module-choice" style="align-items:flex-start"><input type="checkbox" name="'+safe(x.key)+'" '+(current[x.key]===true?"checked":"")+'><span><strong>'+safe(x.label)+'</strong><small class="va-subtle" style="display:block;margin-top:3px">'+safe(x.module_label)+' · '+safe(x.description)+'</small></span></label>').join("")+'</div>',
+        f=>call("actions",{id:u.id,actions:Object.fromEntries(fields.map(x=>[x.key,f.has(x.key)]))}));
     } else if (action === "edit") {
       modal("Editar acesso", "Altere o nome e o usuário deste colaborador.",
         '<label>Nome completo<input name="display_name" maxlength="80" required value="' + safe(u.display_name || "") + '"></label>' +
