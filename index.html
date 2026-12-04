@@ -763,7 +763,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 .brix-legend .vitra-delay-legend{display:inline-flex;align-items:center;gap:7px}
 .vitra-delay-dot{display:inline-block;flex:0 0 8px;width:8px;height:8px;
  border:0;border-radius:50%;background:#b66d15;box-shadow:0 0 0 2px #fff4df}
-</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261116permissions5"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261203sync4" defer></script><script src="./vitra-areas.js?v=20261204refino2" defer></script><script src="./vitra-labels-smart.js?v=20261126cadernoV1" defer></script><script src="./vitra-auto-update.js?v=20261203sync4" defer></script><script src="./vitra-offline.js?v=20261203offline3" defer></script>
+</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261116permissions5"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261203sync4" defer></script><script src="./vitra-areas.js?v=20261204refino3" defer></script><script src="./vitra-labels-smart.js?v=20261126cadernoV1" defer></script><script src="./vitra-auto-update.js?v=20261203sync4" defer></script><script src="./vitra-offline.js?v=20261203offline3" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
 .premium-area-card .area-harvest-line{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 11px;border:1px solid #dce9df;border-radius:10px;background:#f8fbf8}
@@ -945,6 +945,17 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 .premium-area-card .vitra-oper-history li>div{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px}.premium-area-card .vitra-oper-history li strong,.premium-area-card .vitra-oper-history time{font-size:12px;font-weight:700}.premium-area-card .vitra-oper-history time{color:#486758;white-space:nowrap}.premium-area-card .vitra-oper-history li p{grid-column:1/-1;font-size:11px;color:#52695c;line-height:1.45;margin:0}
 .premium-area-card .area-note{margin:10px 14px 14px;border-radius:9px;line-height:1.45}
 @media(max-width:450px){.premium-area-card .vitra-oper-history{margin:10px 10px 3px}.premium-area-card .area-note{margin:8px 10px 10px}}
+</style>
+<style id="vitra-oper-history-compact-20261204">
+.premium-area-card .vitra-oper-history{margin:5px 14px 10px;background:transparent;border-color:#dce7de;box-shadow:none}
+.premium-area-card .vitra-oper-history summary{min-height:40px;padding:8px 12px}
+.premium-area-card .vitra-oper-history .vitra-history-title{display:flex;align-items:center;gap:8px;color:#305641}
+.premium-area-card .vitra-oper-history .vitra-history-title strong{font-size:12px;font-weight:650}
+.premium-area-card .vitra-oper-history[open] summary{border-bottom:1px solid #e3ebe4;background:#f5f8f5}
+.premium-area-card .vitra-oper-history ol{max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+.premium-area-card .vitra-oper-history li{padding:6px 0 8px}
+.premium-area-card .vitra-oper-history li p{font-size:11px;color:#52695c}
+@media(max-width:450px){.premium-area-card .vitra-oper-history{margin:4px 10px 8px}}
 </style>
 </head><body><div class="vitra-shell"><aside class="vitra-sidebar"><div class="sidebar-logo" onclick="showHome()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showHome()}" aria-label="Voltar à visão geral"><span class="sidebar-monogram" aria-hidden="true">V</span><div><strong>VITRA</strong><small>Inteligência e Rastreabilidade da Uva</small></div></div><div class="sidebar-label">NAVEGAÇÃO</div><nav class="cards" id="cards" aria-label="Módulos do VITRA"></nav></aside><main class="vitra-main"><div class="vitra-hero"><div class="hero-content"><span class="hero-eyebrow">VITRA • INTELIGÊNCIA E RASTREABILIDADE DA UVA</span><h1>Excelência em cada detalhe.</h1></div><div class="hero-seal" aria-hidden="true"><span>V</span><small>VITRA</small></div></div><div class="vitra-kpis" id="vitraKpis"></div><div class="panel" id="panel"><section class="vitra-home" id="vitraHome"><div class="home-welcome"><span class="home-overline">PAINEL DE CONTROLE</span><h2>Seu trabalho, em uma visão clara.</h2><p>Acompanhe avaliações, titulações, recepção e estoque em um só lugar.</p></div></section></div><footer class="vitra-footer">VITRA</footer></main></div>
 <script>
@@ -1453,18 +1464,38 @@ function vitraVarietyImageFallback(img){
 }
 function vitraOperationalHistory(a){
  const items=[],other=[];
- const add=(kind,date,description)=>{if(!date)return;items.push({kind,date,description:description||""})};
  const dateRe=/\b\d{2}\/\d{2}\/\d{4}\b/;
- const kindFor=s=>/encerramento definitivo|encerramento sem colheita/i.test(s)?"encerramento":/finaliza(?:da|ção)|conclusão da colheita/i.test(s)?"fim":/retomad[ao]|retomada da colheita/i.test(s)?"retomada":/pausad[ao]|pausa programada/i.test(s)?"pausa":/colheita (?:iniciada|registrada|em andamento)|colheita de \d{3}[AB] informada/i.test(s)?"inicio":null;
+ const iso=d=>d.split("/").reverse().join("");
+ const add=(kind,date,description="")=>{if(date&&dateRe.test(date))items.push({kind,date,description})};
+ const kindFor=s=>/encerramento definitivo|encerramento sem colheita/i.test(s)?"encerramento":/finalização confirmada/i.test(s)?"fim_confirmado":/finaliza(?:da|ção)|conclusão da colheita/i.test(s)?"fim":/retomad[ao]|retomada da colheita/i.test(s)?(/data exata.*não informada/i.test(s)?"retomada_confirmada":"retomada"):/pausa programada/i.test(s)?"pausa_programada":/acompanhamento pausado/i.test(s)?"pausa_acomp":/pausad[ao]/i.test(s)?"pausa":/colheita em andamento/i.test(s)?"andamento":/colheita de \d{3}[AB] informada/i.test(s)?"inicio_confirmado":/colheita (?:iniciada|registrada)/i.test(s)?"inicio":null;
+ const simple=/^(?:Colheita (?:iniciada|registrada|pausada|retomada|finalizada)|Acompanhamento pausado) em \d{2}\/\d{2}\/\d{4}\.$|^\d{2}\/\d{2}\/\d{4}: colheita (?:pausada|retomada|finalizada)\.$/i;
  const legacy=String(a.note||"").trim().split(/(?<=\.)\s+(?=[A-ZÀ-Ú0-9])/).filter(Boolean);
- for(const line of legacy){const date=line.match(dateRe)?.[0],kind=kindFor(line);if(date&&kind)add(kind,date,line);else other.push(line)}
+ for(const line of legacy){
+  const date=line.match(dateRe)?.[0],kind=kindFor(line);
+  if(date&&kind)add(kind,date,simple.test(line)?"":line);else other.push(line);
+ }
  const has=(kind,date)=>items.some(x=>x.kind===kind&&x.date===date);
- for(const [kind,date] of [["inicio",a.harvestStartDate],["pausa",a.lastPauseDate],["retomada",a.lastResumeDate],["fim",a.finalizedDate],["encerramento",a.harvestClosureDate],["fim",a.areaFinalizationDate]])if(date&&dateRe.test(date)&&!has(kind,date))add(kind,date,"");
- const counts=new Map();for(const event of a.vitraMovementEvents||[]){const kind=({start:"inicio",pause:"pausa",resume:"retomada",finish:"fim"})[event.action];if(!kind||!event.date)continue;const key=kind+"|"+event.date;const count=(counts.get(key)||0)+1;counts.set(key,count);if(items.filter(x=>x.kind===kind&&x.date===event.date).length<count)add(kind,event.date,"");}
- const iso=d=>d.split("/").reverse().join("");items.sort((x,y)=>iso(x.date).localeCompare(iso(y.date)));
- const label={inicio:"Início / colheita",pausa:"Pausa",retomada:"Retomada",fim:"Finalização",encerramento:"Encerramento"};
- const totals=["pausa","retomada"].map(k=>[k,items.filter(x=>x.kind===k).length]).filter(x=>x[1]);
- const html=items.length?'<details class="vitra-oper-history"><summary><span><strong>Histórico da colheita</strong><small>'+items.length+' registros'+(totals.length?' · '+totals.map(([k,n])=>n+' '+(k==="pausa"?(n===1?"pausa":"pausas"):(n===1?"retomada":"retomadas"))).join(" · "):"")+'</small></span><span class="vitra-history-chevron" aria-hidden="true">⌄</span></summary><ol>'+items.map(x=>'<li class="history-'+x.kind+'"><i aria-hidden="true"></i><div><strong>'+label[x.kind]+'</strong><time>'+esc(x.date)+'</time>'+(x.description?'<p>'+esc(x.description)+'</p>':"")+'</div></li>').join("")+'</ol></details>':"";
+ for(const [kind,date] of [["inicio",a.harvestStartDate],["pausa",a.lastPauseDate],["retomada",a.lastResumeDate],["fim",a.finalizedDate],["encerramento",a.harvestClosureDate],["fim",a.areaFinalizationDate]]){
+  if(!date||!dateRe.test(date)||has(kind,date))continue;
+  if(kind==="pausa"&&["pausa_programada","pausa_acomp"].some(k=>has(k,date)))continue;
+  if(kind==="fim"&&has("encerramento",date))continue;
+  if(kind==="retomada"&&has("inicio",date)&&!items.some(x=>x.kind==="pausa"&&iso(x.date)<=iso(date)))continue;
+  add(kind,date);
+ }
+ const events=(a.vitraMovementEvents||[]).filter(x=>x.date&&dateRe.test(x.date)).slice().sort((x,y)=>x.id-y.id);
+ const byDate=new Map();
+ for(const event of events){const kind=event.kind||({start:"inicio",pause:"pausa",resume:"retomada",finish:"fim"})[event.action];if(!kind)continue;if(!byDate.has(event.date))byDate.set(event.date,[]);byDate.get(event.date).push({kind,date:event.date,id:event.id,description:""});}
+ // Reconcile mirrored notes with structured movements, without collapsing repeated movements on the same day.
+ const resolved=[];
+ for(const date of [...new Set([...items.map(x=>x.date),...byDate.keys()])].sort((x,y)=>iso(x).localeCompare(iso(y)))){
+  const local=items.filter(x=>x.date===date),structured=byDate.get(date)||[];
+  if(!structured.length){resolved.push(...local);continue}
+  const used=new Set();
+  for(const ev of structured){const at=local.findIndex((x,i)=>!used.has(i)&&x.kind===ev.kind);if(at>=0){used.add(at);ev.description=local[at].description;}}
+  resolved.push(...local.filter((_,i)=>!used.has(i)),...structured);
+ }
+ const label={inicio:"Início da colheita",inicio_confirmado:"Colheita informada",andamento:"Em colheita · confirmação",pausa:"Pausa",pausa_acomp:"Pausa do acompanhamento",pausa_programada:"Pausa programada",retomada:"Retomada",retomada_confirmada:"Retomada confirmada",fim:"Finalização",fim_confirmado:"Finalização confirmada",encerramento:"Encerramento"};
+ const html=resolved.length?'<details class="vitra-oper-history"><summary><span class="vitra-history-title"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><strong>Histórico da colheita</strong></span><span class="vitra-history-chevron" aria-hidden="true">⌄</span></summary><ol>'+resolved.map(x=>'<li class="history-'+x.kind+'"><i aria-hidden="true"></i><div><strong>'+label[x.kind]+'</strong><time>'+esc(x.date)+'</time>'+(x.description?'<p>'+esc(x.description)+'</p>':"")+'</div></li>').join("")+'</ol></details>':"";
  return {html,remaining:other.join(" ")};
 }
 function renderAreaCard(code){const a=vitraCycleData(code),cycleStatus=vitraArchive(code)?"fim":st,idx=areaSelection(code),c=(a.c||[])[idx.c],ts=titulacoesOrdenadas(a),t=ts[idx.t],rs=recepcoesOrdenadas(a),r=rs[idx.r],pdf=a.fieldPdfHistory?.[idx.c]||a.fieldPdf;
