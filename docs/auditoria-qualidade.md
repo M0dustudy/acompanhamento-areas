@@ -19,3 +19,10 @@ Antes de cadastrar ou atualizar qualquer avaliação (campo, recepção, titula�
 - Auditoria numérica preliminar: 126 leituras em 35 avaliações com diferença absoluta superior a 1,1 entre ratio registrado e Brix/acidez. Não substituir os números originais sem conferir os documentos e a metodologia.
 
 Commit original da auditoria (a alteração de 208A foi posteriormente revertida): 6ce018449d277c38dda8394840102df73b90d8ac. Esta auditoria analisou 126 avaliações de titulação e 1.249 leituras cadastradas; não equivale à revisão individual de todos os documentos originais dos outros módulos.
+
+## Recepção — identidade da viagem e duplicidade (04/12/2026)
+- O número da viagem é reiniciável por dia e não identifica sozinho uma avaliação. Preservar o número informado pelo usuário; não renumerar automaticamente.
+- Para a mesma área/variedade e número de viagem, comparar o conteúdo de todas as avaliações pertinentes, inclusive de outras datas: classificação e percentuais, Brix por coloração, predominância, danos, observações e demais dados disponíveis. Normalizar apenas diferenças de formatação e redação equivalentes para a conferência.
+- Datas diferentes e conteúdo diferente: cadastrar separadamente na data correta. Se não houver data em nova avaliação de recepção, usar a data do envio.
+- Conteúdo idêntico, mesmo em datas diferentes: bloquear o cadastro e alertar no início da resposta sobre possível duplicidade. Em casos ambíguos, preservar o histórico e pedir confirmação antes de sobrescrever ou duplicar.
+- Exemplo confirmado: 307B Arra 15, 2ª viagem em 27/11/2026 e 2ª viagem em 04/12/2026, com resultados distintos; ambas são válidas.
