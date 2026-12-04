@@ -11,3 +11,9 @@ Antes de cadastrar qualquer avaliação (fotografia, planilha ou PDF), interpret
 
 ## Caso 206A — BRS Vitória
 Titulações de 25/11/2026 e 01/12/2026: ambas registram 17 a 20 nas duas colorações. A sequência 1–8, 9–16, 17–20, 25–32, 33–40 contém 36 ruas identificadas se interpretada literalmente. 17–24 completaria cinco grupos de oito ruas, mas a repetição em duas datas também admite amostragem intencional ou erro recorrente. As médias não demonstram que 21–24 foram amostradas. Preservar 17 a 20 e os resultados originais até confirmação. Retirar exclusivamente a mensagem administrativa do painel operacional; a inconsistência de 01/12 permanece no registro técnico. Não há imagem original da planilha disponível nesta conferência; os anexos atuais são capturas do VITRA.
+
+## Regra crítica de interface e execução
+- Quando o usuário solicitar uma correção clara e autorizar a alteração, executar sem pedir confirmação repetida. Validar o estado atual, preservar dados e informar o que foi efetivamente publicado.
+- Titulação mobile-first: resumo de todas as colorações em um único quadro compacto; apenas uma coloração detalhada por vez. Medições originais, Brix de campo e histórico comparativo recolhidos inicialmente, sem perda de acesso.
+- Não repetir gráficos e tabelas para a mesma informação na tela inicial. Não usar títulos em colunas estreitas. Isolar estilos de cabeçalhos e controles dos estilos globais do VITRA.
+- Testar no contexto real da aplicação, com larguras de 320, 360, 412, 768, 1366 e 1920 px; conferir legibilidade, quebra de palavras, contraste, alinhamento, rolagem e interação. Teste de ausência de overflow não substitui inspeção visual. Não declarar a auditoria visual concluída sem evidência.
