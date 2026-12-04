@@ -41,3 +41,5 @@ Commit original da auditoria (a alteração de 208A foi posteriormente revertida
 - Apresentar histórico operacional próximo à identidade da área, em componente expansível com datas, eventos e contagem de pausas e retomadas, preservando registros e observações originais. Não deduzir datas exatas de eventos não confirmados.
 - Exibir números de qualidade com até duas casas decimais, sem zeros decimais desnecessários (0,752 → 0,75; 0,870 → 0,87; 1,120 → 1,12; 16,00 → 16). Preservar precisão original em dados e cálculos.
 - Alterações de apresentação: commits 2f7c9227bc52f8f5917d9e2df959d4b264503e70 e 3c81b1e2ec39bf98a4d4ba84367558cce1e7283c. Verificação de código: 129 titulações detalhadas e 1.279 leituras preservadas. Não implica validação visual do site autenticado.
+
+- Na titulação, não exibir contadores redundantes de leituras, avaliações ou datas nos cabeçalhos e grupos. Preservar datas selecionáveis, medições e gráficos. Evitar repetir a coloração já indicada pela aba ativa. Cabeçalhos internos discretos, sem cartões coloridos desnecessários. Manter concordância: Acidez média. (04/12/2026)
