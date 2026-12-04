@@ -1,5 +1,5 @@
 /* VITRA: cache de interface separado dos PDFs abertos pelo usuário. */
-const SHELL="vitra-shell-20261204-14", ENGINE="vitra-engine-v1";
+const SHELL="vitra-shell-20261204-15", ENGINE="vitra-engine-v1";
 const BASE=new URL("./",self.location.href);
 const CORE=["./index.html","./visualizador.html","./manifest.webmanifest?v=2","./imagens/vitra-app-v2.svg","./imagens/vitra-app-192-v2.png","./imagens/vitra-app-180-v2.png","./imagens/vitra-app-512-v2.png","./imagens/vitra-app-maskable-512-v2.png","./vitra-areas.css?v=20261124adm1","./vitra-access.css?v=20261116permissions5","./vitra-labels-smart.css?v=20261126documentalV6","./vitra-access-config.js?v=20261113r2","./vitra-access.js?v=20261203sync4","./vitra-areas.js?v=20261203sync4","./vitra-labels-smart.js?v=20261126cadernoV1","./vitra-auto-update.js?v=20261203sync4","./vitra-offline.js?v=20261203offline3","./vitra-preview.html","./imagens/variedades/svg/arra-15.svg","./imagens/variedades/svg/arra-cherry.svg","./imagens/variedades/svg/autumn-crisp.svg","./imagens/variedades/svg/brs-isis.svg","./imagens/variedades/svg/brs-vitoria.svg","./imagens/variedades/svg/itum-9.svg","./imagens/variedades/svg/sugar-crisp.svg","./imagens/variedades/svg/sweet-globe.svg"];
 const CDN="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
