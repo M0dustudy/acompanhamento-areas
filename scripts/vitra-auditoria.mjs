@@ -73,6 +73,21 @@ function audit(){
   renderStock();assert(document.querySelector("#panel").innerHTML.includes("AVALIAÇÃO DE CAIXAS"),"Falha ao renderizar estoque "+x.id);total.estoque++;
  }
  assert(total.estoque===stockData.length,"Estoque não renderizado integralmente");
+ // A busca deve respeitar o filtro e oferecer acesso a todos os resultados.
+ const savedStock={filter:stockFilter,search:stockSearch,limit:stockVisibleLimit};
+ try{
+  for(const filter of ["all","own","external"]){
+   stockFilter=filter;stockSearch="2026";stockVisibleLimit=12;
+   const expected=stockFilteredGroups().flatMap(([,items])=>items);
+   const result=stockSearchHtml();
+   const matches=[...result.matchAll(/data-stock-id="([^"]+)"/g)].map(m=>m[1]);
+   assert(JSON.stringify(matches)===JSON.stringify(expected.slice(0,12).map(x=>esc(x.id))),"Busca diverge do filtro "+filter);
+   assert(result.includes("Ver mais avaliações") === (expected.length>12),"Paginação da busca "+filter);
+   stockVisibleLimit=24;
+   assert((stockSearchHtml().match(/data-stock-id=/g)||[]).length===Math.min(24,expected.length),"Busca não amplia resultados "+filter);
+  }
+ }finally{stockFilter=savedStock.filter;stockSearch=savedStock.search;stockVisibleLimit=savedStock.limit;}
+
  renderExternalReception();assert(document.querySelector("#panel").innerHTML.includes("RECEPÇÃO DE PRODUTORES EXTERNOS"),"Falha de recepção externa");total.externa=externalReceptionData.length;
  assert(renderRecepcaoClassificacao("Extra 100%","vermelho café | alo aberto 15,1 Brix").includes("Vermelho café (alo aberto)"),"Regressão de Brix histórico");
  assert(vitraRecepcaoData("4ª viagem · 13/10",{cycleId:"A-LEGADO-2026"})==="4ª viagem · 13/10/2026","Regressão de data histórica");
