@@ -2,7 +2,7 @@
 (()=>{
 "use strict";
 const CFG=window.VITRA_ACCESS_CONFIG||{},API=String(CFG.url||"")+"/functions/v1/vitra-areas",CACHE="vitra_area_events_v1";
-let role=null,busy=false,localOnly=false,refreshing=null,retryTimer=null,retryDelay=5000,epoch=0,delegated=false;
+let role=null,busy=false,localOnly=false,refreshing=null,retryTimer=null,retryDelay=5000,epoch=0,delegated=false,refreshGeneration=-1;
 const applied=new Set();
 const base=typeof vitraAreaLastAppliedEvent==="number"?vitraAreaLastAppliedEvent:0;
 const q=(s,p=document)=>p.querySelector(s);
@@ -84,8 +84,9 @@ function cancelRetry(){clearTimeout(retryTimer);retryTimer=null}
 function retry(){if(!role||localOnly||!navigator.onLine||document.hidden||retryTimer)return;retryTimer=setTimeout(()=>{retryTimer=null;refresh()},retryDelay);retryDelay=Math.min(retryDelay*2,60000)}
 function refresh(){
  if(!role||localOnly||!navigator.onLine)return Promise.resolve(false);
- if(refreshing)return refreshing;
- cancelRetry();const generation=epoch;
+ const generation=epoch;
+ if(refreshing){if(refreshGeneration===generation)return refreshing;return refreshing.then(()=>generation===epoch?refresh():false);}
+ cancelRetry();refreshGeneration=generation;
  refreshing=(async()=>{
   try{
    const data=await request("list");
@@ -99,27 +100,37 @@ function refresh(){
    try{localStorage.setItem(CACHE,JSON.stringify(data.events))}catch{}
    delegated=role!=="master"&&data.can_change===true;
    apply(data.events);syncAreaButtons();retryDelay=5000;return true;
-  }catch(e){if(generation===epoch){console.warn("VITRA: consulta local preservada; nova tentativa de sincronização",e.message);retry()}return false}
+  }catch(e){if(generation===epoch){delegated=false;syncAreaButtons();console.warn("VITRA: consulta local preservada; nova tentativa de sincronização",e.message);retry()}return false}
  })().finally(()=>{refreshing=null});
  return refreshing;
 }
 function remove(){q("#va-area-admin-card")?.remove();q("#va-area-modal")?.remove()}
 function showAdmin(){window.VITRA_IS_MASTER=role==="master";}
 // A autorização delegada vem do servidor autenticado, sem mudar o papel do usuário.
-function canChange(){return !localOnly&&navigator.onLine&&(role==="master"||delegated);}
+function canChange(code){
+ if(!role||localOnly||!navigator.onLine)return false;
+ if(role!=="master"&&(!delegated||window.VITRA_ACTION_ALLOWED?.("area_status")!==true))return false;
+ if(!code)return true;
+ const state=groupOf(code),moduleKey={acomp:"field",colh:"harvest",pausa:"paused"}[state];
+ return Boolean(/^\d{3}[AB]$/.test(code)&&A[code]&&moduleKey&&
+  !(typeof vitraArchive==="function"&&vitraArchive(code))&&
+  (role==="master"||window.VITRA_MODULE_ALLOWED?.(moduleKey)===true));
+}
 function syncAreaButtons(){
- const allowed=role!==null&&role!=="master"&&delegated&&canChange();
+ const allowed=role!=="master"&&canChange();
  if(!allowed){document.querySelectorAll("[data-vitra-delegated]").forEach(el=>el.remove());if(role!=="master")q("#va-area-modal")?.remove();return;}
  for(const card of document.querySelectorAll("#panel .premium-area-card[id^=area-]")){
-  const code=card.id.slice(5),state=groupOf(code),identity=q(".area-identity-text",card);
-  if(!identity||!/^\\d{3}[AB]$/.test(code)||!A[code]||!["acomp","colh","pausa"].includes(state))continue;
+  const code=card.id.slice(5),identity=q(".area-identity-text",card);
+  if(!identity)continue;
+  const existing=identity.querySelector("[data-vitra-delegated]");
+  if(!canChange(code)){existing?.remove();continue;}
   if(identity.querySelector(".va-area-manage"))continue;
   const btn=document.createElement("button");btn.type="button";btn.className="va-area-manage";btn.dataset.vitraArea=code;btn.dataset.vitraDelegated="true";btn.setAttribute("aria-label","Alterar situação da área "+code);btn.textContent="Alterar situação";identity.appendChild(btn);
  }
 }
 const panel=q("#panel");if(panel)new MutationObserver(syncAreaButtons).observe(panel,{childList:true,subtree:true});
 function openModal(areaCode){
- if(!canChange()||!/^\d{3}[AB]$/.test(String(areaCode||""))||!A[areaCode])return;
+ if(!canChange(String(areaCode||"")))return;
  const current=groupOf(areaCode);
  const options={
    acomp:[{op:"start",label:"Iniciar colheita",to:"Em colheita"},{op:"pause",label:"Pausar área",to:"Pausada"}],
@@ -159,7 +170,7 @@ function openModal(areaCode){
  form.querySelectorAll('input[name="operation"]').forEach(el=>el.addEventListener("change",update));
  date.addEventListener("input",update);
  form.addEventListener("submit",async event=>{
-   event.preventDefault();if(busy||!date.value||!canChange())return;
+   event.preventDefault();if(busy||!date.value||!canChange(areaCode))return;
    const choice=currentChoice();
    busy=true;save.disabled=true;feedback.textContent="Registrando...";
    if(!requestId)requestId=crypto.randomUUID();
