@@ -41,3 +41,15 @@ Foram revisados estruturalmente 38 cadastros de áreas, 88 avaliações de campo
 ## Apresentação das etapas — revisão de 03/12/2026
 - Não mostrar "Aguardando substituição", "Prevista" ou "Não registrada" como abas de campo. Mostrar somente os resultados existentes; áreas novas sem avaliação continuam cadastradas, sem abas de campo artificiais.
 - Os sete relatórios retirados pertencem exclusivamente à semana de 30/11 a 06/12/2026. 301A e 206A: 07 dias; 308A e 301B: 14 dias; 308B, 104B e 304B: primeira avaliação de 21 dias, sem avaliações posteriores cadastradas. Manter o controle interno sem expor mensagens ao usuário. Não confundir com lacunas históricas.
+
+
+## Regras permanentes obrigatórias — 09/12/2026
+### Sincronização online e offline
+- Site e APK: toda sincronização bem-sucedida deve atualizar a cópia local de consulta dos dados publicados. A próxima abertura offline deve mostrar a última revisão integralmente sincronizada, inclusive após fechar e reabrir. Não manter uma cópia offline antiga quando uma nova revisão foi confirmada.
+- Preparar e validar todos os recursos necessários antes de substituir a revisão local. Em falha, falta de espaço ou rede interrompida, manter a última cópia íntegra e informar que a sincronização não foi concluída. Não confundir consulta online com gravação local confirmada.
+- PDFs: nunca pré-baixar a coleção de relatórios. Salvar individualmente apenas os PDFs abertos com sucesso; conservar os já salvos durante atualizações, permitir sua reabertura offline e explicar quando um PDF ainda não foi baixado. A autenticação offline deve respeitar autorização e validade; operações de escrita, gestão de acessos e serviços remotos que não tenham cópia segura continuam online.
+- Testar obrigatoriamente: revisão A online, revisão B sincronizada, corte de internet e reabertura com B, falha ao obter um recurso da revisão C preservando B, PDF aberto antes da atualização ainda disponível offline, PDF nunca aberto não baixado.
+### Layout e auditoria
+- Toda auditoria, sem exceção, deve verificar e corrigir regressões visuais comprovadas de todos os módulos e blocos, não somente campo e colheita: início, acompanhamento, colheita, pausa, finalizadas, titulação (todas as abas), recepção própria e externa, estoque (lista, busca, filtros, detalhes e caixas), visualizador de PDFs, etiquetas, gestão de acessos, login e controles/modais.
+- Testar site e interface do APK em 320, 360/390, 412, 768, 1024, 1280/1366 e 1920 px conforme aplicável; considerar Android WebView em aparelho real. Não permitir sobreposição, corte de dados, textos ilegíveis, colunas afuniladas ou rolagem horizontal da página. Tabelas extensas podem ter rolagem interna explícita se preservarem a leitura.
+- Corrigir o que for identificado junto da manutenção solicitada, sem alterar dados nem permissões indevidas. Registrar testes e pendências reais. Não declarar validação de APK físico ou de todos os estados se não foi possível executá-la.

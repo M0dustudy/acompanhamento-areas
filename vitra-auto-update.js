@@ -57,9 +57,18 @@
     }
     const r=await request("GET"),body=await r.text(),remote=new DOMParser().parseFromString(body,"text/html");
     const current=signature(remote)===loaded;
+    // A sincronização inclui a cópia local completa, não apenas a resposta online.
+    if(window.VitraOffline&&!(await window.VitraOffline.sync())){
+     if(force)note("Cópia offline não confirmada. Última versão local preservada.");
+     return false;
+    }
     knownCurrent=current;remoteTag=tag(r);pending=!current;
     if(pending){if(!reload(force)&&force)note("Atualização disponível. Termine a edição para atualizar.")}
-    else if(force){note("Dados publicados atualizados.");if(window.VitraAreas?.refresh)window.VitraAreas.refresh().catch(()=>{})}
+    else if(force){
+     const events=window.VitraAreas?.refresh?await window.VitraAreas.refresh().catch(()=>false):true;
+     note(events===false?"Dados publicados salvos; sincronização de movimentações pendente.":window.VitraOffline?"Dados atualizados e salvos para consulta offline.":"Dados publicados atualizados.");
+     if(events===false)return false;
+    }
     return current;
    }catch(e){if(manualNotice)note("Rede ou publicação indisponível. Dados locais preservados.");return false}
    finally{running=null;manualNotice=false}
