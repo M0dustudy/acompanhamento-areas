@@ -153,26 +153,50 @@ try{
   console.log('PASSOU: titulação premium, amostras reais, seis larguras, módulos em ordem, evolução independente, datas sincronizadas e dados intactos.');
  }
 
- // Regressão: nenhum painel pode ocupar apenas a coluna estreita da identidade.
- for(const width of [320,390,768,1024,1280,1366,1920]){
+ // Regressão completa de layout: todos os cartões, todas as abas, todos os registros de estoque.
+ for(const width of [320,360,390,412,768,1024,1280,1366,1920]){
   await page.setViewportSize({width,height:900});
   const result=await page.evaluate(()=>{
-   const failures=[];let total=0;
+   const failures=[];let total=0,stockCount=0,views=0;
+   const panel=document.querySelector("#panel");
+   function check(tag,root,selectors){
+    if(!root)return;
+    for(const node of root.querySelectorAll(selectors)){
+     if(!node.getClientRects().length||node.clientWidth===0)continue;
+     if(node.scrollWidth>node.clientWidth+3)failures.push(tag+" "+(node.className?.baseVal||node.className||node.tagName));
+    }
+    if(document.documentElement.scrollWidth>innerWidth+2)failures.push(tag+" página");
+   }
+   showHome();check("Início",document.body,".vitra-main,.vitra-kpi,.home-module-grid,.va-account");
    for(const [status,codes] of Object.entries(groups)){
     ps(status);
     for(const code of codes){
      pa(code);total++;
      const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
      if(!info||info.clientWidth<card.clientWidth-4)failures.push(code+" largura");
-     for(const node of info?.querySelectorAll(".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.field-quality-grid,.recep-class")||[]){
-      if(node.getClientRects().length&&node.scrollWidth>node.clientWidth+3)failures.push(code+" "+node.className);
+     const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.field-quality-grid,.recep-class,.vtp-period,.vtp-fruit-metrics";
+     check(code,info,selectors);
+     for(const view of [...card.querySelectorAll(".vtp [data-vtp-view]")]){
+      view.click();views++;check(code+" "+view.dataset.vtpView,info,selectors);
      }
     }
    }
-   return {total,expected:Object.keys(A).length,failures};
+   openExternalReception();check("Recepção externa",panel,".premium-external-card,.external-reception-columns,.area-column,.recep-stat,.prob,.recep-brix-row");
+   for(const filter of ["all","own","external"]){
+    stockOpen=true;stockDetail=false;stockFilter=filter;stockSearch="";stockVisibleLimit=stockData.length;renderStock();
+    check("Lista estoque "+filter,panel,".stockpanel,.stocklist,.stock-record-card,.stock-record-footer,.stock-record-meta,.stock-record-status,.stock-record-action");
+    stockSearch="2026";renderStock();check("Busca estoque "+filter,panel,"#stockSearchResults,#stockSearchResults button,.stockpanel");
+   }
+   stockFilter="all";stockSearch="";stockVisibleLimit=12;
+   for(const [key,rows] of stockGroups()){
+    const x=rows[0];stockOpen=true;stockDetail=true;stockGroup=key;stockLot=x.lot;stockReport=x.id;renderStock();stockCount++;
+    check("Estoque "+x.id,panel,".stockpanel,.stockgrid,.stockbox,.line,.stock-box-detail,.stock-attention,.stock-heading,.stocktabs,.stockbadge");
+   }
+   return {total,expected:Object.keys(A).length,stockCount,expectedStock:stockData.length,views,failures:failures.slice(0,30)};
   });
-  assert.equal(result.total,result.expected);
-  assert.deepEqual(result.failures,[],"Cartões comprimidos: "+width);
+  assert.equal(result.total,result.expected);assert.equal(result.stockCount,result.expectedStock);
+  assert.deepEqual(result.failures,[],"Layout: "+width);
+  console.log("PASSOU layout "+width+"px: "+result.total+" áreas, "+result.views+" abas, "+result.stockCount+" detalhes de estoque, início, filtros e recepção externa.");
  }
  await page.setViewportSize({width:412,height:850});
  await page.evaluate(()=>showHome());

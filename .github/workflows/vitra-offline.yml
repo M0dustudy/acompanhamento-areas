@@ -8,9 +8,19 @@ on:
       - "vitra-offline.js"
       - "vitra-auto-update.js"
       - "scripts/testar-atualizacao-navegador.mjs"
+      - "scripts/testar-snapshot-offline.mjs"
+      - "vitra-areas.js"
+      - "vitra-areas.css"
+      - "vitra-access.css"
+      - "vitra-labels-smart.js"
+      - "vitra-labels-smart.css"
+      - "visualizador.html"
       - "index.html"
       - "scripts/testar-offline-navegador.mjs"
       - ".github/workflows/vitra-offline.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: '30 11 * * *'
   pull_request:
     paths:
       - 'vitra-sw.js'
@@ -24,7 +34,7 @@ permissions:
 jobs:
   offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,3 +56,5 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright-core@1.56.1
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs
+
+      - run: node scripts/testar-snapshot-offline.mjs
