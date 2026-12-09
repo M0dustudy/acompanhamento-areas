@@ -27,7 +27,7 @@ const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-c
 const browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
  const context=await browser.newContext({viewport:{width:412,height:850}});
- const profile={username:'teste.offline',display_name:'Teste Offline',role:'master',enabled:true,module_access:{}};
+ const profile={username:'teste.offline',display_name:'Teste Offline',role:'master',enabled:true,module_access:{},action_access:{area_status:true}};
  let pdfRequests=0,serverFailure=false,areaFailure=false,areaCalls=0,remoteEvents=[];
  await context.route('https://**.supabase.co/**',async route=>{
   const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
@@ -36,7 +36,7 @@ try{
   const isArea=req.url().includes('/vitra-areas');
   if(isArea&&action==='list')areaCalls++;
   if((serverFailure&&action==='me')||(areaFailure&&isArea))return route.fulfill({status:503,headers,contentType:'application/json',body:JSON.stringify({ok:false,message:'Servidor temporariamente indisponível'})});
-  const body=action==='login'?{ok:true,profile,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:action==='me'?{ok:true,profile}:{ok:true,events:remoteEvents};
+  const body=action==='login'?{ok:true,profile,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:action==='me'?{ok:true,profile}:{ok:true,events:remoteEvents,can_change:profile.role==='master'||profile.action_access?.area_status===true};
   await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
  });
  await context.route('https://raw.githubusercontent.com/M0dustudy/acompanhamento-areas/**',async route=>{
@@ -105,8 +105,8 @@ try{
     }
    }
    await panel.locator('[data-vtp-view="overview"]').click();
-   assert(await panel.locator('.vtp-fruit-card:visible').count()>0,'Resumo por coloração ausente');
-   assert.equal(await panel.locator('.vtp-fruit-metric:visible').count(),3*await panel.locator('.vtp-fruit-card:visible').count());
+   assert(await panel.locator('.vtp-overview-row:visible').count()>0,'Resumo por coloração ausente');
+   assert.equal(await panel.locator('.vtp-overview-value:visible').count(),3*await panel.locator('.vtp-overview-row:visible').count());
    assert.equal(await panel.locator('select').count(),0,'Usar botões de datas');
    assert.equal(await panel.locator('[data-vtp-date][aria-pressed=true]').count(),1);
    assert(await panel.evaluate(el=>{const tit=el.closest('.tit-column'),rec=tit?.parentElement?.querySelector('.reception-column');return !!tit&&!!rec&&(tit.compareDocumentPosition(rec)&Node.DOCUMENT_POSITION_FOLLOWING)!==0}),'Titulação deve estar no próprio módulo antes da recepção');
@@ -119,19 +119,22 @@ try{
    }
 
    await panel.locator('[data-vtp-view="overview"]').click();
-   assert.equal(await panel.locator('[data-vtp-view="evolution"]').count(),0,'Histórico integrado no resumo');
+   assert.equal(await panel.locator('[data-vtp-view="evolution"]').count(),1,'Aba de evolução independente ausente');
    if(fixture.key==='206A|01/12/2026'){
     const oldIndex=await page.evaluate(()=>titulacoesOrdenadas(vitraCycleData('206A')).findIndex(t=>t[0]==='25/11'));
     const currentIndex=await page.evaluate(()=>titulacoesOrdenadas(vitraCycleData('206A')).findIndex(t=>t[0]==='01/12/2026'));
-    const means=async()=>await panel.locator('.vtp-fruit-metric>strong').allTextContents();
-    assert.deepEqual(await means(),['17,88','0,600','30,20','15,48','0,670','23,40']);
-    assert.equal(await panel.locator('.vtp-spark:visible').count(),6);
+    const means=async()=>await panel.locator('.vtp-overview-value').allTextContents();
+    assert.deepEqual(await means(),['17,88','0,6','30,2','15,48','0,67','23,4']);
+    await panel.locator('[data-vtp-view="evolution"]').click();
+    assert.equal(await panel.locator('.vtp-evolution-metric:visible').count(),3);
+    assert.deepEqual(await panel.locator('.vtp-period strong').allTextContents(),['25/11/2026','01/12/2026']);
+    await panel.locator('[data-vtp-view="overview"]').click();
     await panel.locator('[data-vtp-index="'+oldIndex+'"]').click();
     await panel.locator('[data-vtp-view-panel="overview"]').waitFor({state:'visible'});
-    assert.deepEqual(await means(),['16,04','0,710','22,80','14,04','0,836','17,00']);
+    assert.deepEqual(await means(),['16,04','0,71','22,8','14,04','0,84','17']);
     await panel.locator('[data-vtp-index="'+currentIndex+'"]').click();
     await panel.locator('[data-vtp-view-panel="overview"]').waitFor({state:'visible'});
-    assert.deepEqual(await means(),['17,88','0,600','30,20','15,48','0,670','23,40']);
+    assert.deepEqual(await means(),['17,88','0,6','30,2','15,48','0,67','23,4']);
    }
    if(fixture.field){
     await panel.locator('[data-vtp-view="field"]').click();
@@ -147,12 +150,37 @@ try{
   assert.equal(await page.evaluate(()=>JSON.stringify(titulacaoRuas)),originalRows,'Dados de titulação modificados pelo renderer');
   await page.setViewportSize({width:412,height:850});
   await page.evaluate(()=>showHome());
-  console.log('PASSOU: titulação premium, quatro amostras reais quando disponíveis, seis larguras, módulos em ordem, resumo integrado, datas sincronizadas e dados intactos.');
+  console.log('PASSOU: titulação premium, amostras reais, seis larguras, módulos em ordem, evolução independente, datas sincronizadas e dados intactos.');
  }
 
- remoteEvents=[{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
+ // Regressão: nenhum painel pode ocupar apenas a coluna estreita da identidade.
+ for(const width of [320,390,768,1024,1280,1366,1920]){
+  await page.setViewportSize({width,height:900});
+  const result=await page.evaluate(()=>{
+   const failures=[];let total=0;
+   for(const [status,codes] of Object.entries(groups)){
+    ps(status);
+    for(const code of codes){
+     pa(code);total++;
+     const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
+     if(!info||info.clientWidth<card.clientWidth-4)failures.push(code+" largura");
+     for(const node of info?.querySelectorAll(".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.field-quality-grid,.recep-class")||[]){
+      if(node.getClientRects().length&&node.scrollWidth>node.clientWidth+3)failures.push(code+" "+node.className);
+     }
+    }
+   }
+   return {total,expected:Object.keys(A).length,failures};
+  });
+  assert.equal(result.total,result.expected);
+  assert.deepEqual(result.failures,[],"Cartões comprimidos: "+width);
+ }
+ await page.setViewportSize({width:412,height:850});
+ await page.evaluate(()=>showHome());
+ const moveCode=await page.evaluate(()=>groups.acomp.find(code=>!A[code].harvestStartDate));
+ assert(moveCode,"Área disponível para simular movimento");
+ remoteEvents=[{id:999999,area:moveCode,from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}];
  await page.evaluate(()=>window.VitraAreas.refresh());
- await page.waitForFunction(()=>groups.colh.includes("207A"));
+ await page.waitForFunction(code=>groups.colh.includes(code),moveCode);
  areaFailure=true;
  assert.equal(await page.evaluate(()=>window.VitraAreas.refresh()),false);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("vitra_area_events_v1")).length),1);
@@ -177,7 +205,7 @@ try{
  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Disponível offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
  assert.equal(pdfRequests,1);
- await page.evaluate(()=>localStorage.setItem("vitra_area_events_v1",JSON.stringify([{id:999999,area:"207A",from_status:"acomp",to_status:"colh",action:"start",effective_date:"2026-12-03"}])));
+ await page.evaluate(events=>localStorage.setItem("vitra_area_events_v1",JSON.stringify(events)),remoteEvents);
  await p.close();await page.close();
  await context.setOffline(true);
  page=await context.newPage();
@@ -186,7 +214,7 @@ try{
  assert.equal(await page.locator('.va-admin-nav').count(),0);
  assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_access_device_session_v1")),true,"Sessão persistente ausente após fechar o aplicativo");
  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('va-locked')),false);
- assert.equal(await page.evaluate(()=>groups.colh.includes("207A")&&!groups.acomp.includes("207A")),true,"Movimentação sincronizada deve ser restaurada offline");
+ assert.equal(await page.evaluate(code=>groups.colh.includes(code)&&!groups.acomp.includes(code),moveCode),true,"Movimentação sincronizada deve ser restaurada offline");
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
   await page.locator('#vitraKpis [data-section="'+section+'"]').click();
   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
@@ -217,5 +245,17 @@ try{
  await page.waitForSelector("#va-login-form");
  assert.equal(await page.evaluate(()=>localStorage.getItem("vitra_access_device_session_v1")),null,"Sair deve remover a sessão persistente");
  console.log("PASSOU: retorno de conexão, sincronização sem novo login, reabertura online e saída explícita.");
+ // Teste de delegação sem gravar movimentos reais, com o cliente de acesso em produção.
+ profile.role="member";profile.action_access={area_status:true};
+ await page.locator("#va-user").fill("teste.offline");await page.locator("#va-password").fill("senha-de-teste");await page.locator("#va-submit").click();
+ await page.waitForFunction(()=>!document.documentElement.classList.contains("va-locked"));
+ await page.evaluate(code=>{ps("colh");pa(code)},moveCode);
+ await page.locator(".va-area-manage").waitFor({state:"visible"});
+ assert.equal(await page.locator(".va-area-manage").count(),1);
+ assert.equal(await page.locator(".va-admin-nav").count(),0);
+ await page.locator(".va-area-manage").click();await page.locator("#va-area-modal").waitFor({state:"visible"});await page.locator(".va-area-close").click();
+ profile.action_access={area_status:false};await page.evaluate(()=>dispatchEvent(new Event("focus")));await page.locator(".va-area-manage").waitFor({state:"detached"});
+ profile.action_access={area_status:true};await page.evaluate(()=>dispatchEvent(new Event("focus")));await page.locator(".va-area-manage").waitFor({state:"visible"});
+ console.log("PASSOU: concessão e revogação de edição por colaborador, sem papel mestre.");
  await context.close();
 }finally{await browser.close();server.close()}
