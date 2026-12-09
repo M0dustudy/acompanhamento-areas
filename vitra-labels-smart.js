@@ -1690,7 +1690,7 @@ function showResult(){
  }
  if(state.analysisError&&!state.text&&!state.barcodeBars){
   root.innerHTML='<section class="vl2-reading-failure" role="status"><strong>Não foi possível ler esta etiqueta</strong><p>'+esc(state.analysisError)+'</p><p>A foto continua disponível. Confira a orientação, aproxime a etiqueta ou tente novamente.</p><button type="button" id="vl2-retry-read">Tentar leitura novamente</button><button type="button" id="vl2-deep-failure" class="vl2-retry-deep">Reexaminar em alta resolução</button></section>'+
-   (state.sampleSaved?'<p class="vl2-hint">Fotografia registrada como amostra pendente, sem aprovação.</p>':'<details class="vl2-refine vl2-sample"><summary>Guardar esta etiqueta para ampliar o catálogo</summary><p class="vl2-refine-hint">A foto fica armazenada para estudo. Nenhuma informação ilegível será aprovada.</p><button type="button" id="vl2-save-sample" class="vl2-evaluate">Registrar amostra sem aprovação</button></details>');
+   (!ctx?.canAction?.("label_save")?'<p class="vl2-hint">Consulta sem permissão para registrar.</p>':state.sampleSaved?'<p class="vl2-hint">Fotografia registrada como amostra pendente, sem aprovação.</p>':'<details class="vl2-refine vl2-sample"><summary>Guardar esta etiqueta para ampliar o catálogo</summary><p class="vl2-refine-hint">A foto fica armazenada para estudo. Nenhuma informação ilegível será aprovada.</p><button type="button" id="vl2-save-sample" class="vl2-evaluate">Registrar amostra sem aprovação</button></details>');
   el("vl2-retry-read")?.addEventListener("click",()=>{if(!state.photo||state.processing)return;state.processing=true;readPhoto().finally(()=>{state.processing=false;});});
   el("vl2-deep-failure")?.addEventListener("click",()=>{if(!state.photo||state.processing)return;state.processing=true;readPhoto(true).finally(()=>{state.processing=false;});});
   el("vl2-save-sample")?.addEventListener("click",saveSample);
@@ -1747,8 +1747,8 @@ function showResult(){
  ((!kind||state.detected?.kindConfidence==="low"&&!state.kindConfirmed)?'<label>Modelo<select data-vl5-ref="kind">'+opts(kinds,kind,"Selecione o modelo")+'</select></label>':"")+
  '<button type="button" id="vl5-check-order" class="vl2-evaluate">Conferir</button></section>';
  const outcome='<div class="vl5-actions">'+
- (state.saved?'<button type="button" class="vl2-save" disabled>✓ Conferência registrada</button>':report.status==="aprovado"?'<button type="button" class="vl2-save" id="vl2-save">✓ Aprovar e registrar</button>':'<button type="button" class="vl2-save" disabled>✓ Aprovar e registrar</button>')+
- (report.status!=="aprovado"&&!state.sampleSaved?'<button type="button" id="vl2-save-sample" class="vl5-secondary">Registrar sem aprovação</button>':state.sampleSaved?'<small>Registro pendente salvo</small>':"")+
+ (!ctx?.canAction?.("label_save")?'<p class="vl2-hint">Consulta sem permissão para registrar.</p>':state.saved?'<button type="button" class="vl2-save" disabled>✓ Conferência registrada</button>':report.status==="aprovado"?'<button type="button" class="vl2-save" id="vl2-save">✓ Aprovar e registrar</button>':'<button type="button" class="vl2-save" disabled>✓ Aprovar e registrar</button>')+
+ (ctx?.canAction?.("label_save")&&report.status!=="aprovado"&&!state.sampleSaved?'<button type="button" id="vl2-save-sample" class="vl5-secondary">Registrar sem aprovação</button>':state.sampleSaved?'<small>Registro pendente salvo</small>':"")+
  '<button type="button" id="vl2-deep-read" class="vl5-secondary">Reler foto</button><button type="button" class="vl5-secondary" data-vl5-new>Nova etiqueta</button></div>';
  root.innerHTML='<div id="vl3-visual">'+visualLabel(report)+'</div>'+reference+pairView+outcome+'<details class="vl2-details-root vl5-audit"><summary>Auditoria completa</summary>'+reading+'<div class="vl2-details-body">'+detailsView()+correctionPanel()+'</div><button type="button" id="vl2-pair-read" class="vl5-secondary">Comparar caixa e cumbuca</button></details>';
  root.addEventListener("click",confirmVisualCandidate);
@@ -1827,7 +1827,7 @@ function renderHistoryRows(rows,archive=false){
    '<span class="vl2-history-dot vl2-history-'+esc(x.review_status)+'"></span>'+
    '<span class="vl2-history-main"><strong>'+esc(nameOf(clients,x.client))+'</strong><small>'+esc(nameOf(kinds,x.label_kind))+' · '+esc(nameOf(varieties,x.variety))+'</small><small>Responsável: '+esc(x.reviewer_name||"Não identificado")+'</small></span>'+
    '<span class="vl2-history-meta"><b>'+status+'</b><small>'+esc(ctx.stamp(x.created_at))+'</small></span><span class="vl2-history-arrow">›</span></button>'+
-   (ctx?.isMaster?.()?'<div class="vl2-history-actions"><button type="button" class="vl2-history-action" data-history-action="'+(archive?"restore":"hide")+'" data-history-target="'+esc(x.id)+'">'+(archive?"Restaurar":"Ocultar")+'</button><button type="button" class="vl2-history-action vl2-history-delete" data-history-action="delete" data-history-target="'+esc(x.id)+'">Excluir</button></div>':"")+
+   ((ctx?.canAction?.("label_archive")||ctx?.isMaster?.())?'<div class="vl2-history-actions">'+(ctx?.canAction?.("label_archive")?'<button type="button" class="vl2-history-action" data-history-action="'+(archive?"restore":"hide")+'" data-history-target="'+esc(x.id)+'">'+(archive?"Restaurar":"Ocultar")+'</button>':"")+(ctx?.isMaster?.()?'<button type="button" class="vl2-history-action vl2-history-delete" data-history-action="delete" data-history-target="'+esc(x.id)+'">Excluir</button>':"")+'</div>':"")+
    '</div>';
  }).join("");
 }
@@ -1859,9 +1859,9 @@ function askDeleteReview(id){
 function bindHistoryActions(pane){
  pane.querySelectorAll("[data-history-id]").forEach(b=>b.addEventListener("click",()=>openHistory(b.dataset.historyId)));
  pane.querySelectorAll("[data-history-action]").forEach(b=>b.addEventListener("click",async()=>{
-  if(!ctx?.isMaster?.())return;
   const action=b.dataset.historyAction,id=b.dataset.historyTarget;
-  if(action==="delete"){askDeleteReview(id);return;}
+  if(action==="delete"){if(ctx?.isMaster?.())askDeleteReview(id);return;}
+  if(!ctx?.canAction?.("label_archive"))return;
   const question=action==="hide"?"Ocultar esta conferência da lista? A fotografia e os dados serão preservados para auditoria e poderão ser restaurados.":"Restaurar esta conferência ao histórico?";
   if(!window.confirm(question))return;
   b.disabled=true;
@@ -1880,7 +1880,7 @@ async function fetchHistory(){
  }catch{pane.textContent="Não foi possível carregar o histórico.";}
 }
 async function fetchArchived(){
- if(!ctx?.isMaster?.())return;
+ if(!ctx?.canAction?.("label_archive"))return;
  const pane=el("vl2-archived-list");if(!pane)return;
  try{const response=await ctx.api("archived");const rows=Array.isArray(response.rows)?response.rows:[];
   pane.innerHTML=rows.length?renderHistoryRows(rows,true):'<p class="vl2-hint">Nenhum registro ocultado.</p>';bindHistoryActions(pane);}
@@ -1947,7 +1947,7 @@ async function collectVisualEvidence(file,ocr){
 }
 // Fotos desconhecidas viram amostras pendentes, sem criar modelos de aprovação.
 async function saveSample(){
- if(!ctx?.canAccess?.()||!state.photo||state.sampleSaved||state.sampleSaving)return;
+ if(!ctx?.canAccess?.()||!ctx?.canAction?.("label_save")||!state.photo||state.sampleSaved||state.sampleSaving)return;
  state.sampleSaving=true;
  const btn=el("vl2-save-sample");if(btn)btn.disabled=true;
  try{
@@ -1972,7 +1972,7 @@ async function saveSample(){
  finally{state.sampleSaving=false;}
 }
 async function saveReview(){
- if(!ctx?.canAccess?.()||state.saved||state.saving)return;
+ if(!ctx?.canAccess?.()||!ctx?.canAction?.("label_save")||state.saved||state.saving)return;
  const report=diagnosticV4();
  if(!state.reviewRequested||report.status!=="aprovado"||!report.referenceComplete||!state.reviewed){
   notice("Somente etiquetas aprovadas na conferência e confirmadas pelo responsável podem ser salvas.",true);return;
@@ -2079,7 +2079,7 @@ function mount(adapter){
   '</details>'+
   '<section class="vl2-result"><div class="vl2-section-title"><span>02</span><div><h3>Análise e validação</h3><p>Toque nos campos para conferir.</p></div></div><div id="vl5-notice" class="vl2-notice" hidden></div><div id="vl2-results"></div></section></div>'+
   '<details class="vl2-recent vl3-history"><summary>Histórico de conferências</summary><div id="vl2-history">Carregando histórico…</div>'+
-  (ctx.isMaster?.()?'<details class="vl2-archive" id="vl2-archive"><summary>Registros ocultados · apenas administrador</summary><div id="vl2-archived-list">Abra para consultar.</div></details>':"")+ '</details><div id="vl2-dialog-host"></div>'+
+  (ctx.canAction?.("label_archive")?'<details class="vl2-archive" id="vl2-archive"><summary>Registros ocultados</summary><div id="vl2-archived-list">Abra para consultar.</div></details>':"")+ '</details><div id="vl2-dialog-host"></div>'+
   '<p class="vl2-foot">Liberação física sujeita à confirmação da equipe autorizada.</p></section>';
  el("vl2-local-ai")?.addEventListener("change",e=>{
   if(state.processing){e.target.checked=localAIEnabled;return;}

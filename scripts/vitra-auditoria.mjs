@@ -35,8 +35,12 @@ function audit(){
   assert(JSON.stringify(plan.slots.map(x=>x.stage))==="[21,14,7]",code+" etapas fora de ordem");
   const indices=[...plan.slots.filter(x=>x.index>=0),...plan.extra].map(x=>x.index);
   assert(indices.length===(a.c||[]).length&&new Set(indices).size===indices.length,code+" avaliação omitida ou duplicada");
-  for(const stage of [21,14,7])assert(markup.split('data-field-stage="'+stage+'"').length===2,code+" etapa ausente ou repetida: "+stage);
-  for(const slot of plan.slots)if(slot.index<0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="-'+slot.stage+'"'),code+" lacuna ocultada");
+  for(const slot of plan.slots){
+   const count=markup.split('data-field-stage="'+slot.stage+'"').length-1;
+   assert(count===(slot.index>=0?1:0),code+" etapa fictícia, omitida ou repetida: "+slot.stage);
+   if(slot.index>=0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="'+slot.index+'"'),code+" etapa vinculada ao índice incorreto");
+  }
+  assert(!/Aguardando substituição|Avaliação retirada para correção|Avaliação prevista para a semana correspondente/i.test(markup),code+" aviso de etapa ausente indevidamente exibido");
 
   assert(!/class="vitra-cycle-header"/.test(markup),code+" cabeçalho de ciclo não pode deslocar os painéis");
   return markup;
@@ -69,6 +73,21 @@ function audit(){
   renderStock();assert(document.querySelector("#panel").innerHTML.includes("AVALIAÇÃO DE CAIXAS"),"Falha ao renderizar estoque "+x.id);total.estoque++;
  }
  assert(total.estoque===stockData.length,"Estoque não renderizado integralmente");
+ // A busca deve respeitar o filtro e oferecer acesso a todos os resultados.
+ const savedStock={filter:stockFilter,search:stockSearch,limit:stockVisibleLimit};
+ try{
+  for(const filter of ["all","own","external"]){
+   stockFilter=filter;stockSearch="2026";stockVisibleLimit=12;
+   const expected=stockFilteredGroups().flatMap(([,items])=>items);
+   const result=stockSearchHtml();
+   const matches=[...result.matchAll(/data-stock-id="([^"]+)"/g)].map(m=>m[1]);
+   assert(JSON.stringify(matches)===JSON.stringify(expected.slice(0,12).map(x=>esc(x.id))),"Busca diverge do filtro "+filter);
+   assert(result.includes("Ver mais avaliações") === (expected.length>12),"Paginação da busca "+filter);
+   stockVisibleLimit=24;
+   assert((stockSearchHtml().match(/data-stock-id=/g)||[]).length===Math.min(24,expected.length),"Busca não amplia resultados "+filter);
+  }
+ }finally{stockFilter=savedStock.filter;stockSearch=savedStock.search;stockVisibleLimit=savedStock.limit;}
+
  renderExternalReception();assert(document.querySelector("#panel").innerHTML.includes("RECEPÇÃO DE PRODUTORES EXTERNOS"),"Falha de recepção externa");total.externa=externalReceptionData.length;
  assert(renderRecepcaoClassificacao("Extra 100%","vermelho café | alo aberto 15,1 Brix").includes("Vermelho café (alo aberto)"),"Regressão de Brix histórico");
  assert(vitraRecepcaoData("4ª viagem · 13/10",{cycleId:"A-LEGADO-2026"})==="4ª viagem · 13/10/2026","Regressão de data histórica");

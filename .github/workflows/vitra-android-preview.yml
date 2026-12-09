@@ -90,8 +90,8 @@ jobs:
         working-directory: android-app
         run: |
           grep -q "versionCode 1" android/app/build.gradle || { echo "Código Android inesperado"; exit 1; }
-          sed -i 's/versionCode 1/versionCode 4/' android/app/build.gradle
-          grep "versionCode 4" android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 5/' android/app/build.gradle
+          grep "versionCode 5" android/app/build.gradle
 
       - name: Testar APK webview em navegador
         working-directory: android-app

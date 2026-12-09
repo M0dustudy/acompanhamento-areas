@@ -48,3 +48,7 @@ Os arquivos de estoque **não** são incluídos no APK. Há arquivos públicos d
 - O sincronizador não depende mais da antiga estrutura textual da autenticação. Usa SHA fixo quando disponível e recurso direto de main como alternativa. A cópia local só é substituída após reunir e verificar todos os arquivos.
 - Gesto no topo, verificação automática e retorno de conexão acionam a sincronização. O aplicativo retém dados e PDFs em caso de falha. PDFs sob demanda usam o banco existente.
 - APK v4 precisa ser instalado sobre a versão anterior com a mesma assinatura Android. A assinatura da instalação anterior precisa ser confirmada; não desinstalar nem limpar dados para forçar atualização.
+
+## Regra permanente de 09/12/2026
+- Toda sincronização confirmada salva integralmente os dados no IndexedDB antes de apresentá-los; reabertura offline utiliza a última cópia válida. Movimentações são sincronizadas separadamente e falhas não devem ser anunciadas como sucesso integral.
+- PDFs continuam sob demanda; não pré-baixar relatórios nem limpar o armazenamento existente. Testar revisão B e falha de C e layout em todas as áreas/estoques no pipeline Android. Validação em WebView simulada não substitui instalação em aparelho real.

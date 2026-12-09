@@ -2,7 +2,7 @@
 (()=>{
 "use strict";
 const REPO="M0dustudy/acompanhamento-areas";
-const BASE_SHA="147bc832b0da9aad7f4a2d1ab3e441b48f50dc48";
+const BASE_SHA="30df5191b2f669cee2f411d28dd22e4d326e9963";
 const SNAPSHOT_SCHEMA=2;
 const BUILD_AT=window.VITRA_NATIVE_BUILD_AT||"2026-12-03T16:36:00Z";
 const CSS=["vitra-access.css","vitra-labels-smart.css","vitra-areas.css"];
@@ -123,6 +123,7 @@ function installFrameHandlers(){
 FRAME.addEventListener("load",installFrameHandlers);
 function assemble(fetched){
  let html=fetched["index.html"];
+ if(typeof html!=="string"||!html.includes("const A=")||!html.includes("const stockData=")||!html.includes("const titulacaoRuas="))throw Error("Publicação incompleta");
  const cssFound=new Set(),jsFound=new Set();
  html=html.replace(/<link\b[^>]*rel="stylesheet"[^>]*href="\.\/([^"?]+)(?:\?[^"]*)?"[^>]*>/gi,(tag,name)=>{
   if(!CSS.includes(name))return tag;
@@ -158,7 +159,7 @@ async function fetchText(path,sha){
  if(!r.ok)throw Error("Recurso temporariamente indisponível: "+path);
  return r.text();
 }
-async function applyPending(manual){
+async function applyPending(manual,operational=false){
  if(!pending||mode!=="dashboard"||isModalOpen())return false;
  snapshot=pending;pending=null;
  const target=snapshot.html;
@@ -170,12 +171,14 @@ async function applyPending(manual){
   FRAME.srcdoc=target;
   setTimeout(done,12000);
  });
- if(manual)indicator("Atualizado",1250);
+ if(manual)syncNotice(operational);
  return true;
 }
 async function refreshAreaEvents(){
- try{await FRAME.contentWindow?.VitraAreas?.refresh?.()}catch{}
+ try{return (await FRAME.contentWindow?.VitraAreas?.refresh?.())===true}catch{return false}
 }
+function syncNotice(operational){indicator(operational?"Atualizado":"Dados salvos · movimentações pendentes",1800)}
+
 async function check(manual=false){
  if(syncing)return;
  if(!navigator.onLine){
@@ -192,11 +195,11 @@ async function check(manual=false){
    const r=await boundedFetch("https://api.github.com/repos/"+REPO+"/commits/main");
    if(r.ok){const value=(await r.json()).sha;if(/^[a-f0-9]{40}$/.test(value))sha=value}
   }catch{}
-  void refreshAreaEvents();
+  const operational=await refreshAreaEvents();
   const current=pending?.sha||snapshot?.sha||BASE_SHA;
   if(sha&&sha===current){
-   if(pending&&(manual||canApplyAutomatically()))await applyPending(manual);
-   else if(manual)indicator("Atualizado",1250);
+   if(pending&&(manual||canApplyAutomatically()))await applyPending(manual,operational);
+   else if(manual)syncNotice(operational);
    return;
   }
   const revision=sha||"main";
@@ -205,15 +208,15 @@ async function check(manual=false){
   if(!sha&&await fetchText("index.html","main")!==fetched["index.html"])throw Error("Publicação em atualização");
   const newHtml=assemble(fetched);
   if(snapshot?.html===newHtml||pending?.html===newHtml){
-   if(pending&&(manual||canApplyAutomatically()))await applyPending(manual);
-   else if(manual)indicator("Atualizado",1250);
+   if(pending&&(manual||canApplyAutomatically()))await applyPending(manual,operational);
+   else if(manual)syncNotice(operational);
    return;
   }
   const candidate={schema:SNAPSHOT_SCHEMA,sha:sha||"main",html:newHtml,at:new Date().toISOString()};
   await saveSnapshot(candidate);
   pending=candidate;
   if(manual||canApplyAutomatically()){
-   const applied=await applyPending(manual);
+   const applied=await applyPending(manual,operational);
    if(!applied&&manual)indicator("Atualização pronta · termine a edição",2000);
   }else if(manual)indicator("",0);
  }catch(error){
