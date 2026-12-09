@@ -1001,7 +1001,13 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 }
 </style>
 <style id="vitra-kpi-largura-20261209">
-/* Indicadores legíveis mesmo em telas com 320px. */
+/* Indicadores legíveis em celulares e desktops de largura intermediária. */
+.vitra-kpi>div:not(.kpi-icon){min-width:0;flex:1 1 0}
+.vitra-kpi small{white-space:normal!important;overflow-wrap:break-word!important;word-break:normal!important;line-height:1.35!important}
+@media(min-width:901px) and (max-width:1549px){
+ .vitra-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+
 @media(max-width:370px){
  .vitra-kpis{grid-template-columns:minmax(0,1fr)!important}
  .vitra-kpi small{white-space:normal!important;overflow-wrap:break-word!important;line-height:1.35!important}
