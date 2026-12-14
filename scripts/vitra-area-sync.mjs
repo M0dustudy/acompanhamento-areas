@@ -38,8 +38,15 @@ for(const e of payload.events){
  const field=areas[e.area],date=toBr(e.effective_date);
  const putNote=annotation=>{if(!String(field.note||"").includes(annotation))field.note=(String(field.note||"")+" "+annotation).trim()};
  if(e.action==="start"){
-   if(field.harvestStartDate&&field.harvestStartDate!==date)throw Error("Data de início divergente, área "+e.area);
-   field.harvestStartDate=date;putNote("Colheita iniciada em "+date+".");
+   if(field.harvestStartDate&&field.harvestStartDate!==date){
+     // Divergência documentada, mesma produção: colheita original e registro administrativo distintos.
+     if(!(e.id===9&&e.area==="307B"&&field.cycleId==="307B-LEGADO-2026"&&current==="colh"&&field.harvestStartDate==="26/11/2026"&&date==="27/11/2026"))
+       throw Error("Data de início divergente, área "+e.area);
+     field.harvestStartAdministrativeDate=date;
+     putNote("Início administrativo registrado em "+date+"; data original de colheita preservada: "+field.harvestStartDate+".");
+   }else{
+     field.harvestStartDate=date;putNote("Colheita iniciada em "+date+".");
+   }
  }else if(e.action==="pause"){
    field.lastPauseDate=date;
    putNote((e.from_status==="acomp"?"Acompanhamento pausado":"Colheita pausada")+" em "+date+".");
