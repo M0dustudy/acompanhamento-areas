@@ -433,7 +433,7 @@ install();
   if(gesture?.id===ev.pointerId){
    const g=gesture;if(!g.svg.isConnected){gesture=null;return}
    const dx=Math.abs(ev.clientX-g.x),dy=Math.abs(ev.clientY-g.y);
-   if(!g.drag&&dx>=6&&dx>=dy){g.drag=true;try{g.svg.setPointerCapture(ev.pointerId)}catch{}}
+   if(!g.drag&&dx>=6&&dx>=dy){g.drag=true;if(ev.pointerType==="mouse")try{g.svg.setPointerCapture(ev.pointerId)}catch{}}
    if(g.drag||ev.pointerType==="mouse")select(g.svg,ev);
    return;
   }
@@ -445,7 +445,7 @@ install();
   if(g.drag||Math.hypot(ev.clientX-g.x,ev.clientY-g.y)<12){select(g.svg,ev);suppressClick=g.svg;}
  });
  document.addEventListener("pointercancel",ev=>{if(gesture?.id===ev.pointerId)gesture=null});
- document.addEventListener("lostpointercapture",ev=>{if(gesture?.id===ev.pointerId)gesture=null});
+ document.addEventListener("lostpointercapture",ev=>{if(gesture?.id===ev.pointerId&&ev.target===gesture.svg)gesture=null});
  document.addEventListener("click",ev=>{const svg=chart(ev.target);if(!svg)return;if(suppressClick===svg){suppressClick=null;return}select(svg,ev)});
  document.addEventListener("focusin",ev=>{const svg=chart(ev.target);if(svg&&ev.target.hasAttribute("data-vtp-point"))show(svg,ev.target)});
  document.addEventListener("keydown",ev=>{

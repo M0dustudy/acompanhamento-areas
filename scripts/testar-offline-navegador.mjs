@@ -139,6 +139,7 @@ try{
     await last.hover();
     const lastData=await last.getAttribute('data-vtp-point');
     assert((await detail.innerText()).includes(lastData),'Mouse não mostrou o último valor');
+    await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
     const positions=await graph.evaluate(svg=>{
      const all=[...svg.querySelectorAll('[data-vtp-point]')];
      const xs=[...new Set(all.map(p=>Number(p.getAttribute('cx'))))].sort((a,b)=>a-b);
@@ -147,8 +148,11 @@ try{
     if(positions.length>1){
      const first=positions[0],last=positions.at(-1),mid=positions[Math.floor((positions.length-1)/2)];
      const touch=async(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p.x,y:first.y,id:1}]:[]});
+     await page.touchscreen.tap(first.x,first.y);
+     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Posição inicial antes do deslize');
      await touch('touchStart',first);
-     for(const p of [mid,last]){if(p===first)continue;await touch('touchMove',p);await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:p.labels[0]});assert.deepEqual(await detail.locator('div').allTextContents(),p.labels,'Deslize não acompanhou a posição');}
+     let previous=first;
+     for(const p of [mid,last]){if(p===first)continue;for(let step=1;step<=6;step++)await touch('touchMove',{x:Math.round(previous.x+(p.x-previous.x)*step/6)});await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:p.labels[0]},{timeout:5000});assert.deepEqual(await detail.locator('div').allTextContents(),p.labels,'Deslize não acompanhou a posição '+fixture.key+' '+p.cx);previous=p;}
      await touch('touchEnd');
      assert.deepEqual(await detail.locator('div').allTextContents(),last.labels);
      assert.equal(await graph.locator('.vtp-crosshair').getAttribute('x1'),last.cx);
