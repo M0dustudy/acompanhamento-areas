@@ -62,7 +62,7 @@ try{
   const originalRows=await page.evaluate(()=>JSON.stringify(titulacaoRuas));
   const fixtures=await page.evaluate(()=>{
    const samples=Object.entries(titulacaoRuas),pick=(predicate)=>samples.find(([key,d])=>predicate(d,key));
-   return [pick((d,k)=>k==="208A|26/11"),pick((d,k)=>k==="206A|01/12/2026"),pick((d,k)=>k==="303B|14/12/2026"),pick(d=>!d.brixCampo&&d.rows.some(x=>x[1]==="Madura")&&d.rows.some(x=>x[1]==="Verde")),pick(d=>d.rows.some(x=>x[1]==="Negra")&&d.rows.some(x=>x[1]==="Vermelha")),pick(d=>d.rows.some(x=>x[1]==="Rosado"))].filter(Boolean).map(([key,d])=>({key,rows:d.rows.length,field:!!d.brixCampo}));
+   return [pick((d,k)=>k==="208A|26/11"),pick((d,k)=>k==="206A|01/12/2026"),pick((d,k)=>k==="303B|14/12/2026"),pick((d,k)=>k==="104A|11/12/2026"),pick(d=>!d.brixCampo&&d.rows.some(x=>x[1]==="Madura")&&d.rows.some(x=>x[1]==="Verde")),pick(d=>d.rows.some(x=>x[1]==="Negra")&&d.rows.some(x=>x[1]==="Vermelha")),pick(d=>d.rows.some(x=>x[1]==="Rosado"))].filter(Boolean).map(([key,d])=>({key,rows:d.rows.length,field:!!d.brixCampo}));
   });
   assert(fixtures.length>=3,'Amostras reais insuficientes');
   for(const fixture of fixtures){
@@ -128,7 +128,7 @@ try{
     await page.touchscreen.tap(data.x,data.y);
     const detail=graph.locator('xpath=following-sibling::*[1]');
     assert(await detail.isVisible(),'Toque não exibiu os valores');
-    assert.deepEqual(await detail.locator('div').allTextContents(),data.labels);
+    assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),data.labels);
     assert.equal(await graph.locator('[aria-pressed=true]').count(),data.labels.length);
     await graph.locator('[data-vtp-point]').first().focus();
     await page.keyboard.press('Escape');
@@ -138,7 +138,7 @@ try{
     const last=graph.locator('[data-vtp-point]').last();
     await last.hover();
     const lastData=await last.getAttribute('data-vtp-point');
-    assert((await detail.innerText()).includes(lastData),'Mouse não mostrou o último valor');
+    assert((await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel))).includes(lastData),'Mouse não mostrou o último valor');
     await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
     const positions=await graph.evaluate(svg=>{
      const all=[...svg.querySelectorAll('[data-vtp-point]')];
@@ -149,7 +149,7 @@ try{
      const first=positions[0],last=positions.at(-1),mid=positions[Math.floor((positions.length-1)/2)];
      const touch=async(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p.x,y:first.y,id:1}]:[]});
      await page.touchscreen.tap(first.x,first.y);
-     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Posição inicial antes do deslize');
+     assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),first.labels,'Posição inicial antes do deslize');
      await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
      const actual=await graph.evaluate(svg=>{
       const matrix=svg.getScreenCTM(),xs=[...new Set([...svg.querySelectorAll('[data-vtp-point]')].map(p=>Number(p.getAttribute('cx'))))].sort((a,b)=>a-b);
@@ -158,9 +158,9 @@ try{
      positions.forEach((p,i)=>Object.assign(p,actual[i]));
      await touch('touchStart',first);
      let previous=first;
-     for(const p of [mid,last]){if(p===first)continue;for(let step=1;step<=6;step++)await touch('touchMove',{x:Math.round(previous.x+(p.x-previous.x)*step/6)});await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:p.labels[0]},{timeout:5000}).catch(async err=>{console.log('Falha de gesto',fixture.key,await graph.getAttribute('aria-label'),p,await detail.innerText());throw err});assert.deepEqual(await detail.locator('div').allTextContents(),p.labels,'Deslize não acompanhou a posição '+fixture.key+' '+p.cx);previous=p;}
+     for(const p of [mid,last]){if(p===first)continue;for(let step=1;step<=6;step++)await touch('touchMove',{x:Math.round(previous.x+(p.x-previous.x)*step/6)});await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden]) [data-vtp-selection-label]')].some(el=>el.dataset.vtpSelectionLabel===label),{label:p.labels[0]},{timeout:5000}).catch(async err=>{console.log('Falha de gesto',fixture.key,await graph.getAttribute('aria-label'),p,await detail.innerText());throw err});assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),p.labels,'Deslize não acompanhou a posição '+fixture.key+' '+p.cx);previous=p;}
      await touch('touchEnd');
-     assert.deepEqual(await detail.locator('div').allTextContents(),last.labels);
+     assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),last.labels);
      assert.equal(await graph.locator('.vtp-crosshair').getAttribute('x1'),last.cx);
      await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
      const mouse=await graph.evaluate(svg=>{
@@ -170,10 +170,10 @@ try{
      await page.mouse.move(mouse[1].x,mouse[1].y);
      await page.mouse.down();
      await page.mouse.move(mouse[0].x,mouse[0].y,{steps:12});
-     await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:first.labels[0]},{timeout:5000});
-     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Arraste por mouse durante o movimento '+fixture.key);
+     await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden]) [data-vtp-selection-label]')].some(el=>el.dataset.vtpSelectionLabel===label),{label:first.labels[0]},{timeout:5000});
+     assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),first.labels,'Arraste por mouse durante o movimento '+fixture.key);
      await page.mouse.up();
-     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Arraste por mouse após soltar '+fixture.key);
+     assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),first.labels,'Arraste por mouse após soltar '+fixture.key);
     }
    };
    await checkChart(panel.locator('[data-vtp-view-panel="overview"] svg.vtp-real-chart').first());
@@ -189,6 +189,23 @@ try{
     const dates=await history.locator('[data-vtp-point]').evaluateAll(ps=>[...new Set(ps.map(p=>p.dataset.vtpPoint.split(' · ')[1]))]);
     assert.equal(dates.length,5,'Histórico 303B incompleto');
     assert(dates.includes('14/12/2026')&&dates.includes('24/11/2026'));
+   }
+   if(fixture.key==='104A|11/12/2026'){
+    await panel.locator('[data-vtp-view="overview"]').click();
+    const graph=panel.locator('[data-vtp-view-panel="overview"] svg.vtp-real-chart').first();
+    for(const width of [320,360,390,412]){
+     await page.setViewportSize({width,height:850});
+     const sizes=[];
+     for(const value of ['17,2','18']){
+      await graph.evaluate((svg,v)=>[...svg.querySelectorAll('[data-vtp-point]')].find(p=>p.dataset.vtpPoint.startsWith('Madura')&&p.dataset.vtpPoint.endsWith('Brix: '+v+' °Bx')).focus(),value);
+      const detail=graph.locator('xpath=following-sibling::*[1]');
+      const layout=await detail.evaluate(el=>({h:el.getBoundingClientRect().height,overflow:el.scrollWidth>el.clientWidth+1,values:[...el.querySelectorAll('.vtp-point-value')].map(v=>({text:v.textContent,nowrap:getComputedStyle(v).whiteSpace,rects:(()=>{const r=document.createRange();r.selectNodeContents(v);return r.getClientRects().length})(),overflow:v.scrollWidth>v.clientWidth+1}))}));
+      assert(!layout.overflow);assert(layout.values.every(v=>v.nowrap==='nowrap'&&v.rects===1&&!v.overflow),'Valor/unidade quebrados '+width);
+      sizes.push(layout.h);
+     }
+     assert(Math.abs(sizes[0]-sizes[1])<=1,'Caixa de valores muda de altura '+width);
+    }
+    await page.setViewportSize({width:412,height:850});
    }
    await cdp.detach();
    console.log('PASSOU toque, deslize contínuo, mouse, teclado e histórico: '+fixture.key);
@@ -255,6 +272,7 @@ try{
      pa(code);total++;
      const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
      if(!info||info.clientWidth<card.clientWidth-4)failures.push(code+" largura");
+     if(innerWidth>=1200&&info){const f=info.querySelector('.field-column')?.getBoundingClientRect(),t=info.querySelector('.tit-column')?.getBoundingClientRect();if(!f||!t||t.left<f.right-2||Math.abs(f.top-t.top)>2)failures.push(code+" colunas desktop");}
      const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.field-quality-grid,.recep-class,.vtp-period,.vtp-fruit-metrics";
      check(code,info,selectors);
      for(const view of [...card.querySelectorAll(".vtp [data-vtp-view]")]){
