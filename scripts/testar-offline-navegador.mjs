@@ -62,7 +62,7 @@ try{
   const originalRows=await page.evaluate(()=>JSON.stringify(titulacaoRuas));
   const fixtures=await page.evaluate(()=>{
    const samples=Object.entries(titulacaoRuas),pick=(predicate)=>samples.find(([key,d])=>predicate(d,key));
-   return [pick((d,k)=>k==="208A|26/11"),pick((d,k)=>k==="206A|01/12/2026"),pick(d=>!d.brixCampo&&d.rows.some(x=>x[1]==="Madura")&&d.rows.some(x=>x[1]==="Verde")),pick(d=>d.rows.some(x=>x[1]==="Negra")&&d.rows.some(x=>x[1]==="Vermelha")),pick(d=>d.rows.some(x=>x[1]==="Rosado"))].filter(Boolean).map(([key,d])=>({key,rows:d.rows.length,field:!!d.brixCampo}));
+   return [pick((d,k)=>k==="208A|26/11"),pick((d,k)=>k==="206A|01/12/2026"),pick((d,k)=>k==="303B|14/12/2026"),pick(d=>!d.brixCampo&&d.rows.some(x=>x[1]==="Madura")&&d.rows.some(x=>x[1]==="Verde")),pick(d=>d.rows.some(x=>x[1]==="Negra")&&d.rows.some(x=>x[1]==="Vermelha")),pick(d=>d.rows.some(x=>x[1]==="Rosado"))].filter(Boolean).map(([key,d])=>({key,rows:d.rows.length,field:!!d.brixCampo}));
   });
   assert(fixtures.length>=3,'Amostras reais insuficientes');
   for(const fixture of fixtures){
@@ -115,6 +115,7 @@ try{
 
    // Regressão: toque real em emulação móvel, mouse, teclado e valores originais.
    await page.setViewportSize({width:412,height:850});
+   const cdp=await context.newCDPSession(page);
    const checkChart=async(graph)=>{
     await graph.scrollIntoViewIfNeeded();
     const data=await graph.evaluate(svg=>{
@@ -138,6 +139,22 @@ try{
     await last.hover();
     const lastData=await last.getAttribute('data-vtp-point');
     assert((await detail.innerText()).includes(lastData),'Mouse não mostrou o último valor');
+    const positions=await graph.evaluate(svg=>{
+     const all=[...svg.querySelectorAll('[data-vtp-point]')];
+     const xs=[...new Set(all.map(p=>Number(p.getAttribute('cx'))))].sort((a,b)=>a-b);
+     return xs.map(cx=>{const first=all.find(p=>Number(p.getAttribute('cx'))===cx),p=svg.createSVGPoint();p.x=cx;p.y=Number(first.getAttribute('cy'));const pos=p.matrixTransform(svg.getScreenCTM());return {x:Math.round(pos.x),y:Math.round(pos.y),cx:String(cx),labels:all.filter(p=>Number(p.getAttribute('cx'))===cx).map(p=>p.dataset.vtpPoint)};});
+    });
+    if(positions.length>1){
+     const first=positions[0],last=positions.at(-1),mid=positions[Math.floor((positions.length-1)/2)];
+     const touch=async(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p.x,y:first.y,id:1}]:[]});
+     await touch('touchStart',first);
+     for(const p of [mid,last]){if(p===first)continue;await touch('touchMove',p);await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:p.labels[0]});assert.deepEqual(await detail.locator('div').allTextContents(),p.labels,'Deslize não acompanhou a posição');}
+     await touch('touchEnd');
+     assert.deepEqual(await detail.locator('div').allTextContents(),last.labels);
+     assert.equal(await graph.locator('.vtp-crosshair').getAttribute('x1'),last.cx);
+     await page.mouse.move(last.x,first.y);await page.mouse.down();await page.mouse.move(first.x,first.y,{steps:8});await page.mouse.up();
+     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Arraste por mouse não acompanhou a posição');
+    }
    };
    await checkChart(panel.locator('[data-vtp-view-panel="overview"] svg.vtp-real-chart').first());
    await panel.locator('[data-vtp-view="evolution"]').click();
@@ -146,7 +163,15 @@ try{
     await panel.locator('[data-vtp-view="field"]').click();
     await checkChart(panel.locator('[data-vtp-view-panel="field"] svg.vtp-chart').first());
    }
-   console.log('PASSOU interação por toque, mouse e teclado: '+fixture.key);
+   if(fixture.key==='303B|14/12/2026'){
+    const history=panel.locator('[data-vtp-view-panel="evolution"] svg.vtp-real-chart').first();
+    await panel.locator('[data-vtp-view="evolution"]').click();
+    const dates=await history.locator('[data-vtp-point]').evaluateAll(ps=>[...new Set(ps.map(p=>p.dataset.vtpPoint.split(' · ')[1]))]);
+    assert.equal(dates.length,5,'Histórico 303B incompleto');
+    assert(dates.includes('14/12/2026')&&dates.includes('24/11/2026'));
+   }
+   await cdp.detach();
+   console.log('PASSOU toque, deslize contínuo, mouse, teclado e histórico: '+fixture.key);
 
    await panel.locator('[data-vtp-view="readings"]').click();
    for(const tab of await panel.locator('[data-vtp-color]').all()){
