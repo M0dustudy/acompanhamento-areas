@@ -26,7 +26,7 @@ const origin='http://127.0.0.1:'+server.address().port;
 const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/opt/google/chrome/chrome'].find(p=>p&&existsSync(p));
 const browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
- const context=await browser.newContext({viewport:{width:412,height:850}});
+ const context=await browser.newContext({viewport:{width:412,height:850},hasTouch:true});
  const profile={username:'teste.offline',display_name:'Teste Offline',role:'master',enabled:true,module_access:{},action_access:{area_status:true}};
  let pdfRequests=0,serverFailure=false,areaFailure=false,areaCalls=0,remoteEvents=[];
  await context.route('https://**.supabase.co/**',async route=>{
@@ -112,6 +112,42 @@ try{
    assert(await panel.evaluate(el=>{const tit=el.closest('.tit-column'),rec=tit?.parentElement?.querySelector('.reception-column');return !!tit&&!!rec&&(tit.compareDocumentPosition(rec)&Node.DOCUMENT_POSITION_FOLLOWING)!==0}),'Titulação deve estar no próprio módulo antes da recepção');
    assert.equal(await page.locator('#area-'+area+' .vtp-link').count(),0,'Sem link de painel redundante');
    assert.equal(await panel.locator('details:visible').count(),0,'Sem expansões na visão geral');
+
+   // Regressão: toque real em emulação móvel, mouse, teclado e valores originais.
+   await page.setViewportSize({width:412,height:850});
+   const checkChart=async(graph)=>{
+    await graph.scrollIntoViewIfNeeded();
+    const data=await graph.evaluate(svg=>{
+     const first=svg.querySelector('[data-vtp-point]');
+     const cx=first.getAttribute('cx'),cy=first.getAttribute('cy');
+     const p=svg.createSVGPoint();p.x=Number(cx);p.y=Number(cy);
+     const pos=p.matrixTransform(svg.getScreenCTM());
+     return {x:pos.x,y:pos.y,labels:[...svg.querySelectorAll('[data-vtp-point]')].filter(q=>q.getAttribute('cx')===cx).map(q=>q.dataset.vtpPoint)};
+    });
+    await page.touchscreen.tap(data.x,data.y);
+    const detail=graph.locator('xpath=following-sibling::*[1]');
+    assert(await detail.isVisible(),'Toque não exibiu os valores');
+    assert.deepEqual(await detail.locator('div').allTextContents(),data.labels);
+    assert.equal(await graph.locator('[aria-pressed=true]').count(),data.labels.length);
+    await graph.locator('[data-vtp-point]').first().focus();
+    await page.keyboard.press('Escape');
+    assert(!(await detail.isVisible()),'Escape não fechou a seleção');
+    await page.keyboard.press('Enter');
+    assert(await detail.isVisible(),'Teclado não ativou a seleção');
+    const last=graph.locator('[data-vtp-point]').last();
+    await last.hover();
+    const lastData=await last.getAttribute('data-vtp-point');
+    assert((await detail.innerText()).includes(lastData),'Mouse não mostrou o último valor');
+   };
+   await checkChart(panel.locator('[data-vtp-view-panel="overview"] svg.vtp-real-chart').first());
+   await panel.locator('[data-vtp-view="evolution"]').click();
+   for(const graph of await panel.locator('[data-vtp-view-panel="evolution"] svg.vtp-real-chart:visible').all())await checkChart(graph);
+   if(fixture.field){
+    await panel.locator('[data-vtp-view="field"]').click();
+    await checkChart(panel.locator('[data-vtp-view-panel="field"] svg.vtp-chart').first());
+   }
+   console.log('PASSOU interação por toque, mouse e teclado: '+fixture.key);
+
    await panel.locator('[data-vtp-view="readings"]').click();
    for(const tab of await panel.locator('[data-vtp-color]').all()){
     await tab.click();assert.equal(await panel.locator('[data-vtp-color-panel]:visible').count(),1);
