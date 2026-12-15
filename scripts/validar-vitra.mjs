@@ -290,8 +290,42 @@ try {
     }
   }
   const stockFiles = [...tracked].filter(x => x.startsWith('relatorios/estoque/') && x.endsWith('.pdf'));
+  // Adiamento autorizado pelo usuário em 15/12/2026, exclusivamente para os
+  // 26 arquivos do commit b151993107054ab4e7d1c704696e715c7172c760.
+  // Não cadastrar nem vincular até nova autorização. Não tolerar outros PDFs.
+  // Depois do cadastro, retirar a lista; se já vinculados, validar normalmente.
+  const deferredStockPaths = new Set([
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797328928830-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797328944570-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797328951798-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329032452-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329053639-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329062534-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329069503-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329079314-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329091251-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329102221-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329114302-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329157235-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329175323-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329191133-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329202661-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329213328-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329223181-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329231058-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329239968-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329249581-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329257254-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329269164-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329276606-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329286523-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329296226-pt_BR.pdf",
+    "relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1797329311191-pt_BR.pdf"
+  ]);
+  const deferredUnlinked = stockFiles.filter(path => deferredStockPaths.has(path) && !stockRefs.has(path));
+  for (const path of deferredUnlinked) console.warn('PDF com cadastro adiado por autorização: ' + path);
   for (const path of stockFiles) {
-    assert(stockRefs.has(path), 'PDF de estoque sem avaliação: ' + path);
+    assert(stockRefs.has(path) || deferredStockPaths.has(path), 'PDF de estoque sem avaliação: ' + path);
     assert(!isGeneric(path.split('/').pop()), 'PDF genérico no GitHub: ' + path);
   }
   for (const name of verified) {
@@ -313,7 +347,7 @@ try {
   for (const path of fieldFiles) assert(fieldRefs.has(path), 'PDF de campo sem registro: ' + path);
   assert(fieldFiles.length === fieldRefs.size,
     'Relação de PDFs de campo não está 1:1 com os registros');
-  assert(stockFiles.length === stockRefs.size,
+  assert(stockFiles.length - deferredUnlinked.length === stockRefs.size,
     'Relação de PDFs de estoque não corresponde aos registros e versões anteriores');
   for (const path of fieldFiles) checkRoute(path.split('/').pop(), 'campo');
   for (const path of stockFiles) checkRoute(path.split('/').pop(), 'estoque');
@@ -336,6 +370,7 @@ try {
   console.log('Recepções:', recepcoes.length);
   console.log('Titulações por data/área:', Object.keys(titulacoes).length);
   console.log('Estoque:', estoque.length, 'avaliações /', stockFiles.length, 'PDFs hospedados /', pendingStock.length, 'PDFs pendentes');
+  console.log('PDFs de estoque com cadastro adiado expressamente:', deferredUnlinked.length);
   console.log('PDFs de campo:', fieldFiles.length);
 } catch (error) {
   errors.push(error.stack || String(error));

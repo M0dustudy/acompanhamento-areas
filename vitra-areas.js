@@ -253,9 +253,9 @@ function plot(points,series,metric,xLabels,kind){
  svg+=indexes.map(i=>'<text x="'+X(i)+'" y="164" text-anchor="middle" font-size="10" fill="#53675d">'+e(xLabels[i])+'</text>').join("");
  for(const s of series){const c=palette(s.k);let segments=[],seg=[];s.v.forEach((v,i)=>{if(Number.isFinite(v))seg.push([X(i),Y(v)]);else if(seg.length){segments.push(seg);seg=[]}});if(seg.length)segments.push(seg);
  svg+=segments.map(seg=>'<polyline points="'+seg.map(x=>x.join(",")).join(" ")+'" stroke="'+c+'" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>').join("");
- svg+=s.v.map((v,i)=>Number.isFinite(v)?'<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.7" fill="'+c+'" stroke="white" stroke-width="1.2"><title>'+e(s.k)+' · '+e(points[i])+' · '+fmt(v,m[3])+'</title></circle>':"").join("");
+ svg+=s.v.map((v,i)=>Number.isFinite(v)?'<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.7" fill="'+c+'" stroke="white" stroke-width="1.2" tabindex="0" role="button" aria-pressed="false" data-vtp-point="'+e(s.k+' · '+(kind==="data"?dateLabel(points[i]):"Rua / intervalo "+points[i])+' · '+m[0]+': '+fmt(v,m[3])+(m[1]?" "+m[1]:""))+'" aria-label="'+e(s.k+' · '+(kind==="data"?dateLabel(points[i]):"Rua / intervalo "+points[i])+' · '+m[0]+': '+fmt(v,m[3])+(m[1]?" "+m[1]:""))+'"></circle>':"").join("");
  }
- return '<svg class="vtp-real-chart" viewBox="0 0 348 177" role="img" aria-label="'+e(m[0]+" por "+kind)+'">'+svg+'</svg><div class="vtp-chart-key">'+series.map(s=>'<span><i style="background:'+palette(s.k)+'"></i>'+e(s.k)+'</span>').join("")+'</div>';
+ return '<svg class="vtp-real-chart" viewBox="0 0 348 177" role="group" aria-label="'+e(m[0]+" por "+kind)+'">'+svg+'</svg><div class="vtp-chart-key">'+series.map(s=>'<span><i style="background:'+palette(s.k)+'"></i>'+e(s.k)+'</span>').join("")+'</div>';
 }
 function profile(d){
  const groups=groupsOf(d.rows);
@@ -304,11 +304,11 @@ function field(d){
  const lo=Math.floor(Math.min(st.min,ref??st.min)*2)/2,hi=Math.max(lo+1,Math.ceil(Math.max(st.max,ref??st.max)*2)/2),X=i=>37+(rows.length===1?150:306*i/(rows.length-1)),Y=v=>181-(v-lo)/(hi-lo)*145;
  let chart=Array.from({length:5},(_,i)=>lo+(hi-lo)*i/4).map(v=>'<line x1="37" x2="343" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#e0e9e1"/><text x="30" y="'+(Y(v)+3)+'" text-anchor="end" font-size="10" fill="#52695d">'+fmt(v,1)+'</text>').join("");
  if(ref!==null)chart+='<line x1="37" x2="343" y1="'+Y(ref)+'" y2="'+Y(ref)+'" stroke="#287451" stroke-dasharray="5 4" stroke-width="1.5"/>';
- chart+='<polyline points="'+rows.map((x,i)=>X(i)+","+Y(x.v)).join(" ")+'" fill="none" stroke="#aebeb2" stroke-width="1.4"/>'+rows.map((x,i)=>'<circle cx="'+X(i)+'" cy="'+Y(x.v)+'" r="'+(x.v===st.min||x.v===st.max?4:3)+'" fill="'+(ref!==null&&x.v>=ref?"#287451":col(x.r[1]))+'" stroke="white" stroke-width=".6"><title>Rua '+e(x.r[0])+' · '+fmt(x.v)+' °Brix</title></circle>'+((i===0||i===rows.length-1||i%Math.max(1,Math.ceil(rows.length/6))===0)?'<text x="'+X(i)+'" y="199" text-anchor="middle" font-size="10" fill="#52695d">'+e(x.r[0])+'</text>':"")).join("");
+ chart+='<polyline points="'+rows.map((x,i)=>X(i)+","+Y(x.v)).join(" ")+'" fill="none" stroke="#aebeb2" stroke-width="1.4"/>'+rows.map((x,i)=>'<circle cx="'+X(i)+'" cy="'+Y(x.v)+'" r="'+(x.v===st.min||x.v===st.max?4:3)+'" fill="'+(ref!==null&&x.v>=ref?"#287451":col(x.r[1]))+'" stroke="white" stroke-width=".6" tabindex="0" role="button" aria-pressed="false" data-vtp-point="'+e("Rua "+x.r[0]+(x.r[1]?" · "+x.r[1]:"")+" · Brix: "+fmt(x.v)+" °Bx")+'" aria-label="'+e("Rua "+x.r[0]+(x.r[1]?" · "+x.r[1]:"")+" · Brix: "+fmt(x.v)+" °Bx")+'"></circle>'+((i===0||i===rows.length-1||i%Math.max(1,Math.ceil(rows.length/6))===0)?'<text x="'+X(i)+'" y="199" text-anchor="middle" font-size="10" fill="#52695d">'+e(x.r[0])+'</text>':"")).join("");
  const compare=cover.size>1?'<section class="vtp-surface"><div class="vtp-kicker">Avaliação específica de cobertura</div><h3>Comparação por cobertura</h3><div class="vtp-compare">'+[...cover].map(([k,a])=>{const s=stats(a.map(x=>x.v));return '<div style="border-top:3px solid '+col(k)+'"><b>'+e(k)+' · '+a.length+' ruas</b><strong>'+fmt(s.mean)+' °Bx</strong>Amplitude: <b>'+fmt(s.range)+'</b> °Bx<br>Mín. '+fmt(s.min)+' · Máx. '+fmt(s.max)+(ref!==null?'<br>'+a.filter(x=>x.v>=ref).length+'/'+a.length+' atingiram '+ref+' °Bx':"")+'</div>'}).join("")+'</div><p>Comparação descritiva; não comprova efeito isolado da cobertura.</p></section>':"";
  const refs=rows.map(x=>({x,r:refFor(d,x.r)})).filter(x=>x.r);
  const derived=refs.length?'<details><summary>Acidez de referência e ratio estimado por rua</summary><p>Acidez: média das duas medições de referência do intervalo original. Ratio estimado = Brix de campo ÷ acidez de referência. Não são medições individuais laboratoriais.</p><table class="vtp-table"><thead><tr><th>Rua</th><th>Brix</th><th>Acidez ref.</th><th>Ratio est.</th></tr></thead><tbody>'+refs.map(({x,r})=>'<tr data-vtp-ref="'+x.i+'"><td>'+e(x.r[0])+'<small>'+e(r.label)+'</small></td><td>'+e(raw(x.r[2]))+'</td><td>'+fmt(r.acid,3)+'</td><td>'+fmt(r.ratio)+'</td></tr>').join("")+'</tbody></table></details>':"";
- return '<section class="vtp-surface"><div class="vtp-kicker">Brix de campo</div><h3>'+(ref===null?"Resumo das leituras":met.length===rows.length?"Todas as ruas atingiram a referência":(rows.length-met.length)+' de '+rows.length+' ruas abaixo de '+ref+' °Bx')+'</h3><div class="vtp-main"><div><div class="vtp-label">Brix médio de campo</div><div class="vtp-big">'+fmt(st.mean)+' <small>°Bx</small></div></div>'+(ref===null?'<div><div class="vtp-label">Ruas avaliadas</div><div class="vtp-big">'+rows.length+'</div></div>':'<div><div class="vtp-label">Atingiram '+ref+' °Bx</div><div class="vtp-big">'+fmt(pct,Number.isInteger(pct)?0:1)+'<small>%</small></div><div class="vtp-meter" role="img" aria-label="'+met.length+' de '+rows.length+' ruas"><i style="width:'+pct+'%"></i></div><p>'+met.length+' de '+rows.length+' ruas</p></div>')+'</div><div class="vtp-mini"><div><small>Menor Brix</small><strong>'+fmt(st.min)+'</strong><small>Rua(s) '+e(low.map(x=>x.r[0]).join(", "))+'</small></div><div><small>Maior Brix</small><strong>'+fmt(st.max)+'</strong><small>Rua(s) '+e(high.map(x=>x.r[0]).join(", "))+'</small></div><div><small>Amplitude</small><strong>'+fmt(st.range)+'</strong><small>°Bx entre ruas</small></div></div><h3 style="margin-top:17px">Perfil de Brix por rua</h3><svg class="vtp-chart" viewBox="0 0 360 213" role="img" aria-label="Perfil de Brix das ruas avaliadas">'+chart+'<text x="190" y="212" font-size="10" fill="#52695d" text-anchor="middle">Rua</text></svg><div class="vtp-legend">'+(ref===null?"":'<span><i style="background:#287451"></i>≥ '+ref+' °Bx · linha tracejada</span>')+[...cover.keys()].map(k=>'<span><i style="background:'+col(k)+'"></i>'+e(k)+'</span>').join("")+'</div></section>'+compare+'<section class="vtp-surface"><h3>Resultados individuais de campo</h3><p>Toque em uma rua para consultar seus detalhes. '+(c.bagasPorRua?e(c.bagasPorRua)+' bagas por rua.':"")+'</p><div class="vtp-streets">'+rows.map(x=>{const r=refFor(d,x.r),detail="Rua "+x.r[0]+" · "+raw(x.r[2])+" °Bx"+(x.r[1]?" · "+x.r[1]:"")+(ref!==null?(x.v>=ref?" · referência atingida":" · abaixo da referência"):"")+(r?" · Acidez ref.: "+fmt(r.acid,3)+" · Ratio est.: "+fmt(r.ratio):"");return '<button type="button" class="vtp-street '+(ref===null?"vtp-neutral":x.v>=ref?"vtp-pass":"")+(norm(x.r[1])==="tela"?" vtp-screen":"")+'" data-vtp-street="'+x.i+'" data-vtp-detail="'+e(detail)+'" aria-pressed="false"><small>Rua '+e(x.r[0])+'</small><strong>'+e(raw(x.r[2]))+'</strong></button>'}).join("")+'</div><div class="vtp-street-detail" aria-live="polite" hidden></div>'+derived+(c.observacao?'<p><b>Observações de campo:</b> '+e(c.observacao)+'</p>':"")+(ref!==null?'<p>O Brix, isoladamente, não determina a liberação da colheita.</p>':"")+'</section>';
+ return '<section class="vtp-surface"><div class="vtp-kicker">Brix de campo</div><h3>'+(ref===null?"Resumo das leituras":met.length===rows.length?"Todas as ruas atingiram a referência":(rows.length-met.length)+' de '+rows.length+' ruas abaixo de '+ref+' °Bx')+'</h3><div class="vtp-main"><div><div class="vtp-label">Brix médio de campo</div><div class="vtp-big">'+fmt(st.mean)+' <small>°Bx</small></div></div>'+(ref===null?'<div><div class="vtp-label">Ruas avaliadas</div><div class="vtp-big">'+rows.length+'</div></div>':'<div><div class="vtp-label">Atingiram '+ref+' °Bx</div><div class="vtp-big">'+fmt(pct,Number.isInteger(pct)?0:1)+'<small>%</small></div><div class="vtp-meter" role="img" aria-label="'+met.length+' de '+rows.length+' ruas"><i style="width:'+pct+'%"></i></div><p>'+met.length+' de '+rows.length+' ruas</p></div>')+'</div><div class="vtp-mini"><div><small>Menor Brix</small><strong>'+fmt(st.min)+'</strong><small>Rua(s) '+e(low.map(x=>x.r[0]).join(", "))+'</small></div><div><small>Maior Brix</small><strong>'+fmt(st.max)+'</strong><small>Rua(s) '+e(high.map(x=>x.r[0]).join(", "))+'</small></div><div><small>Amplitude</small><strong>'+fmt(st.range)+'</strong><small>°Bx entre ruas</small></div></div><h3 style="margin-top:17px">Perfil de Brix por rua</h3><svg class="vtp-chart" viewBox="0 0 360 213" role="group" aria-label="Perfil de Brix das ruas avaliadas">'+chart+'<text x="190" y="212" font-size="10" fill="#52695d" text-anchor="middle">Rua</text></svg><div class="vtp-legend">'+(ref===null?"":'<span><i style="background:#287451"></i>≥ '+ref+' °Bx · linha tracejada</span>')+[...cover.keys()].map(k=>'<span><i style="background:'+col(k)+'"></i>'+e(k)+'</span>').join("")+'</div></section>'+compare+'<section class="vtp-surface"><h3>Resultados individuais de campo</h3><p>Toque em uma rua para consultar seus detalhes. '+(c.bagasPorRua?e(c.bagasPorRua)+' bagas por rua.':"")+'</p><div class="vtp-streets">'+rows.map(x=>{const r=refFor(d,x.r),detail="Rua "+x.r[0]+" · "+raw(x.r[2])+" °Bx"+(x.r[1]?" · "+x.r[1]:"")+(ref!==null?(x.v>=ref?" · referência atingida":" · abaixo da referência"):"")+(r?" · Acidez ref.: "+fmt(r.acid,3)+" · Ratio est.: "+fmt(r.ratio):"");return '<button type="button" class="vtp-street '+(ref===null?"vtp-neutral":x.v>=ref?"vtp-pass":"")+(norm(x.r[1])==="tela"?" vtp-screen":"")+'" data-vtp-street="'+x.i+'" data-vtp-detail="'+e(detail)+'" aria-pressed="false"><small>Rua '+e(x.r[0])+'</small><strong>'+e(raw(x.r[2]))+'</strong></button>'}).join("")+'</div><div class="vtp-street-detail" aria-live="polite" hidden></div>'+derived+(c.observacao?'<p><b>Observações de campo:</b> '+e(c.observacao)+'</p>':"")+(ref!==null?'<p>O Brix, isoladamente, não determina a liberação da colheita.</p>':"")+'</section>';
 }
 function vtpEvaluationGroups(entry,lookup){
  const d=lookup(entry[0]);
@@ -368,3 +368,63 @@ const CSS="\n/* V5 — mobile-first, isolated titles, compact by default */\n.vt
 install();
 })();
 /* VITRA_TITULACAO_PREMIUM_END */
+
+/* VITRA — seleção dos pontos de titulação, por toque, mouse e teclado.
+   A seleção de um eixo X apresenta todas as séries reais nessa posição.
+   Não calcula, altera ou preenche valores nem modifica a escala original. */
+(()=>{
+ "use strict";
+ const selector=".vtp svg.vtp-real-chart,.vtp svg.vtp-chart";
+ const points=svg=>Array.from(svg.querySelectorAll("[data-vtp-point]"));
+ const chart=target=>target?.closest?.(selector);
+ const style=document.createElement("style");
+ style.id="vitra-titulacao-interacao";
+ style.textContent=".vtp svg.vtp-real-chart,.vtp svg.vtp-chart{cursor:crosshair;touch-action:pan-y pinch-zoom}.vtp [data-vtp-point]{cursor:pointer}.vtp [data-vtp-point][aria-pressed=true],.vtp [data-vtp-point]:focus-visible{stroke:#19392e;stroke-width:2.5;outline:none}.vtp .vtp-point-selection{display:grid;gap:3px;margin:4px 0 8px;padding:8px 10px;border:1px solid #dce6df;border-radius:8px;background:#f2f6f2;color:#19392e;font-size:12px;overflow-wrap:anywhere}.vtp .vtp-point-selection[hidden]{display:none}";
+ document.head.appendChild(style);
+ function show(svg,point){
+  const all=points(svg),x=point.getAttribute("cx");
+  const group=all.filter(p=>p.getAttribute("cx")===x);
+  if(!group.length)return;
+  let box=svg.nextElementSibling;
+  if(!box?.classList.contains("vtp-point-selection")){
+   box=document.createElement("div");box.className="vtp-point-selection";box.setAttribute("role","status");box.setAttribute("aria-live","polite");svg.after(box);
+  }
+  if(!box.hidden&&box.dataset.x===x)return;
+  all.forEach(p=>p.setAttribute("aria-pressed",String(group.includes(p))));
+  box.replaceChildren(...group.map(p=>{const line=document.createElement("div");line.textContent=p.dataset.vtpPoint;return line}));
+  box.dataset.x=x;box.hidden=false;
+ }
+ function clear(svg){
+  points(svg).forEach(p=>p.setAttribute("aria-pressed","false"));
+  const box=svg.nextElementSibling;
+  if(box?.classList.contains("vtp-point-selection")){box.hidden=true;delete box.dataset.x}
+ }
+ function nearest(svg,ev){
+  const direct=ev.target.closest?.("[data-vtp-point]");
+  if(direct&&svg.contains(direct))return direct;
+  const matrix=svg.getScreenCTM();if(!matrix)return null;
+  const pos=svg.createSVGPoint();pos.x=ev.clientX;pos.y=ev.clientY;
+  let local;try{local=pos.matrixTransform(matrix.inverse())}catch{return null}
+  const all=points(svg);
+  if(!all.length)return null;
+  return all.reduce((a,b)=>Math.abs(Number(b.getAttribute("cx"))-local.x)<Math.abs(Number(a.getAttribute("cx"))-local.x)?b:a);
+ }
+ function select(ev){const svg=chart(ev.target);if(!svg)return;const p=nearest(svg,ev);if(p)show(svg,p)}
+ document.addEventListener("click",select);
+ document.addEventListener("pointermove",ev=>{if(ev.pointerType==="mouse"&&ev.buttons===0)select(ev)});
+ document.addEventListener("focusin",ev=>{const svg=chart(ev.target);if(svg&&ev.target.hasAttribute("data-vtp-point"))show(svg,ev.target)});
+ document.addEventListener("keydown",ev=>{
+  const svg=chart(ev.target);if(!svg)return;
+  if(ev.key==="Escape"){clear(svg);return}
+  const p=ev.target.closest?.("[data-vtp-point]");
+  if(!p)return;
+  if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();show(svg,p)}
+  if(ev.key==="ArrowLeft"||ev.key==="ArrowRight"){
+   ev.preventDefault();const all=points(svg),x=Number(p.getAttribute("cx"));
+   const ordered=[...new Set(all.map(a=>Number(a.getAttribute("cx"))))].sort((a,b)=>a-b);
+   const next=ordered[ordered.indexOf(x)+(ev.key==="ArrowLeft"?-1:1)];
+   const target=all.find(a=>Number(a.getAttribute("cx"))===next);
+   if(target){show(svg,target);target.focus()}
+  }
+ });
+})();
