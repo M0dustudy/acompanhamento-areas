@@ -156,8 +156,18 @@ try{
      await touch('touchEnd');
      assert.deepEqual(await detail.locator('div').allTextContents(),last.labels);
      assert.equal(await graph.locator('.vtp-crosshair').getAttribute('x1'),last.cx);
-     await page.mouse.move(last.x,first.y);await page.mouse.down();await page.mouse.move(first.x,first.y,{steps:8});await page.mouse.up();
-     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Arraste por mouse não acompanhou a posição');
+     await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
+     const mouse=await graph.evaluate(svg=>{
+      const m=svg.getScreenCTM(),all=[...svg.querySelectorAll('[data-vtp-point]')],xs=all.map(p=>Number(p.getAttribute('cx'))),y=svg.classList.contains('vtp-chart')?100:90;
+      return [Math.min(...xs),Math.max(...xs)].map(x=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const pos=p.matrixTransform(m);return {x:pos.x,y:pos.y};});
+     });
+     await page.mouse.move(mouse[1].x,mouse[1].y);
+     await page.mouse.down();
+     await page.mouse.move(mouse[0].x,mouse[0].y,{steps:12});
+     await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:first.labels[0]},{timeout:5000});
+     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Arraste por mouse durante o movimento '+fixture.key);
+     await page.mouse.up();
+     assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Arraste por mouse após soltar '+fixture.key);
     }
    };
    await checkChart(panel.locator('[data-vtp-view-panel="overview"] svg.vtp-real-chart').first());
