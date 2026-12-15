@@ -147,6 +147,48 @@ try{
    }
    await panel.locator('[data-vtp-view="overview"]').click();
   }
+  // Gráficos interativos: histórico real, seleção por mouse, teclado e toque emulado.
+  await page.evaluate(()=>{
+   const code='207B',status=Object.keys(groups).find(k=>groups[k].includes(code));
+   ps(status);ar=code;areaSelection(code).t=0;render();
+  });
+  const chartPanel=page.locator('#area-207B .vtp');
+  await chartPanel.locator('[data-vtp-view="evolution"]').click();
+  const chart=chartPanel.locator('[data-vtp-view-panel="evolution"] .vtp-interactive-chart').first();
+  const payload=await chart.evaluate(el=>JSON.parse(el.dataset.vtpChart));
+  assert.equal(payload.labels.length,6);
+  assert.deepEqual(payload.series.find(s=>s.k==='Madura').v,['13,28','13,96','14,2','14,48','14,8','15,28']);
+  assert.deepEqual(payload.series.find(s=>s.k==='Verde').v,['11,92','12,96','13,04','13,44','13,76','14,16']);
+  const svg=chart.locator('svg'),readout=chart.locator('.vtp-chart-readout');
+  const position=async(index)=>await svg.evaluate((el,index)=>{const d=JSON.parse(el.parentElement.dataset.vtpChart),p=el.createSVGPoint();p.x=d.x[index];p.y=80;const q=p.matrixTransform(el.getScreenCTM());return {x:q.x,y:q.y}},index);
+  for(const width of [320,360,412,768,1024,1366,1920]){
+   await page.setViewportSize({width,height:900});await svg.scrollIntoViewIfNeeded();
+   const start=await position(0),end=await position(5);
+   await page.mouse.move(start.x,start.y);assert.match(await readout.innerText(),/24\/11\/2026.*13,28/s);
+   await page.mouse.move(end.x,end.y,{steps:10});assert.match(await readout.innerText(),/14\/12\/2026.*15,28/s);
+   await svg.focus();await page.keyboard.press('ArrowLeft');assert.match(await readout.innerText(),/10\/12\/2026.*14,8/s);
+   assert(await chart.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+  }
+  await page.setViewportSize({width:412,height:900});await svg.scrollIntoViewIfNeeded();
+  const cdp=await context.newCDPSession(page);
+  try{
+   await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+   const start=await position(0),end=await position(5);
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+   for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+(end.x-start.x)*i/8,y:start.y}]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   assert.match(await readout.innerText(),/14\/12\/2026.*15,28/s);
+   assert.equal(await svg.evaluate(el=>getComputedStyle(el).touchAction),'pan-y');
+  }finally{await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});await cdp.detach()}
+  assert.equal(await chartPanel.locator('[data-vtp-index="0"]').getAttribute('aria-pressed'),'true');
+  await chartPanel.locator('[data-vtp-index="1"]').click();
+  assert.equal(await chart.evaluate(el=>JSON.parse(el.dataset.vtpChart).labels.length),5);
+  await chartPanel.locator('[data-vtp-index="0"]').click();
+  await chartPanel.locator('[data-vtp-view="overview"]').click();
+  const profileChart=chartPanel.locator('[data-vtp-view-panel="overview"] .vtp-interactive-chart').first();
+  await profileChart.locator('svg').focus();await page.keyboard.press('Home');
+  assert.match(await profileChart.locator('.vtp-chart-readout').innerText(),/1 a 8.*15,2.*14/s);
+  console.log('PASSOU: gráficos interativos, histórico completo de 207B, mouse em sete larguras, teclado, toque emulado, seleção histórica e perfil por ruas.');
   assert.equal(await page.evaluate(()=>JSON.stringify(titulacaoRuas)),originalRows,'Dados de titulação modificados pelo renderer');
   await page.setViewportSize({width:412,height:850});
   await page.evaluate(()=>showHome());
