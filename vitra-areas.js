@@ -383,10 +383,48 @@ install();
  .vtp [data-vtp-point]{cursor:pointer;transition:stroke-width .12s}
  .vtp [data-vtp-point][aria-pressed=true],.vtp [data-vtp-point]:focus-visible{stroke:#19392e;stroke-width:2.4;outline:none}
  .vtp .vtp-crosshair{stroke:#6c8577;stroke-width:1.2;stroke-dasharray:4 3;pointer-events:none}
- .vtp .vtp-point-selection{display:grid;gap:4px;margin:5px 0 8px;padding:8px 10px;border:1px solid #d6e5dc;border-radius:10px;background:#f1f7f2;color:#19392e;font-size:12px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
- .vtp .vtp-point-selection>div{display:flex;align-items:baseline;gap:7px;font-weight:600}
- .vtp .vtp-point-selection>div:before{content:"";flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--point-color,#527764);align-self:center}
+ .vtp .vtp-point-selection{display:grid;align-content:start;gap:4px;margin:5px 0 8px;padding:8px 10px;border:1px solid #d6e5dc;border-radius:10px;background:#f1f7f2;color:#19392e;font-size:12px;line-height:1.4;min-width:0;min-height:calc(38px + var(--vtp-max-series,1)*23px)}
+ .vtp .vtp-point-selection-title{display:block;font-size:11px;line-height:1.35;color:#52695e;font-weight:650;overflow-wrap:anywhere}
+ .vtp .vtp-point-selection>div{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px;min-width:0;min-height:19px}
+ .vtp .vtp-point-name{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;font-size:12px;font-weight:600}
+ .vtp .vtp-point-name:before{content:"";flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--point-color,#527764)}
+ .vtp .vtp-point-value{white-space:nowrap;word-break:normal;overflow-wrap:normal;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;text-align:right}
  .vtp .vtp-point-selection[hidden]{display:none}
+ @media(max-width:370px){.vtp .vtp-point-selection{padding:7px 8px}.vtp .vtp-point-name{font-size:11px}.vtp .vtp-point-value{font-size:12px}}
+ /* Desktop: preserve mobile stacking, use actual available width without zoom. */
+ @media(min-width:1051px){
+  .vitra-main{padding:18px 22px 22px!important;max-width:1680px!important;margin-inline:auto!important}
+  .vitra-main .vitra-hero{min-height:128px!important;padding:20px 25px!important;border-radius:16px!important}
+  .vitra-main .vitra-hero h1{font-size:clamp(24px,2.1vw,34px)!important;line-height:1.2}
+  .vitra-main .vitra-kpis{gap:8px!important}
+  .vitra-main .vitra-kpi{min-height:72px!important;padding:10px 12px!important}
+  .vitra-main .vitra-kpi strong{font-size:23px!important}
+  #panel .workspace-title{margin-bottom:10px!important}
+  #panel #selectedArea>.premium-area-card>.area-identity{grid-template-columns:90px minmax(0,1fr) minmax(0,1fr)!important;padding:12px 16px!important;gap:10px 16px!important}
+  #panel #selectedArea>.premium-area-card>.area-identity>.area-photo.variety-photo{width:90px!important;height:90px!important}
+  #panel #selectedArea>.premium-area-card>.area-information>.area-column{padding:12px!important}
+  #panel .premium-area-card .area-column>h3{min-height:34px!important;margin-bottom:9px!important;border-radius:8px!important}
+  #panel .premium-area-card .field-quality-stat{padding:8px 5px!important}
+  #panel .premium-area-card .field-quality-stat strong{font-size:20px!important}
+  #panel .premium-area-card .exportbox{padding:9px 10px!important;margin:8px 0!important}
+  #panel .premium-area-card .campodanos{padding:9px 10px!important;margin-top:8px!important}
+  #panel .premium-area-card .area-doc-links .pdfbtn{min-height:34px!important;padding:7px 9px!important}
+  #panel .vtp .vtp-overview-value{font-size:17px!important}
+  #panel .vtp .vtp-evolution-values strong{font-size:18px!important}
+  #panel .vtp .vtp-evolution-metric .vtp-real-chart{max-height:225px!important}
+  #panel .vtp .vtp-chart,#panel .vtp .vtp-real-chart{max-height:250px!important}
+ }
+ @media(min-width:1200px){
+  #panel #selectedArea>.premium-area-card>.area-information{grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr)!important;grid-template-areas:"field tit" "reception tit";grid-template-rows:auto 1fr;align-items:start!important}
+  #panel #selectedArea>.premium-area-card>.area-information>.field-column{grid-area:field!important;grid-column:1!important;border-right:1px solid #e2eae3!important}
+  #panel #selectedArea>.premium-area-card>.area-information>.tit-column{grid-area:tit!important;grid-column:2!important;border-bottom:0!important}
+  #panel #selectedArea>.premium-area-card>.area-information>.reception-column{grid-area:reception!important;grid-column:1!important;border-right:1px solid #e2eae3!important}
+  #panel .premium-area-card .area-doc-links .pdfbtn{flex:1 1 135px;max-width:100%}
+ }
+ @media(min-width:1600px){
+  #panel .vtp [data-vtp-view-panel="evolution"]:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;align-items:start}
+  #panel .vtp [data-vtp-view-panel="evolution"]>.vtp-summary-heading,#panel .vtp [data-vtp-view-panel="evolution"]>.vtp-history-intro,#panel .vtp [data-vtp-view-panel="evolution"]>.vtp-period,#panel .vtp [data-vtp-view-panel="evolution"]>.vtp-method{grid-column:1/-1}
+ }
  .vtp .vtp-graph-hint{display:block;margin:4px 0 8px;text-align:center;font-size:10px;color:#52695e;line-height:1.3}
  `;
  document.head.appendChild(style);
@@ -405,7 +443,20 @@ install();
   if(!cursor){cursor=document.createElementNS(ns,"line");cursor.setAttribute("class","vtp-crosshair");cursor.setAttribute("aria-hidden","true");svg.insertBefore(cursor,all[0]);}
   cursor.setAttribute("x1",x);cursor.setAttribute("x2",x);cursor.setAttribute("y1",svg.classList.contains("vtp-chart")?"36":"33");cursor.setAttribute("y2",svg.classList.contains("vtp-chart")?"181":"146");
   cursor.removeAttribute("visibility");
-  box.replaceChildren(...group.map(p=>{const line=document.createElement("div");line.textContent=p.dataset.vtpPoint;line.style.setProperty("--point-color",p.getAttribute("fill")||"#527764");return line}));
+  const describe=p=>{
+   const label=p.dataset.vtpPoint,parts=label.split(" · "),last=parts.pop()||label;
+   const colon=last.indexOf(": "),metric=colon<0?"":last.slice(0,colon),value=colon<0?last:last.slice(colon+2);
+   if(svg.classList.contains("vtp-chart"))return {label,context:parts.shift()||"",name:parts.join(" · ")||metric,value,metric};
+   return {label,name:parts.shift()||metric,context:parts.join(" · ").replace(/^Rua \/ intervalo /,"Ruas "),metric,value};
+  };
+  const data=group.map(describe),title=document.createElement("span");
+  title.className="vtp-point-selection-title";title.textContent=[data[0].context,data[0].metric].filter(Boolean).join(" · ");
+  const counts=new Map();all.forEach(p=>{const k=p.getAttribute("cx");counts.set(k,(counts.get(k)||0)+1)});
+  box.style.setProperty("--vtp-max-series",String(Math.max(...counts.values())));
+  box.replaceChildren(title,...data.map((d,i)=>{const line=document.createElement("div"),name=document.createElement("span"),value=document.createElement("strong");
+   line.dataset.vtpSelectionLabel=d.label;line.setAttribute("aria-label",d.label);line.style.setProperty("--point-color",group[i].getAttribute("fill")||"#527764");
+   name.className="vtp-point-name";name.textContent=d.name;value.className="vtp-point-value";value.textContent=d.value.replace(/ (°Bx)$/,"\u00a0$1");line.append(name,value);return line;
+  }));
   box.dataset.x=x;box.hidden=false;
  }
  function clear(svg){
