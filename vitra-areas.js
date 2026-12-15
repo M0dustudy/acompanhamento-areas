@@ -391,7 +391,7 @@ install();
  `;
  document.head.appendChild(style);
  const ns="http://www.w3.org/2000/svg";
- let gesture=null,suppressClick=null;
+ let gesture=null,touchGesture=null,suppressClick=null;
  function show(svg,point){
   const all=points(svg),x=point.getAttribute("cx"),group=all.filter(p=>p.getAttribute("cx")===x);
   if(!group.length)return;
@@ -423,13 +423,14 @@ install();
  }
  function select(svg,ev){if(!svg?.isConnected)return;const p=nearest(svg,ev);if(p)show(svg,p)}
  document.addEventListener("pointerdown",ev=>{
-  if(!ev.isPrimary||ev.button!==0)return;
+  if(ev.pointerType==="touch"||!ev.isPrimary||ev.button!==0)return;
   suppressClick=null;
   const svg=chart(ev.target);if(!svg)return;
   gesture={id:ev.pointerId,svg,x:ev.clientX,y:ev.clientY,drag:false};
   if(ev.pointerType==="mouse")select(svg,ev);
  });
  document.addEventListener("pointermove",ev=>{
+  if(ev.pointerType==="touch")return;
   if(ev.pointerType==="mouse"){
    const g=gesture?.id===ev.pointerId?gesture:null;
    if(g&&Math.abs(ev.clientX-g.x)>=6)g.drag=true;
@@ -444,11 +445,29 @@ install();
   }
  });
  document.addEventListener("pointerup",ev=>{
-  if(gesture?.id!==ev.pointerId)return;
+  if(ev.pointerType==="touch"||gesture?.id!==ev.pointerId)return;
   const g=gesture;gesture=null;
   if(g.drag||Math.hypot(ev.clientX-g.x,ev.clientY-g.y)<12){select(g.svg,ev);suppressClick=g.svg;}
  });
  document.addEventListener("pointercancel",ev=>{if(gesture?.id===ev.pointerId)gesture=null});
+ document.addEventListener("touchstart",ev=>{
+  touchGesture=null;suppressClick=null;
+  const svg=chart(ev.target);if(!svg||ev.touches.length!==1)return;
+  const t=ev.changedTouches[0];touchGesture={id:t.identifier,svg,x:t.clientX,y:t.clientY,drag:false,vertical:false};
+ },{passive:true});
+ document.addEventListener("touchmove",ev=>{
+  const g=touchGesture;if(!g||!g.svg.isConnected||ev.touches.length!==1){touchGesture=null;return;}
+  const t=Array.from(ev.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
+  const dx=Math.abs(t.clientX-g.x),dy=Math.abs(t.clientY-g.y);
+  if(!g.drag&&!g.vertical){if(dx>=6&&dx>=dy)g.drag=true;else if(dy>=9&&dy>dx)g.vertical=true;}
+  if(g.drag){if(ev.cancelable)ev.preventDefault();select(g.svg,t);}
+ },{passive:false});
+ document.addEventListener("touchend",ev=>{
+  const g=touchGesture;if(!g)return;const t=Array.from(ev.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
+  touchGesture=null;
+  if(g.drag||(!g.vertical&&Math.hypot(t.clientX-g.x,t.clientY-g.y)<12)){select(g.svg,t);suppressClick=g.svg;if(ev.cancelable)ev.preventDefault();}
+ },{passive:false});
+ document.addEventListener("touchcancel",()=>{touchGesture=null},{passive:true});
  document.addEventListener("click",ev=>{const svg=chart(ev.target);if(!svg)return;if(suppressClick===svg){suppressClick=null;return}select(svg,ev)});
  document.addEventListener("focusin",ev=>{const svg=chart(ev.target);if(!gesture?.drag&&svg&&ev.target.hasAttribute("data-vtp-point"))show(svg,ev.target)});
  document.addEventListener("keydown",ev=>{

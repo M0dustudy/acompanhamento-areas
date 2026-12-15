@@ -150,9 +150,15 @@ try{
      const touch=async(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p.x,y:first.y,id:1}]:[]});
      await page.touchscreen.tap(first.x,first.y);
      assert.deepEqual(await detail.locator('div').allTextContents(),first.labels,'Posição inicial antes do deslize');
+     await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
+     const actual=await graph.evaluate(svg=>{
+      const matrix=svg.getScreenCTM(),xs=[...new Set([...svg.querySelectorAll('[data-vtp-point]')].map(p=>Number(p.getAttribute('cx'))))].sort((a,b)=>a-b);
+      return xs.map(cx=>{const p=svg.createSVGPoint();p.x=cx;p.y=svg.classList.contains('vtp-chart')?100:90;const pos=p.matrixTransform(matrix);return {x:Math.round(pos.x),y:Math.round(pos.y)}});
+     });
+     positions.forEach((p,i)=>Object.assign(p,actual[i]));
      await touch('touchStart',first);
      let previous=first;
-     for(const p of [mid,last]){if(p===first)continue;for(let step=1;step<=6;step++)await touch('touchMove',{x:Math.round(previous.x+(p.x-previous.x)*step/6)});await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:p.labels[0]},{timeout:5000});assert.deepEqual(await detail.locator('div').allTextContents(),p.labels,'Deslize não acompanhou a posição '+fixture.key+' '+p.cx);previous=p;}
+     for(const p of [mid,last]){if(p===first)continue;for(let step=1;step<=6;step++)await touch('touchMove',{x:Math.round(previous.x+(p.x-previous.x)*step/6)});await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden])')].some(el=>el.textContent.includes(label)),{label:p.labels[0]},{timeout:5000}).catch(async err=>{console.log('Falha de gesto',fixture.key,await graph.getAttribute('aria-label'),p,await detail.innerText());throw err});assert.deepEqual(await detail.locator('div').allTextContents(),p.labels,'Deslize não acompanhou a posição '+fixture.key+' '+p.cx);previous=p;}
      await touch('touchEnd');
      assert.deepEqual(await detail.locator('div').allTextContents(),last.labels);
      assert.equal(await graph.locator('.vtp-crosshair').getAttribute('x1'),last.cx);
