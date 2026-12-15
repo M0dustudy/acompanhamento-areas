@@ -249,13 +249,13 @@ function plot(points,series,metric,xLabels,kind){
  const X=i=>42+(points.length===1?142:284*i/(points.length-1)),Y=v=>146-(v-lo)/(hi-lo)*113;
  const ticks=Array.from({length:Math.round((hi-lo)/step)+1},(_,i)=>lo+i*step);
  const labelStep=Math.max(1,Math.ceil((points.length-1)/4));const indexes=points.length<=5?points.map((_,i)=>i):[...new Set([0,...points.map((_,i)=>i).filter(i=>i%labelStep===0&&points.length-1-i>=labelStep),points.length-1])];
- let svg=ticks.map(v=>'<line x1="42" x2="326" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#e0e7e2"/><text x="35" y="'+(Y(v)+3)+'" text-anchor="end" font-size="10" fill="#53675d">'+fmt(v,metric===1?Math.max(2,-Math.floor(Math.log10(step))):step<1?1:0)+'</text>').join("");
+ let svg=ticks.map(v=>'<line x1="42" x2="326" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#dce6df" stroke-dasharray="3 4"/><text x="35" y="'+(Y(v)+3)+'" text-anchor="end" font-size="10" fill="#53675d">'+fmt(v,metric===1?Math.max(2,-Math.floor(Math.log10(step))):step<1?1:0)+'</text>').join("");
  svg+=indexes.map(i=>'<text x="'+X(i)+'" y="164" text-anchor="middle" font-size="10" fill="#53675d">'+e(xLabels[i])+'</text>').join("");
  for(const s of series){const c=palette(s.k);let segments=[],seg=[];s.v.forEach((v,i)=>{if(Number.isFinite(v))seg.push([X(i),Y(v)]);else if(seg.length){segments.push(seg);seg=[]}});if(seg.length)segments.push(seg);
- svg+=segments.map(seg=>'<polyline points="'+seg.map(x=>x.join(",")).join(" ")+'" stroke="'+c+'" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>').join("");
+ svg+=segments.map(seg=>'<polyline points="'+seg.map(x=>x.join(",")).join(" ")+'" stroke="'+c+'" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>').join("");
  svg+=s.v.map((v,i)=>Number.isFinite(v)?'<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.7" fill="'+c+'" stroke="white" stroke-width="1.2" tabindex="0" role="button" aria-pressed="false" data-vtp-point="'+e(s.k+' · '+(kind==="data"?dateLabel(points[i]):"Rua / intervalo "+points[i])+' · '+m[0]+': '+fmt(v,m[3])+(m[1]?" "+m[1]:""))+'" aria-label="'+e(s.k+' · '+(kind==="data"?dateLabel(points[i]):"Rua / intervalo "+points[i])+' · '+m[0]+': '+fmt(v,m[3])+(m[1]?" "+m[1]:""))+'"></circle>':"").join("");
  }
- return '<svg class="vtp-real-chart" viewBox="0 0 348 177" role="group" aria-label="'+e(m[0]+" por "+kind)+'">'+svg+'</svg><div class="vtp-chart-key">'+series.map(s=>'<span><i style="background:'+palette(s.k)+'"></i>'+e(s.k)+'</span>').join("")+'</div>';
+ return '<svg class="vtp-real-chart" viewBox="0 0 348 177" role="group" aria-label="'+e(m[0]+" por "+kind)+'">'+svg+'</svg><div class="vtp-chart-key">'+series.map(s=>'<span><i style="background:'+palette(s.k)+'"></i>' +e(s.k)+'</span>').join("")+'</div><span class="vtp-graph-hint">Deslize o dedo ou passe o mouse pelo gráfico.</span>';
 }
 function profile(d){
  const groups=groupsOf(d.rows);
@@ -321,22 +321,20 @@ function vtpEvaluationGroups(entry,lookup){
 }
 function evolution(d,ts,lookup,date){
  const selected=ts.findIndex(t=>t[0]===date);
- const current=ts[selected],previous=ts[selected+1];
- if(!current||!previous)return '<div class="vtp-summary-heading"><h3>Evolução da maturação</h3></div><p class="vtp-method">Ainda não há uma avaliação anterior para comparar.</p>';
- const pair=[previous,current].map(entry=>({date:entry[0],g:vtpEvaluationGroups(entry,lookup)}));
- const names=[...new Map([...pair[1].g,...pair[0].g].map(g=>[norm(g.k),g.k])).values()];
- const dates=pair.map(x=>x.date),labels=dates.map(x=>String(x).match(/^\d{1,2}\/\d{1,2}/)?.[0]||dateLabel(x));
- const before=lookup(previous[0]),after=lookup(current[0]);
- const different=before?.rows?.length&&after?.rows?.length&&(before.tipoAmostragem!==after.tipoAmostragem||(before.variedade&&after.variedade&&norm(before.variedade)!==norm(after.variedade)));
- const heading='<div class="vtp-summary-heading"><h3>Evolução da maturação</h3></div><div class="vtp-period"><div><small>Anterior</small><strong>'+e(dateLabel(previous[0]))+'</strong></div><span aria-hidden="true">→</span><div><small>Selecionada</small><strong>'+e(dateLabel(current[0]))+'</strong></div></div>';
- if(different)return heading+'<p class="vtp-method">As avaliações têm condições de amostragem ou variedades diferentes. Comparação direta não disponível.</p>';
- if(!names.length)return heading+'<p class="vtp-method">Sem resultados comparáveis nessas avaliações.</p>';
+ if(selected<0)return "";
+ const current=ts[selected],previous=ts[selected+1],after=lookup(current[0]);
+ const compatible=entry=>{const before=lookup(entry[0]);return !(before?.rows?.length&&after?.rows?.length&&(before.tipoAmostragem!==after.tipoAmostragem||(before.variedade&&after.variedade&&norm(before.variedade)!==norm(after.variedade))))};
+ const history=ts.slice(selected).reverse().map(entry=>({date:entry[0],g:compatible(entry)?vtpEvaluationGroups(entry,lookup):[],compatible:compatible(entry)}));
+ const names=[...new Map(history.flatMap(x=>x.g).map(g=>[norm(g.k),g.k])).values()];
+ const dates=history.map(x=>x.date),labels=dates.map(x=>String(x).match(/^\d{1,2}\/\d{1,2}/)?.[0]||dateLabel(x));
+ const heading='<div class="vtp-summary-heading"><h3>Evolução da maturação</h3></div><p class="vtp-history-intro">'+history.length+' '+(history.length===1?'avaliação':'avaliações')+' até a data selecionada · '+e(dateLabel(dates[0]))+' a '+e(dateLabel(date))+'</p>'+(previous?'<div class="vtp-period"><div><small>Anterior</small><strong>'+e(dateLabel(previous[0]))+'</strong></div><span aria-hidden="true">→</span><div><small>Selecionada</small><strong>'+e(dateLabel(current[0]))+'</strong></div></div>':"");
+ if(!names.length)return heading+'<p class="vtp-method">Sem resultados numéricos disponíveis.</p>';
  return heading+metrics.map((m,i)=>{
- const series=names.map(k=>({k,v:pair.map(x=>x.g.find(g=>norm(g.k)===norm(k))?.s[i]?.mean??null)})).filter(s=>s.v.some(Number.isFinite));
+ const series=names.map(k=>({k,v:history.map(x=>x.g.find(g=>norm(g.k)===norm(k))?.s[i]?.mean??null)})).filter(s=>s.v.some(Number.isFinite));
  if(!series.length)return "";
- const values=series.map(s=>{const [prev,v]=s.v,delta=Number.isFinite(v)&&Number.isFinite(prev)?Math.round((v-prev)*100)/100:null;return '<div><span><i style="background:'+palette(s.k)+'"></i>'+e(s.k)+'</span><strong>'+fmt(v,m[3])+'</strong>'+(delta===null?'':'<small title="Variação em relação à avaliação anterior">'+(delta>0?'+':'')+fmt(delta,2)+'</small>')+'</div>'}).join("");
+ const values=series.map(s=>{const v=s.v.at(-1),prev=s.v.at(-2),delta=Number.isFinite(v)&&Number.isFinite(prev)?Math.round((v-prev)*100)/100:null;return '<div><span><i style="background:'+palette(s.k)+'"></i>'+e(s.k)+'</span><strong>'+fmt(v,m[3])+'</strong>'+(delta===null?'':'<small title="Variação em relação à avaliação anterior">'+(delta>0?'+':'')+fmt(delta,2)+'</small>')+'</div>'}).join("");
  return '<section class="vtp-evolution-metric"><div class="vtp-graph-title"><b>'+m[0]+(i===1?' média':' médio')+'</b><span>'+m[1]+'</span></div><div class="vtp-evolution-values">'+values+'</div>'+plot(dates,series,i,labels,"data")+'</section>';
- }).join("")+'<p class="vtp-method">As amostras podem variar entre avaliações.</p>';
+ }).join("")+'<p class="vtp-method">As amostras podem variar entre avaliações. '+(history.some(x=>!x.compatible)?'Datas com variedade ou amostragem incompatível com a selecionada ficam sem pontos. ':'')+'Lacunas não são preenchidas com valores estimados.</p>';
 }
 const tabState=new Map();
 function panel(area,ts,selected,lookup,variety,cycleKey=area){
@@ -369,9 +367,7 @@ install();
 })();
 /* VITRA_TITULACAO_PREMIUM_END */
 
-/* VITRA — seleção dos pontos de titulação, por toque, mouse e teclado.
-   A seleção de um eixo X apresenta todas as séries reais nessa posição.
-   Não calcula, altera ou preenche valores nem modifica a escala original. */
+/* VITRA — leitura contínua por toque, mouse e teclado; dados e escalas intactos. */
 (()=>{
  "use strict";
  const selector=".vtp svg.vtp-real-chart,.vtp svg.vtp-chart";
@@ -379,11 +375,25 @@ install();
  const chart=target=>target?.closest?.(selector);
  const style=document.createElement("style");
  style.id="vitra-titulacao-interacao";
- style.textContent=".vtp svg.vtp-real-chart,.vtp svg.vtp-chart{cursor:crosshair;touch-action:pan-y pinch-zoom}.vtp [data-vtp-point]{cursor:pointer}.vtp [data-vtp-point][aria-pressed=true],.vtp [data-vtp-point]:focus-visible{stroke:#19392e;stroke-width:2.5;outline:none}.vtp .vtp-point-selection{display:grid;gap:3px;margin:4px 0 8px;padding:8px 10px;border:1px solid #dce6df;border-radius:8px;background:#f2f6f2;color:#19392e;font-size:12px;overflow-wrap:anywhere}.vtp .vtp-point-selection[hidden]{display:none}";
+ style.textContent=`
+ .vtp .vtp-history-intro{font-size:11px;color:#52695e;margin:0 0 10px}
+ .vtp svg.vtp-real-chart,.vtp svg.vtp-chart{cursor:crosshair;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;background:linear-gradient(180deg,#f5faf6,#fff);border:1px solid #e0e9e2;border-radius:13px;box-sizing:border-box;overflow:hidden;max-width:100%}
+ .vtp .vtp-evolution-metric .vtp-real-chart{max-height:300px}
+ .vtp .vtp-graph-title b{color:#19392e}
+ .vtp [data-vtp-point]{cursor:pointer;transition:stroke-width .12s}
+ .vtp [data-vtp-point][aria-pressed=true],.vtp [data-vtp-point]:focus-visible{stroke:#19392e;stroke-width:2.4;outline:none}
+ .vtp .vtp-crosshair{stroke:#6c8577;stroke-width:1.2;stroke-dasharray:4 3;pointer-events:none}
+ .vtp .vtp-point-selection{display:grid;gap:4px;margin:5px 0 8px;padding:8px 10px;border:1px solid #d6e5dc;border-radius:10px;background:#f1f7f2;color:#19392e;font-size:12px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
+ .vtp .vtp-point-selection>div{display:flex;align-items:baseline;gap:7px;font-weight:600}
+ .vtp .vtp-point-selection>div:before{content:"";flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--point-color,#527764);align-self:center}
+ .vtp .vtp-point-selection[hidden]{display:none}
+ .vtp .vtp-graph-hint{display:block;margin:4px 0 8px;text-align:center;font-size:10px;color:#52695e;line-height:1.3}
+ `;
  document.head.appendChild(style);
+ const ns="http://www.w3.org/2000/svg";
+ let gesture=null,touchGesture=null,suppressClick=null;
  function show(svg,point){
-  const all=points(svg),x=point.getAttribute("cx");
-  const group=all.filter(p=>p.getAttribute("cx")===x);
+  const all=points(svg),x=point.getAttribute("cx"),group=all.filter(p=>p.getAttribute("cx")===x);
   if(!group.length)return;
   let box=svg.nextElementSibling;
   if(!box?.classList.contains("vtp-point-selection")){
@@ -391,33 +401,79 @@ install();
   }
   if(!box.hidden&&box.dataset.x===x)return;
   all.forEach(p=>p.setAttribute("aria-pressed",String(group.includes(p))));
-  box.replaceChildren(...group.map(p=>{const line=document.createElement("div");line.textContent=p.dataset.vtpPoint;return line}));
+  let cursor=svg.querySelector(".vtp-crosshair");
+  if(!cursor){cursor=document.createElementNS(ns,"line");cursor.setAttribute("class","vtp-crosshair");cursor.setAttribute("aria-hidden","true");svg.insertBefore(cursor,all[0]);}
+  cursor.setAttribute("x1",x);cursor.setAttribute("x2",x);cursor.setAttribute("y1",svg.classList.contains("vtp-chart")?"36":"33");cursor.setAttribute("y2",svg.classList.contains("vtp-chart")?"181":"146");
+  cursor.removeAttribute("visibility");
+  box.replaceChildren(...group.map(p=>{const line=document.createElement("div");line.textContent=p.dataset.vtpPoint;line.style.setProperty("--point-color",p.getAttribute("fill")||"#527764");return line}));
   box.dataset.x=x;box.hidden=false;
  }
  function clear(svg){
   points(svg).forEach(p=>p.setAttribute("aria-pressed","false"));
+  svg.querySelector(".vtp-crosshair")?.setAttribute("visibility","hidden");
   const box=svg.nextElementSibling;
   if(box?.classList.contains("vtp-point-selection")){box.hidden=true;delete box.dataset.x}
  }
  function nearest(svg,ev){
-  const direct=ev.target.closest?.("[data-vtp-point]");
-  if(direct&&svg.contains(direct))return direct;
   const matrix=svg.getScreenCTM();if(!matrix)return null;
   const pos=svg.createSVGPoint();pos.x=ev.clientX;pos.y=ev.clientY;
   let local;try{local=pos.matrixTransform(matrix.inverse())}catch{return null}
-  const all=points(svg);
-  if(!all.length)return null;
+  const all=points(svg);if(!all.length)return null;
   return all.reduce((a,b)=>Math.abs(Number(b.getAttribute("cx"))-local.x)<Math.abs(Number(a.getAttribute("cx"))-local.x)?b:a);
  }
- function select(ev){const svg=chart(ev.target);if(!svg)return;const p=nearest(svg,ev);if(p)show(svg,p)}
- document.addEventListener("click",select);
- document.addEventListener("pointermove",ev=>{if(ev.pointerType==="mouse"&&ev.buttons===0)select(ev)});
- document.addEventListener("focusin",ev=>{const svg=chart(ev.target);if(svg&&ev.target.hasAttribute("data-vtp-point"))show(svg,ev.target)});
+ function select(svg,ev){if(!svg?.isConnected)return;const p=nearest(svg,ev);if(p)show(svg,p)}
+ document.addEventListener("pointerdown",ev=>{
+  if(ev.pointerType==="touch"||!ev.isPrimary||ev.button!==0)return;
+  suppressClick=null;
+  const svg=chart(ev.target);if(!svg)return;
+  gesture={id:ev.pointerId,svg,x:ev.clientX,y:ev.clientY,drag:false};
+  if(ev.pointerType==="mouse")select(svg,ev);
+ });
+ document.addEventListener("pointermove",ev=>{
+  if(ev.pointerType==="touch")return;
+  if(ev.pointerType==="mouse"){
+   const g=gesture?.id===ev.pointerId?gesture:null;
+   if(g&&Math.abs(ev.clientX-g.x)>=6)g.drag=true;
+   select(g?.svg||chart(ev.target),ev);return;
+  }
+  if(gesture?.id===ev.pointerId){
+   const g=gesture;if(!g.svg.isConnected){gesture=null;return}
+   const dx=Math.abs(ev.clientX-g.x),dy=Math.abs(ev.clientY-g.y);
+   if(!g.drag&&dx>=6&&dx>=dy)g.drag=true;
+   if(g.drag)select(g.svg,ev);
+   return;
+  }
+ });
+ document.addEventListener("pointerup",ev=>{
+  if(ev.pointerType==="touch"||gesture?.id!==ev.pointerId)return;
+  const g=gesture;gesture=null;
+  if(g.drag||Math.hypot(ev.clientX-g.x,ev.clientY-g.y)<12){select(g.svg,ev);suppressClick=g.svg;}
+ });
+ document.addEventListener("pointercancel",ev=>{if(gesture?.id===ev.pointerId)gesture=null});
+ document.addEventListener("touchstart",ev=>{
+  touchGesture=null;suppressClick=null;
+  const svg=chart(ev.target);if(!svg||ev.touches.length!==1)return;
+  const t=ev.changedTouches[0];touchGesture={id:t.identifier,svg,x:t.clientX,y:t.clientY,drag:false,vertical:false};
+ },{passive:true});
+ document.addEventListener("touchmove",ev=>{
+  const g=touchGesture;if(!g||!g.svg.isConnected||ev.touches.length!==1){touchGesture=null;return;}
+  const t=Array.from(ev.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
+  const dx=Math.abs(t.clientX-g.x),dy=Math.abs(t.clientY-g.y);
+  if(!g.drag&&!g.vertical){if(dx>=6&&dx>=dy)g.drag=true;else if(dy>=9&&dy>dx)g.vertical=true;}
+  if(g.drag){if(ev.cancelable)ev.preventDefault();select(g.svg,t);}
+ },{passive:false});
+ document.addEventListener("touchend",ev=>{
+  const g=touchGesture;if(!g)return;const t=Array.from(ev.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
+  touchGesture=null;
+  if(g.drag||(!g.vertical&&Math.hypot(t.clientX-g.x,t.clientY-g.y)<12)){select(g.svg,t);suppressClick=g.svg;if(ev.cancelable)ev.preventDefault();}
+ },{passive:false});
+ document.addEventListener("touchcancel",()=>{touchGesture=null},{passive:true});
+ document.addEventListener("click",ev=>{const svg=chart(ev.target);if(!svg)return;if(suppressClick===svg){suppressClick=null;return}select(svg,ev)});
+ document.addEventListener("focusin",ev=>{const svg=chart(ev.target);if(!gesture?.drag&&svg&&ev.target.hasAttribute("data-vtp-point"))show(svg,ev.target)});
  document.addEventListener("keydown",ev=>{
   const svg=chart(ev.target);if(!svg)return;
   if(ev.key==="Escape"){clear(svg);return}
-  const p=ev.target.closest?.("[data-vtp-point]");
-  if(!p)return;
+  const p=ev.target.closest?.("[data-vtp-point]");if(!p)return;
   if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();show(svg,p)}
   if(ev.key==="ArrowLeft"||ev.key==="ArrowRight"){
    ev.preventDefault();const all=points(svg),x=Number(p.getAttribute("cx"));
