@@ -33,6 +33,11 @@ function audit(){
  assert(campoFmt("Campesita 60% · Extra A 25% · Extra 15% · Potencial Geral de Exportação 70% (60% Campesita + 10% Extra A)").includes('class="vq-classification"'),"Campo visual unificado");
  assert(renderRecepcaoClassificacao("Extra A 50% · Extra 50%","").includes('class="vq-classification"'),"Recepção visual unificada");
  assert(renderQualityPercentages([{label:"Extra",value:"33,5%"}],"teste").includes("33,5%"),"Preservar percentual original");
+ const allDamage="Podridão, cicatrizes, desuniformidade, danos de cigarrinha, cachos ralos, toquinhos.";
+ const fieldDamage=renderDamagePanel(allDamage,null,null,"campo"),receptionDamage=renderDamagePanel(allDamage,null,null,"recepcao");
+ assert(fieldDamage.includes('class="prob campodanos"')&&fieldDamage.includes(allDamage)&&fieldDamage.includes("Pré-limpeza recomendada"),"Danos integrais e alerta compacto de campo");
+ assert(receptionDamage.includes(allDamage)&&!receptionDamage.includes("field-preclean-indication"),"Recepção descreve danos sem alerta de pré-colheita");
+ assert(!fieldDamage.includes("vq-defect-tags")&&!fieldDamage.includes("Separar bagas afetadas"),"Não duplicar danos ou instruções");
  const total={areas:0,campo:0,titulacao:0,recepcao:0,estoque:0,externa:0,medicoesPorRua:0,pendencias:[]};
  const assigned=Object.values(groups).flat();
  assert(assigned.length===new Set(assigned).size,"Área duplicada nos blocos");

@@ -274,14 +274,14 @@ try{
      const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
      if(!info||info.clientWidth<card.clientWidth-4)failures.push(code+" largura");
      if(innerWidth>=1200&&info){const f=info.querySelector('.field-column')?.getBoundingClientRect(),t=info.querySelector('.tit-column')?.getBoundingClientRect();if(!f||!t||t.left<f.right-2||Math.abs(f.top-t.top)>2)failures.push(code+" colunas desktop");}
-     const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.vq-classification,.vq-damage-panel,.vtp-period,.vtp-fruit-metrics";
+     const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.vq-classification,.prob.campodanos,.vtp-period,.vtp-fruit-metrics";
      check(code,info,selectors);
      for(const view of [...card.querySelectorAll(".vtp [data-vtp-view]")]){
       view.click();views++;check(code+" "+view.dataset.vtpView,info,selectors);
      }
     }
    }
-   openExternalReception();check("Recepção externa",panel,".premium-external-card,.external-reception-columns,.area-column,.vq-classification,.vq-damage-panel,.recep-brix-row");
+   openExternalReception();check("Recepção externa",panel,".premium-external-card,.external-reception-columns,.area-column,.vq-classification,.prob.campodanos,.recep-brix-row");
    for(const filter of ["all","own","external"]){
     stockOpen=true;stockDetail=false;stockFilter=filter;stockSearch="";stockVisibleLimit=stockData.length;renderStock();
     check("Lista estoque "+filter,panel,".stockpanel,.stocklist,.stock-record-card,.stock-record-footer,.stock-record-meta,.stock-record-status,.stock-record-action");

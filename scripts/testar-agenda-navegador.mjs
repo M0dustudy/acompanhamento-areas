@@ -91,34 +91,25 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
 async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  await page.setViewportSize({width,height:1000});
  const result=await page.locator("#vitraKpis").evaluate(root=>{
-  const b=root.getBoundingClientRect(),tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span"),main=root.closest("main");
-  const visible=[...root.querySelectorAll(".vitra-kpi")].filter(el=>el.getClientRects().length),items=visible.filter(el=>!el.classList.contains("vag-kpi"));
-  const rect=e=>e.getBoundingClientRect(),center=e=>rect(e).x+rect(e).width/2;
-  const inHome=main.dataset.vitraView==="home";
-  const bad=inHome?visible.filter(e=>{const r=rect(e);return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+2}).map(e=>e.dataset.section):[];
-  return {inHome,bad,count:items.length,areaItems:root.querySelectorAll(".vd-areas .vitra-kpi").length,qualityItems:root.querySelectorAll(".vd-quality .vitra-kpi").length,
-    areaHeights:[...root.querySelectorAll(".vd-areas .vitra-kpi")].map(e=>rect(e).height),qualityHeights:[...root.querySelectorAll(".vd-quality .vitra-kpi")].map(e=>rect(e).height),
-    homeHeight:rect(main).height,rootHeight:b.height,viewport:document.documentElement.scrollWidth<=innerWidth+2,
-    titleDelta:Math.abs(center(tile)-center(title)),subDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,
-    title:title.textContent,sub:sub.textContent,headingBackground:getComputedStyle(main.querySelector(".vd-page-title")).backgroundImage,headingColor:getComputedStyle(main.querySelector(".vd-page-title h1")).webkitTextFillColor,selected:tile.classList.contains("is-active"),panelHidden:!document.querySelector("#panel").getClientRects().length,
-    bannerCount:document.querySelectorAll(".home-welcome,.vitra-hero").length,homeButtonVisible:!!root.querySelector(".vd-home-link").getClientRects().length,
-    units:items.map(e=>[e.querySelector("strong").textContent,e.querySelector(".vd-metric span").textContent]),groupHeaders:[...root.querySelectorAll(".vd-group h2")].map(e=>e.textContent)};
+  const b=root.getBoundingClientRect(),visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
+  const items=visible.filter(el=>!el.classList.contains("vag-kpi"));
+  const tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span");
+  const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
+  const css=e=>getComputedStyle(e);
+  const bad=visible.filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+2}).map(e=>e.dataset.section);
+  return {bad,count:items.length,heights:items.map(e=>e.getBoundingClientRect().height),alignment:items.map(e=>Math.abs(center(e)-center(e.querySelector("small")))),icons:items.map(e=>Math.abs(center(e)-center(e.querySelector(".kpi-icon")))),tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,tileSub:getComputedStyle(sub).webkitTextFillColor,labels:items.map(e=>e.querySelector("small").textContent),units:items.map(e=>[e.querySelector("strong").textContent,e.querySelector("div:not(.kpi-icon)>span").textContent]),title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),cardColors:items.map(e=>css(e.querySelector("small")).webkitTextFillColor),hero:!!document.querySelector(".vitra-hero")?.getClientRects().length,heroText:document.querySelector(".vitra-hero h1")?.textContent,welcome:document.querySelector(".home-welcome")?.getBoundingClientRect().height||0,welcomeTitle:document.querySelector(".home-welcome h2")?.textContent,footer:!!document.querySelector(".vitra-footer")};
  });
- assert(result.viewport,"Overflow viewport "+width);assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
- assert.equal(result.count,6);assert.equal(result.areaItems,4);assert.equal(result.qualityItems,2);
+ assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
+ assert.equal(result.count,6);
  assert(result.units.every(([n,u])=>Number(n)===1?(u==="área"||u==="avaliação"):(u==="áreas"||u==="avaliações")),"Concordância dos indicadores");
+ assert(Math.max(...result.heights)-Math.min(...result.heights)<2,"Altura irregular "+width);
+ assert(result.alignment.every(x=>x<2)&&result.icons.every(x=>x<2),"Cartões fora do centro "+width);
+ assert(result.tileDelta<2&&result.tileSubDelta<2,"Calendário fora do centro "+width);
+ assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(result.cardColors.every(c=>c==="rgb(49, 86, 71)"),"Contraste dos rótulos");
+ assert(result.hero&&result.heroText==="Excelência em cada detalhe."&&result.footer,"Identidade visual original");
+ if(!active){assert(result.welcome>0&&result.welcome<132,"Cartão inferior precisa ser compacto: "+result.welcome);assert.equal(result.welcomeTitle,"Seu trabalho, em uma visão clara.");}
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
- assert.equal(result.tileTitle,"rgb(255, 255, 255)");
- assert.equal(result.bannerCount,0);
- if(!active){
-  assert(result.inHome&&result.panelHidden&&!result.homeButtonVisible,"Painel inicial sem banners");assert.equal(result.headingBackground,"none");assert.equal(result.headingColor,"rgb(18, 61, 46)");
-  assert.deepEqual(result.groupHeaders,["Áreas","Controle de qualidade"]);
-  assert(Math.max(...result.areaHeights)-Math.min(...result.areaHeights)<2,"Alturas das áreas");
-  assert(Math.max(...result.qualityHeights)-Math.min(...result.qualityHeights)<2,"Alturas da qualidade");
-  assert(result.titleDelta<2&&result.subDelta<2,"Calendário fora do centro");
-  if(width<=412)assert(result.homeHeight<560,"Painel inicial precisa caber em uma tela: "+result.homeHeight);
- }else{assert(!result.inHome&&!result.panelHidden&&result.homeButtonVisible&&result.rootHeight<65,"Navegação interna compacta");}
- if(snapshot){const jpg=await page.locator(active?"#vitraKpis":".vitra-main").screenshot({type:"jpeg",quality:55});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
+ if(snapshot){const jpg=await page.locator(active?"#vitraKpis":".vitra-main").screenshot({type:"jpeg",quality:45});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
 }
 
 try{
@@ -133,15 +124,17 @@ try{
  assert.equal(await page.locator(".vq-classification").count(),2);
  assert.deepEqual(await page.locator(".field-column .vq-class-line strong").allTextContents(),["60%","25%","15%"]);
  assert.deepEqual(await page.locator(".reception-column .vq-class-line strong").allTextContents(),["50%","50%"]);
- assert.deepEqual(await page.locator(".field-column .vq-defect-tags span").allTextContents(),["Podridão","Mosca-da-fruta"]);
- assert.deepEqual(await page.locator(".reception-column .vq-defect-tags span").allTextContents(),["Mosca-da-fruta"]);
+ assert.match(await page.locator(".field-column .field-damages-summary").innerText(),/Podridão.*cicatrizes.*cachos ralos.*mosca.*cigarrinha.*translúcida/i);
+ assert.equal(await page.locator(".field-column .field-preclean-indication strong").innerText(),"Pré-limpeza necessária");
+ assert.match(await page.locator(".reception-column .prob.campodanos").innerText(),/cicatrizes.*mosca.*desuniformidade.*lagarta.*cigarrinha.*manchas foliares.*queima solar/is);
+ assert.equal(await page.locator(".reception-column .field-preclean-indication,.vq-defect-tags,.vq-damage-action").count(),0);
  for(const width of [320,360,412,768,1366]){
   await page.setViewportSize({width,height:900});
-  const bad=await page.locator("#panel").evaluate(root=>{const b=root.getBoundingClientRect();return [...root.querySelectorAll(".vq-classification,.vq-damage-panel,.vq-class-line,.vq-action-title,.vq-defect-tags")].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+3}).map(e=>e.className)});
+  const bad=await page.locator("#panel").evaluate(root=>{const b=root.getBoundingClientRect();return [...root.querySelectorAll(".vq-classification,.prob.campodanos,.vq-class-line,.field-preclean-indication")].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+3}).map(e=>e.className)});
   assert.deepEqual(bad,[],"Overflow classificação e danos "+width);
   if(width===360){const jpg=await page.locator("#panel").screenshot({type:"jpeg",quality:50});console.log("QUALITY_VISUAL_360 "+jpg.toString("base64"));}
  }
- await page.locator(".vd-home-link").click();assert.equal(await page.locator(".vd-page-title").isVisible(),true);
+ await page.evaluate(()=>showHome());assert.equal(await page.locator(".home-welcome").isVisible(),true);
  await page.locator(".vag-kpi").click();await page.locator(".vag-row").first().waitFor();
  await checkDashboard(page,412,{active:true,snapshot:true});
  assert.equal(await page.locator(".vag-row").count(),8);
@@ -171,10 +164,12 @@ try{
  const mixed=await setup("member",false,false,{moduleOverrides:{field:false}});
  assert.equal(await mixed.page.locator("#vitraKpis [data-section=\"acomp\"]").isVisible(),false);assert.equal(await mixed.page.locator("#vitraKpis [data-section=\"colh\"]").isVisible(),true);
  assert.deepEqual(mixed.errors,[]);await mixed.ctx.close();
- assert.equal(await denied.page.locator(".vd-areas").isVisible(),false);assert.equal(await denied.page.locator(".vd-quality").isVisible(),true);
+ assert.equal(await denied.page.locator("#vitraKpis [data-section=\"acomp\"]").isVisible(),false);assert.equal(await denied.page.locator("#vitraKpis [data-section=\"stock\"]").isVisible(),true);
  assert.equal(await denied.page.locator(".vag-kpi,#va-mobile-agenda").count(),0);assert.equal(denied.requests(),0);
  assert.equal(await master.page.locator("#vitraKpis > :first-child").getAttribute("data-section"),"agenda");
- assert.equal(await master.page.locator("#va-mobile-agenda").count(),1);
+ assert.equal(await master.page.locator("#va-mobile-agenda").count(),0);
+ assert.equal(await master.page.locator(".vag-kpi").count(),1);
+ assert.equal(await member.page.locator("#va-mobile-agenda").count(),0);
  for(const session of [master,member]){await session.page.locator(".vag-kpi").click();await session.page.locator(".vag-row").first().waitFor();}
  await member.page.locator(".vag-stage-21 .vag-task").first().click();await member.page.locator(".vag-state-done").waitFor();
  await master.page.locator(".vag-refresh").click();await master.page.locator(".vag-state-done").waitFor();
