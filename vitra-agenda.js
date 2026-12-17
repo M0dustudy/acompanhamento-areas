@@ -29,7 +29,7 @@
  function unmount(){if(disposer)disposer();disposer=null;}
  function mount({api,canAccess,canAction,back,host}){
   unmount();
-  const root=document.createElement("section");root.className="vag-module";root.setAttribute("aria-label","Programação de campo");
+  const root=document.createElement("section");root.className="vag-module";root.setAttribute("aria-label","Calendário de poda");
   host.replaceChildren(root);
   let active=true, data=null, week="", pending=false, busyKey="", message="", isError=false, timer=null, revision=0;
   let permissionsOpen=false, permissions=null, permissionBusy="", permissionError="";
@@ -42,7 +42,7 @@
   document.addEventListener("visibilitychange",visibility);
   const notice=(s,error=false)=>{message=s;isError=error;const n=root.querySelector(".vag-notice");if(n){n.textContent=s;n.classList.toggle("vag-error",error);n.hidden=!s;}};
   const safeError=e=>e?.message||"Não foi possível sincronizar a agenda.";
-  function header(){return '<div class="vag-head"><div class="vag-headtext"><span class="vag-symbol">'+icon+'</span><div><h2>Programação de campo</h2><p>'+(data?.calendar?.published_on?'Calendário de poda · '+br(data.calendar.published_on):'Avaliações semanais')+'</p></div></div><button type="button" class="vag-back">Voltar</button></div>';}
+  function header(){return '<div class="vag-head"><button type="button" class="vag-back" aria-label="Voltar" title="Voltar">‹</button><div class="vag-headtext"><h2>Calendário de poda</h2><p>Programação semanal</p></div></div>';}
   function wireBack(){root.querySelector(".vag-back")?.addEventListener("click",()=>{unmount();back();});}
   function loading(){root.innerHTML=header()+'<div class="vag-loading" role="status">Consultando calendário e conclusões…</div>';wireBack();}
   function failed(e){data=null;root.innerHTML=header()+'<div class="vag-errorbox" role="alert">'+esc(safeError(e))+'<button type="button" class="vag-retry">Tentar novamente</button></div>';wireBack();root.querySelector(".vag-retry")?.addEventListener("click",()=>refresh(true));}
