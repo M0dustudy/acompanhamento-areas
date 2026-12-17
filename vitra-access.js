@@ -1,4 +1,4 @@
-/* VITRA — agenda de pré-colheita; dados e conclusões exclusivamente no servidor. */
+/* VITRA — agenda de pré-colheita; o servidor confirma todas as conclusões. */
 (() => {
  "use strict";
  const stages=[21,14,7];
@@ -25,6 +25,56 @@
   return data;
  }
  function groupsFor(cycles,week){return stages.map(stage=>({stage,harvest:plus(week,stage),rows:cycles.filter(x=>x.harvest_date===plus(week,stage)).sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}))}));}
+ // A consulta local usa apenas os campos necessários para reconstruir a semana.
+ // A chave acompanha a autorização local e nunca é incluída na cópia da programação.
+ const dbName="vitra-agenda-v1", encoder=new TextEncoder();
+ function mondayHere(){
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Recife",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const {year,month,day}=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  const today=year+"-"+month+"-"+day;
+  return plus(today,-((new Date(today+"T00:00:00Z").getUTCDay()+6)%7));
+ }
+ function minimal(data){
+  const {id,first_week,last_harvest,area_count}=data.calendar;
+  return {
+   calendar:{id,first_week,last_harvest,area_count}, current_week:data.current_week,
+   cycles:data.cycles.map(({id,calendar_id,area,variety,pruning_date,harvest_date,cycle_days})=>({id,calendar_id,area,variety,pruning_date,harvest_date,cycle_days})),
+   checks:data.checks.map(({cycle_id,stage,completed})=>({cycle_id,stage,completed}))
+  };
+ }
+ async function withStore(mode,fn){
+  const db=await new Promise((resolve,reject)=>{
+   const req=indexedDB.open(dbName,1);
+   req.onupgradeneeded=()=>req.result.createObjectStore("calendar");
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  try{return await new Promise((resolve,reject)=>{
+   const t=db.transaction("calendar",mode);
+   t.onabort=()=>reject(t.error||Error("Transação cancelada."));
+   const req=fn(t.objectStore("calendar"));t.oncomplete=()=>resolve(req?.result);
+  });}finally{db.close();}
+ }
+ const aesKey=key=>crypto.subtle.importKey("raw",Uint8Array.from(atob(key),c=>c.charCodeAt(0)),"AES-GCM",false,["encrypt","decrypt"]);
+ const cache={
+  clear:()=>withStore("readwrite",s=>s.delete("current")).catch(()=>{}),
+  async save(key,data,valid){
+   if(!key)throw Error("Autorização local indisponível.");
+   const body=encoder.encode(JSON.stringify({at:Date.now(),data:minimal(validate(data))}));
+   const iv=crypto.getRandomValues(new Uint8Array(12));
+   const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},await aesKey(key),body);
+   await withStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada.");return s.put({iv,cipher},"current")});
+  },
+  async read(key,ttl){
+   if(!key)return null;
+   const row=await withStore("readonly",s=>s.get("current"));
+   if(!row)return null;
+   const body=await crypto.subtle.decrypt({name:"AES-GCM",iv:row.iv},await aesKey(key),row.cipher);
+   const {at,data}=JSON.parse(new TextDecoder().decode(body));
+   const age=Date.now()-at;
+   if(!Number.isFinite(age)||age<0||age>=ttl)return null;
+   return {...minimal(validate(data)),current_week:mondayHere(),saved_at:at,can_edit:false,can_manage_copy:false,can_copy:false};
+  }
+ };
  let disposer=null;
  function unmount(){if(disposer)disposer();disposer=null;}
  function mount({api,canAccess,canAction,back,host}){
@@ -34,10 +84,16 @@
   let active=true, data=null, week="", pending=false, busyKey="", message="", isError=false, timer=null, revision=0;
   let permissionsOpen=false, permissions=null, permissionBusy="", permissionError="";
   const alive=()=>active&&root.isConnected;
-  function destroy(){active=false;clearInterval(timer);window.removeEventListener("offline",offline);document.removeEventListener("visibilitychange",visibility);if(root.isConnected)root.replaceChildren();}
+  function destroy(){active=false;clearInterval(timer);window.removeEventListener("vitra:authenticated",authChanged);document.removeEventListener("visibilitychange",visibility);if(root.isConnected)root.replaceChildren();}
   disposer=destroy;
-  function offline(){if(!alive())return;unmount();back();}
-  window.addEventListener("offline",offline);
+  function authChanged(){
+   if(!alive())return;
+   revision++;pending=false;busyKey="";message="";permissionsOpen=false;permissions=null;permissionBusy="";permissionError="";
+   if(!canAccess()){unmount();back();return;}
+   // Não deixar ações antigas disponíveis durante a troca entre rede e consulta local.
+   loading();refresh(true);
+  }
+  window.addEventListener("vitra:authenticated",authChanged);
   function visibility(){if(!document.hidden&&alive())refresh();}
   document.addEventListener("visibilitychange",visibility);
   const notice=(s,error=false)=>{message=s;isError=error;const n=root.querySelector(".vag-notice");if(n){n.textContent=s;n.classList.toggle("vag-error",error);n.hidden=!s;}};
@@ -71,7 +127,10 @@
    const groups=covered?groupsFor(data.cycles,week):[];
    const total=groups.reduce((n,g)=>n+g.rows.length,0);
    const done=groups.reduce((n,g)=>n+g.rows.filter(x=>marks.get(makeKey(x.id,g.stage))?.completed===true).length,0);
-   const edit=data.can_edit===true&&week<=current&&covered&&canAccess();
+   const local=!!data.saved_at;
+   const stamp=local?new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",dateStyle:"short",timeStyle:"short"}).format(new Date(data.saved_at)):"";
+   const banner=local?'<div class="vag-snapshot" role="status">Consulta offline · Dados de '+esc(stamp)+'. Conecte-se para marcar.</div>':data.save_failed?'<div class="vag-errorbox" role="alert">Dados online. Não foi possível atualizar a cópia offline.</div>':"";
+   const edit=!local&&data.can_edit===true&&week<=current&&covered&&canAccess();
    const copy=data.can_copy===true&&canAccess(), manage=data.can_manage_copy===true&&canAccess();
    if(!manage){permissionsOpen=false;permissions=null;}
    const row=(x,g)=>{
@@ -83,15 +142,15 @@
     return '<section class="vag-stage vag-stage-'+g.stage+'"><div class="vag-stage-head"><div class="vag-stage-title"><span class="vag-stage-days">'+pad(g.stage)+'</span><div><h3>Dias antes da colheita</h3><p>Previsão: <strong>'+br(g.harvest)+'</strong></p></div></div><span class="vag-stage-total">'+n+' / '+g.rows.length+'</span></div><div class="vag-rows">'+(g.rows.map(x=>row(x,g)).join("")||'<p class="vag-empty">Nenhuma área programada neste grupo.</p>')+'</div></section>';
    }).join("");
    const percent=total?Math.round(done/total*100):0;
-   root.innerHTML=header()+'<div class="vag-top"><div class="vag-week"><div class="vag-week-label"><label for="vag-week">Semana de avaliação</label><span class="vag-week-tag">'+(week===current?'Semana atual':week>current?'Semana futura':'Histórico')+'</span></div><div class="vag-week-controls"><button type="button" class="vag-prev" aria-label="Semana anterior" '+(week<=c.first_week?'disabled':'')+'>‹</button><select id="vag-week" aria-label="Semana de avaliação">'+weeks.map(w=>'<option value="'+w+'" '+(w===week?'selected':'')+'>'+esc(compactWeek(w))+'</option>').join("")+'</select><button type="button" class="vag-next" aria-label="Próxima semana" '+(week>=last?'disabled':'')+'>›</button></div><div class="vag-week-actions"><button type="button" class="vag-today" '+(current===week?'disabled':'')+'>Semana atual</button><button type="button" class="vag-refresh">Atualizar</button>'+(copy?'<button type="button" class="vag-copy" '+(!covered?'disabled':'')+'>Copiar</button>':'')+(manage?'<button type="button" class="vag-perm-toggle" aria-expanded="'+String(permissionsOpen)+'">Permissões de cópia</button>':'')+'</div></div><div class="vag-summary"><div class="vag-summary-head"><div><small>Concluídas nesta semana</small><strong class="vag-count" aria-live="polite">'+done+' <em>/ '+total+'</em></strong></div><span>'+percent+'%</span></div><div class="vag-progress" role="progressbar" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+percent+'%"></div></div><small>'+(total-done)+' pendentes</small></div></div><div class="vag-notice'+(isError?' vag-error':'')+'" role="status" '+(!message?'hidden':'')+'>'+esc(message)+'</div>'+permissionMarkup()+
-   (!covered?'<div class="vag-errorbox">Não há cobertura validada para esta semana. Envie um calendário atualizado antes de gerar novas previsões.</div>':(week>current?'<div class="vag-info">Semana futura: consulta antecipada; a marcação fica disponível na semana correspondente.</div>':(!edit?'<div class="vag-info">Somente visualização. As conclusões são registradas por usuários autorizados.</div>':''))+sections);
+   root.innerHTML=header()+banner+'<div class="vag-top"><div class="vag-week"><div class="vag-week-label"><label for="vag-week">Semana de avaliação</label><span class="vag-week-tag">'+(week===current?'Semana atual':week>current?'Semana futura':'Histórico')+'</span></div><div class="vag-week-controls"><button type="button" class="vag-prev" aria-label="Semana anterior" '+(week<=c.first_week?'disabled':'')+'>‹</button><select id="vag-week" aria-label="Semana de avaliação">'+weeks.map(w=>'<option value="'+w+'" '+(w===week?'selected':'')+'>'+esc(compactWeek(w))+'</option>').join("")+'</select><button type="button" class="vag-next" aria-label="Próxima semana" '+(week>=last?'disabled':'')+'>›</button></div><div class="vag-week-actions"><button type="button" class="vag-today" '+(current===week?'disabled':'')+'>Semana atual</button>'+(local&&!navigator.onLine?'':'<button type="button" class="vag-refresh">Atualizar</button>')+(copy?'<button type="button" class="vag-copy" '+(!covered?'disabled':'')+'>Copiar</button>':'')+(manage?'<button type="button" class="vag-perm-toggle" aria-expanded="'+String(permissionsOpen)+'">Permissões de cópia</button>':'')+'</div></div><div class="vag-summary"><div class="vag-summary-head"><div><small>Concluídas nesta semana</small><strong class="vag-count" aria-live="polite">'+done+' <em>/ '+total+'</em></strong></div><span>'+percent+'%</span></div><div class="vag-progress" role="progressbar" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+percent+'%"></div></div><small>'+(total-done)+' pendentes</small></div></div><div class="vag-notice'+(isError?' vag-error':'')+'" role="status" '+(!message?'hidden':'')+'>'+esc(message)+'</div>'+permissionMarkup()+
+   (!covered?'<div class="vag-errorbox">Não há cobertura validada para esta semana. Envie um calendário atualizado antes de gerar novas previsões.</div>':(week>current?'<div class="vag-info">Semana futura: consulta antecipada; a marcação fica disponível na semana correspondente.</div>':(!edit&&!local?'<div class="vag-info">Somente visualização. As conclusões são registradas por usuários autorizados.</div>':''))+sections);
    wireBack();
    function choose(w){if(busyKey)return;week=w;message="";render();}
    root.querySelector("#vag-week").addEventListener("change",e=>choose(e.target.value));
    root.querySelector(".vag-prev").addEventListener("click",()=>choose(week>last?last:plus(week,-7)));
    root.querySelector(".vag-next").addEventListener("click",()=>choose(week<c.first_week?c.first_week:plus(week,7)));
    root.querySelector(".vag-today").addEventListener("click",()=>choose(current));
-   root.querySelector(".vag-refresh").addEventListener("click",()=>refresh());
+   root.querySelector(".vag-refresh")?.addEventListener("click",()=>refresh());
    root.querySelector(".vag-copy")?.addEventListener("click",async()=>{
     if(data?.can_copy!==true||!canAccess())return;
     const txt=["🍇 PROGRAMAÇÃO PRÉ-COLHEITA","📅 "+labelWeek(week),"",...groups.flatMap(g=>[(g.stage===21?"🔵":g.stage===14?"🟠":"🟢")+" "+pad(g.stage)+" DIAS","Colheita: "+br(g.harvest),"",...(g.rows.length?g.rows.map(x=>x.area+"  |  "+x.variety):["Sem áreas programadas"]), ""]),"📋 TOTAL: "+pad(total)+" ÁREAS"].join("\n");
@@ -110,15 +169,15 @@
    root.querySelectorAll("button[data-cycle]").forEach(input=>input.addEventListener("click",async()=>{
     if(!alive()||!edit||busyKey)return;
     const id=input.dataset.cycle,stage=Number(input.dataset.stage),value=input.getAttribute("aria-checked")!=="true";
-    busyKey=makeKey(id,stage);revision++;message="";render();
+    busyKey=makeKey(id,stage);pending=false;const update=++revision;message="";render();
     try{
      const r=await api({action:"set",cycle_id:id,stage,completed:value});
-     if(!alive())return;
+     if(!alive()||update!==revision)return;
      if(r?.check?.cycle_id!==id||r.check.stage!==stage||r.check.completed!==value)throw Error("A gravação não foi confirmada.");
-     data={...data,checks:[...data.checks.filter(x=>makeKey(x.cycle_id,x.stage)!==busyKey),r.check]};
+     data={...data,save_failed:r.save_failed,checks:[...data.checks.filter(x=>makeKey(x.cycle_id,x.stage)!==busyKey),r.check]};
      message=value?"Avaliação concluída.":"Avaliação reaberta.";isError=false;
-    }catch(e){if(!alive())return;if(e?.status===401||e?.status===403){failed(e);return;}message=safeError(e);isError=true;}
-    finally{busyKey="";if(alive()&&data){render();refresh();}}
+    }catch(e){if(!alive()||update!==revision)return;if(e?.status===401||e?.status===403){failed(e);return;}message=safeError(e);isError=true;}
+    finally{if(update===revision){busyKey="";if(alive()&&data){render();refresh();}}}
    }));
   }
   async function refresh(force=false){
@@ -130,15 +189,15 @@
     const next=validate(await api({action:"list"}));
     if(!alive()||!canAccess()||requestRevision!==revision)return;
     const nextWeek=!week||week===data?.current_week?next.current_week:week;
-    const unchanged=data&&week===nextWeek&&JSON.stringify(data)===JSON.stringify(next);
+    const unchanged=!force&&data&&week===nextWeek&&JSON.stringify(data)===JSON.stringify(next);
     week=nextWeek;data=next;if(!unchanged)render();
    }catch(e){if(alive()&&requestRevision===revision)failed(e);}
-   finally{pending=false;}
+   finally{if(requestRevision===revision)pending=false;}
   }
   loading();refresh();
   timer=setInterval(()=>{if(!alive()){destroy();return;}if(!document.hidden)refresh();},30000);
  }
- window.VITRA_AGENDA={mount,unmount,icon,groupsFor,validate,plus};
+ window.VITRA_AGENDA={mount,unmount,icon,groupsFor,validate,plus,cache};
  window.addEventListener("vitra:logout",unmount);
 })();
 
@@ -160,10 +219,45 @@
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
     try{return await fetch(url,{...options,signal:controller.signal})}finally{clearTimeout(timer)}
   };
-  function forgetOffline(){try{localStorage.removeItem(OFFLINE_KEY)}catch{}}
-  function saveOffline(profile){if(!profile?.username||profile.enabled!==true)return;try{localStorage.setItem(OFFLINE_KEY,JSON.stringify({profile:{username:profile.username,display_name:profile.display_name,role:profile.role,module_access:profile.module_access||{},enabled:true},verifiedAt:Date.now()}))}catch{}}
-  function offlineProfile(){try{const g=JSON.parse(localStorage.getItem(OFFLINE_KEY)||"null");const age=Date.now()-g?.verifiedAt;if(g?.profile?.enabled===true&&g.profile.username&&age>=0&&age<OFFLINE_TTL)return g.profile}catch{}return null}
-  function enterOffline(){const profile=offlineProfile();if(!profile)return false;if(offlineMode&&me)return true;me=profile;offlineMode=true;if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||q("#panel .vag-module"))window.showHome?.();unlock();return true}
+  const calendar=window.VITRA_AGENDA;
+  const grantFor=p=>p?.enabled===true&&(p.role==="master"||p.module_access?.agenda===true);
+  const sameAccount=(p,q)=>!!p?.username&&p.username===q?.username&&(p.id||null)===(q.id||null);
+  let generation=0, listPending=null, lastList=null, lastSync=0;
+  function resetAgenda(){
+    generation++;listPending=null;lastList=null;lastSync=0;
+    calendar.cache.clear();
+  }
+  function forgetOffline(){
+    try{localStorage.removeItem(OFFLINE_KEY)}catch{}
+    resetAgenda();
+  }
+  function offlineGrant(){
+    try{
+      const g=JSON.parse(localStorage.getItem(OFFLINE_KEY)||"null"),age=Date.now()-g?.verifiedAt;
+      if(g?.profile?.enabled===true&&g.profile.username&&age>=0&&age<OFFLINE_TTL)return g;
+    }catch{}
+    return null;
+  }
+  const offlineProfile=()=>offlineGrant()?.profile;
+  function saveOffline(p){
+    if(!p?.username||p.enabled!==true)return;
+    const old=offlineGrant(),same=sameAccount(p,old?.profile);
+    if(!same||(!grantFor(p)&&old?.agendaKey))forgetOffline();
+    try{
+      const {id,username,display_name,role,module_access}=p;
+      const g={profile:{id,username,display_name,role,module_access:module_access||{},enabled:true},verifiedAt:Date.now()};
+      if(grantFor(p))g.agendaKey=(same&&grantFor(old.profile)&&old.agendaKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+      localStorage.setItem(OFFLINE_KEY,JSON.stringify(g));
+    }catch{forgetOffline()}
+  }
+  function enterOffline(){
+    const profile=offlineProfile();
+    if(!profile||me&&!sameAccount(profile,me))return false;
+    if(offlineMode&&me)return true;
+    me=profile;offlineMode=true;
+    if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module"))window.showHome?.();
+    unlock();return true;
+  }
   function lockLocal(message){offlineMode=false;session=null;me=null;remember();forgetOffline();window.VITRA_IS_MASTER=false;window.dispatchEvent(new Event("vitra:logout"));removeManagement();window.showHome?.();loginPage(message)}
   const ENDPOINT = READY ? settings.url + "/functions/v1/vitra-access" : "";
   const root = document.createElement("div");
@@ -288,16 +382,87 @@
     if(!response.ok||!result?.ok)throw serviceError(result?.message||"Falha ao comunicar com o servidor.",response.ok?503:response.status);
     return result;
   };
-  const canAgenda=()=>!offlineMode&&!!me&&me.enabled===true&&(me.role==="master"||me.module_access?.agenda===true);
-  async function agendaRequest(payload){
-    if(!canAgenda()||!navigator.onLine)throw serviceError("Acesso à agenda não autorizado.",403);
+  const canAgenda=()=>grantFor(me)&&(!offlineMode||sameAccount(me,offlineProfile())&&grantFor(offlineProfile()));
+  function localKey(){
+    const g=offlineGrant();
+    return sameAccount(me,g?.profile)&&grantFor(g.profile)&&grantFor(me)?g.agendaKey:null;
+  }
+  function dropAgenda(){
+    resetAgenda();
+    const g=offlineGrant();
+    if(g&&sameAccount(me,g.profile)){
+      delete g.agendaKey;
+      if(g.profile.role!=="master")g.profile.module_access.agenda=false;
+      try{localStorage.setItem(OFFLINE_KEY,JSON.stringify(g))}catch{forgetOffline()}
+    }
+  }
+  async function localAgenda(){
+    const key=localKey();
+    let saved;
+    try{saved=await calendar.cache.read(key,OFFLINE_TTL)}catch{}
+    if(!saved||key!==localKey()||!canAgenda())throw Error("Calendário sem cópia válida neste dispositivo. Conecte-se para sincronizar.");
+    return {...saved,can_copy:me.role==="master"};
+  }
+  async function sendAgenda(payload,owner){
+    if(!canAgenda()||offlineMode||!navigator.onLine)throw serviceError("Conecte-se para sincronizar o calendário.",503);
     await freshSession();
-    if(!canAgenda()||!session?.access_token)throw serviceError("Acesso não autorizado.",403);
+    if(!canAgenda()||offlineMode||!sameAccount(owner,me)||!session?.access_token)throw serviceError("Acesso não autorizado.",403);
     const response=await timedFetch(settings.url+"/functions/v1/vitra-agenda",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify(payload)});
     const result=await response.json().catch(()=>null);
     if(!response.ok||!result?.ok)throw serviceError(result?.message||"Falha ao sincronizar a agenda.",response.ok?503:response.status);
-    if(!canAgenda())throw serviceError("Acesso à agenda revogado.",403);
+    if(!canAgenda()||!sameAccount(owner,me))throw serviceError("Acesso à agenda revogado.",403);
     return result;
+  }
+  async function keepList(data,version){
+    const key=localKey();
+    const valid=()=>version===generation&&canAgenda()&&!!key&&key===localKey();
+    lastList=data;
+    try{await calendar.cache.save(key,data,valid);lastSync=Date.now();return true}
+    catch{return false}
+  }
+  async function runAgenda(payload){
+    const owner=me,version=generation,read=payload.action==="list";
+    if(!canAgenda())throw serviceError("Acesso à agenda não autorizado.",403);
+    if(read&&(offlineMode||!navigator.onLine))return localAgenda();
+    try{
+      const result=await sendAgenda(payload,owner);
+      if(version!==generation||!sameAccount(me,owner))throw Error("Programação atualizada. Consulte novamente.");
+      if(read){
+        const data=calendar.validate(result);
+        const saved=await keepList(data,version);
+        if(version!==generation||!canAgenda())throw Error("Sessão alterada.");
+        if(offlineMode||!navigator.onLine)return localAgenda();
+        return saved?data:{...data,save_failed:true};
+      }
+      if(payload.action==="set"){
+        const c=result.check;
+        if(!c||c.cycle_id!==payload.cycle_id||c.stage!==payload.stage||c.completed!==payload.completed)throw Error("A gravação não foi confirmada.");
+        // Invalidar leituras iniciadas antes da confirmação, inclusive se a tela já foi fechada.
+        generation++;listPending=null;
+        if(lastList){
+          const checks=lastList.checks.filter(x=>x.cycle_id!==c.cycle_id||x.stage!==c.stage);
+          result.save_failed=!await keepList({...lastList,checks:[...checks,c]},generation);
+        }
+      }
+      return result;
+    }catch(e){
+      if(version!==generation||!sameAccount(me,owner))throw e;
+      if(e.status===401||e.status===403){if(read||e.status===401)dropAgenda();throw e}
+      if(read&&temporaryFailure(e)&&canAgenda())return localAgenda();
+      throw e;
+    }
+  }
+  function agendaRequest(payload){
+    if(payload.action!=="list"||offlineMode||!navigator.onLine)return runAgenda(payload);
+    if(!listPending){
+      const current=runAgenda(payload).finally(()=>{if(listPending===current)listPending=null});
+      listPending=current;
+    }
+    return listPending;
+  }
+  function prepareCalendar(){
+    if(offlineMode||!navigator.onLine||!canAgenda()||q("#panel .vag-module"))return;
+    agendaRequest({action:"list"}).catch(()=>{}); // A tela informa falhas, sem bloquear o restante do VITRA.
   }
   function openAgenda(){
     if(!canAgenda())return;
@@ -385,7 +550,9 @@
       q("#cards")?.appendChild(navLabels);
     }
 
+    const viewingCalendar=!!q("#panel .vag-module");
     agendaNavigation();
+    if(viewingCalendar&&canAgenda())window.markMain?.("agenda");
     const sidebar = q(".vitra-sidebar");
     if (!sidebar) return;
     const firstName = String(me?.display_name || me?.username || "Conta").trim().split(/\s+/)[0] || "Conta";
@@ -424,6 +591,7 @@
     document.documentElement.classList.toggle("vitra-offline-mode",offlineMode);
     if(offlineMode){const note=document.createElement("div");note.setAttribute("role","status");note.style.cssText="font-size:12px;padding:6px 10px;color:inherit";note.textContent=navigator.onLine?"Consulta local · sincronização pendente":"Sem internet · consulta local disponível";q(".va-account-options",account)?.prepend(note);if(!session?.access_token){const b=document.createElement("button");b.type="button";b.textContent="Reconectar conta";b.addEventListener("click",()=>{if(navigator.onLine)loginPage("Entre para sincronizar novamente.");});q(".va-account-options",account)?.prepend(b);}}
     window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:offlineMode?"member":me?.role||"member",offline:offlineMode}}));
+    prepareCalendar();
   }
   const moduleKeys={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished","external-reception":"reception",stock:"stock",recep:"reception",titul:"titulation",estoque:"stock"};
   function applyModuleVisibility(){
@@ -439,7 +607,8 @@
     managementRequestId++;
     labelRequestId++;
     stopLabelCamera();revokeLabelPhoto();
-    forgetOffline(); offlineMode=false;
+    working=true;forgetOffline();offlineMode=false;me=null;
+    window.dispatchEvent(new Event("vitra:logout"));removeManagement();
     try { if (session?.access_token && navigator.onLine) await call("logout", {}, true); } catch { /* Saída local sempre prevalece */ }
     try{await caches.delete("vitra-pdfs-v1")}catch{}
     session = null;
@@ -448,8 +617,7 @@
     root.innerHTML = "";
     removeManagement();
     if (typeof window.showHome === "function") window.showHome();
-    loginPage();
-    window.dispatchEvent(new Event("vitra:logout"));
+    working=false;loginPage();
   }
   async function checkSession() {
     if (working || checkInProgress || !READY || (!session && !offlineMode)) return;
@@ -458,14 +626,18 @@
     checkInProgress = true;
     try {
       const info = await call("me");
+      if(working||!session)return;
       if (!info.profile?.username || info.profile.enabled !== true) throw new Error("Acesso revogado.");
       saveOffline(info.profile);
-      if (offlineMode || !me || info.profile.role !== me.role || info.profile.username !== me.username ||
+      if (offlineMode || !sameAccount(me,info.profile) || info.profile.role !== me.role ||
           JSON.stringify(info.profile.module_access||{})!==JSON.stringify(me.module_access||{}) || JSON.stringify(info.profile.action_access||{})!==JSON.stringify(me.action_access||{})) {
+        const keepAgenda=sameAccount(me,info.profile)&&grantFor(info.profile);
         me = info.profile; offlineMode=false;
-        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||q("#panel .vag-module"))window.showHome?.(); unlock();
-      }
+        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||(!keepAgenda&&q("#panel .vag-module")))window.showHome?.();
+        unlock();
+      }else if(Date.now()-lastSync>120000)prepareCalendar();
     } catch (err) {
+      if(working||!session)return;
       if (temporaryFailure(err) && enterOffline()) return;
       lockLocal("Sessão encerrada. Entre novamente.");
     } finally { checkInProgress = false; }
@@ -1018,6 +1190,16 @@
     else if(offlineMode&&offlineProfile()&&!working)unlock();
   });
   window.addEventListener("storage",event=>{
+    if(event.key===OFFLINE_KEY&&me&&!working){
+      const other=offlineProfile();
+      if(!sameAccount(me,other)||grantFor(me)&&!grantFor(other)){
+        // Fechar esta visualização sem apagar a autorização verificada em outra aba.
+        generation++;lastList=null;listPending=null;me=null;session=null;offlineMode=false;
+        try{sessionStorage.removeItem(KEY)}catch{}
+        window.dispatchEvent(new Event("vitra:logout"));removeManagement();window.showHome?.();loginPage("A sessão mudou. Entre novamente.");
+        return;
+      }
+    }
     if(event.key===PERSISTENT_KEY&&!event.newValue&&session){lockLocal("A conta foi desconectada neste dispositivo.");}
   });
   window.addEventListener("online",()=>{if(offlineMode||session)checkSession();});

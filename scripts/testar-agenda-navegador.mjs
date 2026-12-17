@@ -59,10 +59,10 @@ const cycles=[[7,3],[14,1],[21,4],[28,2]].flatMap(([n,num],g)=>Array.from({lengt
 }));
 const calendar={id,source_file:"CALENDARIO FICTICIO.pdf",published_on:base,first_week:base,last_harvest:plus(base,28),row_count:4,area_count:cycles.length};
 const session={access_token:"fixture-token",refresh_token:"fixture-refresh",expires_at:9999999999};
-async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copyState=null,moduleOverrides={}}={}){
+async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copyState=null,moduleOverrides={},clock=null}={}){
  const ctx=await browser.newContext({viewport:{width:412,height:900},serviceWorkers:"block",hasTouch:native,permissions:["clipboard-read","clipboard-write"]});
  const profile={id:"fixture",username:"teste",display_name:actor,role,enabled:true,module_access:{agenda:view,field:true,harvest:true,paused:true,finished:true,reception:true,stock:true,titulation:true,labels:false,...moduleOverrides},action_access:{agenda_complete:edit}};
- let week=base,checks=shared||new Map(),requests=0;
+ let week=base,checks=shared||new Map(),requests=0,listFailure=false;
  const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"POST,OPTIONS"};
  await ctx.route("https://**.supabase.co/**",async route=>{
   const req=route.request(),send=(body,status=200)=>route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
@@ -74,6 +74,7 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
    requests++;
    if(profile.role!=="master"&&profile.module_access.agenda!==true)return send({ok:false,message:"Acesso negado"},403);
    const canEdit=profile.role==="master"||profile.action_access.agenda_complete===true;
+   if(action==="list"&&listFailure)return send({ok:false},503);
    if(action==="list")return send({ok:true,calendar,cycles,checks:[...checks.values()],current_week:week,can_edit:canEdit,can_copy:profile.role==="master"||copyState?.allowed===true,can_manage_copy:profile.role==="master"});
    if(action==="copy_permissions"&&profile.role==="master")return send({ok:true,users:[{id:"fixture-copy-user",username:"colaborador",name:"Colaborador",enabled:true,can_view:true,can_copy:copyState?.allowed===true}]});
    if(action==="set_copy_permission"&&profile.role==="master"&&copyState){copyState.allowed=b.allowed;return send({ok:true,permission:{id:b.user_id,can_copy:b.allowed}});}
@@ -82,10 +83,10 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
   }
   return send({ok:true});
  });
- const page=await ctx.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const page=await ctx.newPage();if(clock)await page.clock.setFixedTime(new Date(clock));const errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto(origin+(native?"/native-snapshot":""));await page.locator("#va-user").fill("teste");await page.locator("#va-password").fill("senha-de-teste");await page.locator("#va-submit").click();
  await page.waitForFunction(()=>window.VITRA_MODULE_ALLOWED&&!document.documentElement.classList.contains("va-locked"));
- return {ctx,page,profile,errors,setWeek:w=>week=w,requests:()=>requests};
+ return {ctx,page,profile,errors,setWeek:w=>week=w,failList:on=>listFailure=on,requests:()=>requests};
 }
 
 async function checkDashboard(page,width,{active=false,snapshot=false}={}){
@@ -96,27 +97,46 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   const tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span");
   const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
   const css=e=>getComputedStyle(e);
-  const hero=document.querySelector(".vitra-hero"),heroTitle=hero.querySelector("h1"),eyebrow=hero.querySelector(".hero-eyebrow"),range=document.createRange();range.selectNodeContents(heroTitle);const lineRects=[...range.getClientRects()]; const welcome=document.querySelector(".home-welcome");
-  const bad=visible.filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+2}).map(e=>e.dataset.section);
-  return {bad,count:items.length,heights:items.map(e=>e.getBoundingClientRect().height),alignment:items.map(e=>Math.abs(center(e)-center(e.querySelector("small")))),icons:items.map(e=>Math.abs(center(e)-center(e.querySelector(".kpi-icon")))),tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,tileSub:getComputedStyle(sub).webkitTextFillColor,labels:items.map(e=>e.querySelector("small").textContent),units:items.map(e=>[e.querySelector("strong").textContent,e.querySelector("div:not(.kpi-icon)>span").textContent]),title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),cardColors:items.map(e=>css(e.querySelector("small")).webkitTextFillColor),hero:!!document.querySelector(".vitra-hero")?.getClientRects().length,heroText:document.querySelector(".vitra-hero h1")?.textContent,welcome:document.querySelector(".home-welcome")?.getBoundingClientRect().height||0,welcomeTitle:document.querySelector(".home-welcome h2")?.textContent,footer:!!document.querySelector(".vitra-footer"),heroHeight:hero.getBoundingClientRect().height,heroLines:lineRects.length,heroFits:heroTitle.scrollWidth<=heroTitle.clientWidth+1&&eyebrow.scrollWidth<=eyebrow.clientWidth+1,heroBackground:css(hero).backgroundImage,welcomeChildren:welcome?.children.length||0,welcomeText:welcome?.innerText||"",welcomeFits:!welcome||(welcome.scrollWidth<=welcome.clientWidth+1&&welcome.querySelector("h2").scrollWidth<=welcome.querySelector("h2").clientWidth+1),welcomeWidths:welcome?[welcome.scrollWidth,welcome.clientWidth,welcome.querySelector("h2").scrollWidth,welcome.querySelector("h2").clientWidth]:[]};
+  const welcome=document.querySelector(".home-welcome"),sidebar=document.querySelector(".vitra-sidebar"),brand=sidebar.querySelector(".sidebar-logo"),account=sidebar.querySelector(".va-account");
+  const box=e=>e.getBoundingClientRect(),rect=e=>({left:box(e).left,right:box(e).right,top:box(e).top,bottom:box(e).bottom});
+  const bad=visible.filter(e=>box(e).left<b.left-2||box(e).right>b.right+2||e.scrollWidth>e.clientWidth+2).map(e=>e.dataset.section);
+  const geometry=items.map(e=>{
+   const name=e.querySelector("small"),icon=e.querySelector(".kpi-icon"),value=e.querySelector("strong"),unit=value.nextElementSibling;
+   const [n,i,v,u]=[name,icon,value,unit].map(rect);
+   return {id:e.dataset.section,h:box(e).height,headerDelta:Math.abs(center(e)-(i.left+n.right)/2),metricDelta:Math.abs(center(e)-(v.left+u.right)/2),
+     inline:i.right<=n.left&&i.bottom>=n.top&&i.top<=n.bottom,vBelow:Math.max(i.bottom,n.bottom)<=v.top+1&&v.right<=u.left,
+     labelFits:name.scrollWidth<=name.clientWidth+1&&n.right<=box(e).right-1&&i.left>=box(e).left+1,color:css(name).webkitTextFillColor,unit:unit.textContent,count:value.textContent};
+  });
+  const bg=css(innerWidth<=900?sidebar:brand).backgroundImage;
+  const open=!!welcome;
+  return {bad,geometry,viewport:document.documentElement.scrollWidth<=innerWidth+1,
+   header:bg.includes("photo-1504279577054-acfeccf8fc52")&&bg.includes("gradient")&&bg.includes("data:image/svg+xml"),
+   noOverlap:innerWidth>900||box(brand).right<box(account).left&&box(sidebar).height<=112&&box(sidebar).bottom<=b.top+1,
+   tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:css(title).webkitTextFillColor,tileSub:css(sub).webkitTextFillColor,
+   fullWidth:Math.abs(box(tile).width-b.width)<2,tileHeight:box(tile).height,title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),
+   redundant:!!document.querySelector(".vitra-hero,.vitra-footer"),welcome:open?box(welcome).height:0,welcomeText:welcome?.innerText||"",
+   welcomeFits:open&&welcome.children.length===1&&welcome.scrollWidth<=welcome.clientWidth+1&&welcome.querySelector("h2").scrollWidth<=welcome.querySelector("h2").clientWidth+1};
  });
  assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
- assert.equal(result.count,6);
- assert(result.units.every(([n,u])=>Number(n)===1?(u==="área"||u==="avaliação"):(u==="áreas"||u==="avaliações")),"Concordância dos indicadores");
- assert(Math.max(...result.heights)-Math.min(...result.heights)<2,"Altura irregular "+width);
- assert(result.alignment.every(x=>x<2)&&result.icons.every(x=>x<2),"Cartões fora do centro "+width);
- assert(result.tileDelta<2&&result.tileSubDelta<2,"Calendário fora do centro "+width);
- assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(result.cardColors.every(c=>c==="rgb(49, 86, 71)"),"Contraste dos rótulos");
- assert(result.hero&&result.heroText==="Precisão em cada etapa"&&result.footer,"Identidade visual original");
- assert.equal(result.heroLines,1,"Título superior em uma só linha");assert(result.heroFits,"Texto superior não pode cortar");assert(result.heroBackground.includes("url("),"Preservar a foto original");if(width<=900)assert(result.heroHeight<=125,"Banner superior compacto: "+result.heroHeight);
- if(!active){assert(result.welcome>=44&&result.welcome<=58,"Faixa inferior slim: "+result.welcome);assert.equal(result.welcomeTitle,"Qualidade e rastreabilidade");assert.equal(result.welcomeText,"Qualidade e rastreabilidade");assert(result.welcomeChildren===1&&result.welcomeFits,"Sem subtítulos ou corte na faixa: "+JSON.stringify({width,children:result.welcomeChildren,measurements:result.welcomeWidths}));}
+ const info=width+" "+JSON.stringify(result),cards=result.geometry,heights=cards.map(c=>c.h);
+ assert.equal(cards.length,6);
+ assert(cards.every(({count,unit})=>Number(count)===1?(unit==="área"||unit==="avaliação"):(unit==="áreas"||unit==="avaliações")),"Concordância dos indicadores");
+ assert(Math.max(...heights)-Math.min(...heights)<2,"Altura irregular "+info);
+ assert(cards.every(c=>c.headerDelta<2&&c.metricDelta<2&&c.inline&&c.vBelow&&c.labelFits),"Geometria dos cartões "+info);
+ assert(result.tileDelta<2&&result.tileSubDelta<2&&result.fullWidth&&result.tileHeight<=75,"Calendário compacto "+info);
+ assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(cards.every(c=>c.color==="rgb(49, 86, 71)"),"Contraste dos rótulos");
+ assert(result.header&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e fundo "+info);
+ if(!active){
+  assert(result.welcome>=44&&result.welcome<=58&&result.welcomeFits,"Faixa inferior "+info);
+  assert.equal(result.welcomeText,"Inteligência e rastreabilidade");
+ }
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
- if(snapshot){const jpg=await page.locator(active?"#vitraKpis":".vitra-main").screenshot({type:"jpeg",quality:45});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
+ if(snapshot){const jpg=active?await page.locator("#vitraKpis").screenshot({type:"jpeg",quality:45}):await page.screenshot({clip:{x:0,y:0,width,height:width>900?780:620},type:"jpeg",quality:68});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
 }
 
 try{
  const m=await setup("master",false,false),page=m.page;
- for(const width of [320,360,412,768,1024,1366,1920])await checkDashboard(page,width,{snapshot:width===360||width===1366});
+ for(const width of [320,360,390,412,768,900,901,1024,1280,1366,1920])await checkDashboard(page,width,{snapshot:width===360||width===1366});
  await page.setViewportSize({width:360,height:900});
  await page.evaluate(()=>{
   const code="207B",section=Object.keys(groups).find(k=>groups[k].includes(code));
@@ -222,5 +242,69 @@ try{
   }else assert.equal(m.requests(),0);
   assert.deepEqual(m.errors,[]);await m.ctx.close();
  }
- console.log("PASSOU: agenda responsiva em 7 larguras, acesso negado por padrão, leitura delegada, conclusão e reabertura, permissão revogada, semana seguinte e cópia vertical.");
+ console.log("PASSOU: painel em 11 larguras, agenda em 7 larguras, acesso negado por padrão, leitura delegada, conclusão e reabertura, permissão revogada, semana seguinte e cópia vertical.");
+ // Cenário do aplicativo instalado. Nenhuma consulta ao Supabase real.
+ const fakeChecks=new Map([[cycles[0].id+":7",{cycle_id:cycles[0].id,stage:7,completed:true,actor_name:"Autor privado",changed_at:"2026-12-17T12:34:00Z"}]]);
+ const handset=await setup("master",false,false,{native:true,shared:fakeChecks,clock:"2026-12-21T02:59:50Z"});
+ const device=handset.page;
+ await device.waitForFunction(async()=>{
+  const g=JSON.parse(localStorage.getItem("vitra_offline_access_v1"));
+  try{return !!(await window.VITRA_AGENDA.cache.read(g.agendaKey,604800000))}catch{return false}
+ },null,{timeout:8000});
+ assert.equal(await device.locator(".vag-module").count(),0);
+ await handset.ctx.setOffline(true);
+ await device.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));
+ // A WebView reabre o HTML montado do próprio armazenamento, com o navegador sem rede.
+ await handset.ctx.route(origin+"/native-snapshot",r=>r.fulfill({contentType:"text/html; charset=utf-8",body:assemble(nativeFiles)}));
+ await device.reload();
+ await device.locator(".vag-kpi").tap({timeout:8000});
+ await device.locator(".vag-snapshot").waitFor({timeout:8000});
+ assert.equal(await device.locator("#vag-week").inputValue(),base);
+ assert.equal(await device.locator(".vag-task:disabled").count(),8);
+ assert.equal(await device.locator(".vag-completed").count(),1);
+ assert.equal(await device.locator(".vag-perm-toggle,.va-admin-nav").count(),0);
+ assert(!JSON.stringify(await device.evaluate(async()=>window.VITRA_AGENDA.cache.read(JSON.parse(localStorage.getItem("vitra_offline_access_v1")).agendaKey,604800000))).includes("Autor privado"));
+ const beforeOffline=handset.requests();
+ await device.locator(".vag-next").tap();assert.equal(await device.locator(".vag-row").count(),7);
+ await device.locator(".vag-prev").tap();
+ await device.clock.setFixedTime(new Date("2026-12-21T03:00:05Z"));
+ await device.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+ await device.waitForFunction(()=>document.querySelector("#vag-week")?.value==="2026-12-21",null,{timeout:6000});
+ for(const [stage,n] of [[21,2],[14,4],[7,1]])assert.equal(await device.locator(".vag-stage-"+stage+" .vag-task:disabled").count(),n);
+ assert.equal(await device.locator(".vag-completed").count(),0);
+ assert.equal(handset.requests(),beforeOffline);
+ handset.setWeek("2026-12-21");
+ await handset.ctx.setOffline(false);
+ await device.locator(".vag-task:enabled").first().waitFor({timeout:8000});
+ assert.equal(await device.locator(".vag-snapshot").count(),0);
+ await device.locator(".vag-task").first().tap();await device.locator(".vag-completed").waitFor();
+ await handset.ctx.setOffline(true);
+ await device.locator(".vag-snapshot").waitFor({timeout:6000});
+ assert.equal(await device.locator(".vag-completed:disabled").count(),1);
+ await device.locator(".va-account-toggle").tap();await device.locator("#va-signout").tap();await device.locator("#va-user").waitFor();
+ assert.equal(await device.evaluate(()=>localStorage.getItem("vitra_offline_access_v1")),null);
+ assert.equal(await device.locator(".vag-kpi,.vag-row").count(),0);
+ assert.deepEqual(handset.errors,[]);await handset.ctx.close();
+ const viewer=await setup("member",true,true,{clock:"2026-12-18T10:10:00Z"});
+ await viewer.page.locator(".vag-kpi").click();await viewer.page.locator(".vag-task").first().waitFor();
+ viewer.failList(true);await viewer.page.locator(".vag-refresh").click();await viewer.page.locator(".vag-snapshot").waitFor({timeout:6000});
+ assert.equal(await viewer.page.locator(".vag-task:enabled,.vag-copy,.vag-perm-toggle").count(),0);
+ viewer.failList(false);await viewer.ctx.setOffline(true);
+ await viewer.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));
+ viewer.profile.module_access.agenda=false;await viewer.ctx.setOffline(false);
+ await viewer.page.waitForFunction(()=>!document.querySelector(".vag-kpi,.vag-module"),null,{timeout:6000});
+ assert.equal(await viewer.page.evaluate(()=>!!JSON.parse(localStorage.getItem("vitra_offline_access_v1")).agendaKey),false);
+ await viewer.ctx.setOffline(true);
+ await viewer.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));
+ assert.equal(await viewer.page.locator(".vag-kpi,.vag-nav").count(),0);
+ assert.deepEqual(viewer.errors,[]);await viewer.ctx.close();
+ const expired=await setup("master",false,false,{clock:"2026-12-18T10:10:00Z"});
+ await expired.page.locator(".vag-kpi").click();await expired.page.locator(".vag-task").first().waitFor();
+ await expired.ctx.setOffline(true);await expired.page.locator(".vag-snapshot").waitFor({timeout:7000});
+ await expired.page.clock.setFixedTime(new Date("2026-12-25T10:10:01Z"));
+ await expired.page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+ await expired.page.waitForFunction(()=>document.documentElement.classList.contains("va-locked"));
+ assert.equal(await expired.page.locator(".vag-kpi,.vag-row").count(),0);
+ assert.deepEqual(expired.errors,[]);await expired.ctx.close();
+ console.log("PASSOU: consulta offline no HTML do APK, reabertura, virada de segunda no Recife, reconexão, falha 503, saída, revogação e validade.");
 }finally{await browser.close();server.close();}

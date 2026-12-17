@@ -28,11 +28,19 @@ const browser=await chromium.launch({headless:true,executablePath:chrome,args:['
 try{
  const context=await browser.newContext({viewport:{width:412,height:850},hasTouch:true});
  const profile={username:'teste.offline',display_name:'Teste Offline',role:'master',enabled:true,module_access:{},action_access:{area_status:true}};
+ // A cópia da programação precisa sobreviver ao fechamento sem visita prévia à tela.
+ const addDays=(iso,n)=>new Date(Date.parse(iso+"T00:00:00Z")+86400000*n).toISOString().slice(0,10);
+ const localDate=new Date(Date.now()-10800000),monday=addDays(localDate.toISOString().slice(0,10),-((localDate.getUTCDay()+6)%7));
+ const harvest=addDays(monday,21);
+ const agenda={ok:true,current_week:monday,calendar:{id:"sample",first_week:monday,last_harvest:harvest,area_count:1},
+  cycles:[{id:"sample-a",calendar_id:"sample",area:"900A",variety:"Teste",pruning_date:addDays(harvest,-112),harvest_date:harvest,cycle_days:112}],
+  checks:[{cycle_id:"sample-a",stage:21,completed:true}],can_edit:true,can_copy:true,can_manage_copy:true};
  let pdfRequests=0,serverFailure=false,areaFailure=false,areaCalls=0,remoteEvents=[];
  await context.route('https://**.supabase.co/**',async route=>{
   const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   let action;try{action=req.postDataJSON()?.action}catch{}
+  if(req.url().includes('/vitra-agenda'))return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(agenda)});
   const isArea=req.url().includes('/vitra-areas');
   if(isArea&&action==='list')areaCalls++;
   if((serverFailure&&action==='me')||(areaFailure&&isArea))return route.fulfill({status:503,headers,contentType:'application/json',body:JSON.stringify({ok:false,message:'Servidor temporariamente indisponível'})});
@@ -339,6 +347,12 @@ try{
  assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_access_device_session_v1")),true,"Sessão persistente ausente após fechar o aplicativo");
  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('va-locked')),false);
  assert.equal(await page.evaluate(code=>groups.colh.includes(code)&&!groups.acomp.includes(code),moveCode),true,"Movimentação sincronizada deve ser restaurada offline");
+ await page.locator('.vag-kpi').tap();await page.locator('.vag-snapshot').waitFor({timeout:7000});
+ assert.equal(await page.locator('.vag-stage-21 .vag-task:disabled[aria-checked=true]').count(),1);
+ assert.equal(await page.locator('.vag-perm-toggle,.vag-task:enabled').count(),0);
+ assert.equal(await page.locator('#vag-week').inputValue(),monday);
+ await page.locator('.vag-back').tap();
+ console.log('PASSOU: site reaberto offline com calendário e conclusão, sem visita prévia ao módulo.');
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
   await page.locator('#vitraKpis [data-section="'+section+'"]').click();
   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
