@@ -483,7 +483,8 @@
     nav.setAttribute("role","button");nav.setAttribute("aria-label","Abrir calendário de poda");
     nav.innerHTML='<b><span class="vag-nav-icon">'+icon+'</span>CALENDÁRIO DE PODA</b>';
     nav.addEventListener("click",openAgenda);nav.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAgenda();}});
-    q("#cards")?.appendChild(nav);
+    const home=q('#cards [data-main="home"]');
+    if(home)home.after(nav);else q("#cards")?.appendChild(nav);
     const tile=document.createElement("button");
     tile.type="button";tile.className="vitra-kpi vag-kpi";tile.dataset.section="agenda";tile.setAttribute("aria-label","Abrir calendário de poda");tile.setAttribute("aria-pressed","false");
     tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Calendário de poda</strong><span>Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
