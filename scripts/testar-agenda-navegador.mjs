@@ -97,10 +97,11 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
   const css=e=>getComputedStyle(e);
   const bad=visible.filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+2}).map(e=>e.dataset.section);
-  return {bad,count:items.length,heights:items.map(e=>e.getBoundingClientRect().height),alignment:items.map(e=>Math.abs(center(e)-center(e.querySelector("small")))),icons:items.map(e=>Math.abs(center(e)-center(e.querySelector(".kpi-icon")))),tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,tileSub:getComputedStyle(sub).webkitTextFillColor,labels:items.map(e=>e.querySelector("small").textContent),title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),cardColors:items.map(e=>css(e.querySelector("small")).webkitTextFillColor)};
+  return {bad,count:items.length,heights:items.map(e=>e.getBoundingClientRect().height),alignment:items.map(e=>Math.abs(center(e)-center(e.querySelector("small")))),icons:items.map(e=>Math.abs(center(e)-center(e.querySelector(".kpi-icon")))),tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,tileSub:getComputedStyle(sub).webkitTextFillColor,labels:items.map(e=>e.querySelector("small").textContent),units:items.map(e=>[e.querySelector("strong").textContent,e.querySelector("div:not(.kpi-icon)>span").textContent]),title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),cardColors:items.map(e=>css(e.querySelector("small")).webkitTextFillColor)};
  });
  assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
  assert.equal(result.count,6);
+ assert(result.units.every(([n,u])=>Number(n)===1?(u==="área"||u==="avaliação"):(u==="áreas"||u==="avaliações")),"Concordância dos indicadores");
  assert(Math.max(...result.heights)-Math.min(...result.heights)<2,"Altura irregular "+width);
  assert(result.alignment.every(x=>x<2)&&result.icons.every(x=>x<2),"Cartões fora do centro "+width);
  assert(result.tileDelta<2&&result.tileSubDelta<2,"Calendário fora do centro "+width);

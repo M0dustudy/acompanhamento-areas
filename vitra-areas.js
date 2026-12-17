@@ -20,6 +20,8 @@ function updateCounters(){
    const count=String(areas.length);
    document.querySelectorAll('#vitraKpis .vitra-kpi[data-section="'+key+'"] strong').forEach(el=>{
      if(el.textContent!==count)el.textContent=count;
+     const label=el.nextElementSibling;
+     if(label?.tagName==="SPAN"){const unit=areas.length===1?"área":"áreas";if(label.textContent!==unit)label.textContent=unit;}
    });
    document.querySelectorAll('#cards [data-main="'+key+'"] .n').forEach(el=>{
      if(el.textContent!==count)el.textContent=count;
