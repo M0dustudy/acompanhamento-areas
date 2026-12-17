@@ -696,3 +696,8 @@
  .vitra-shell .vitra-desktop-header .sidebar-monogram{width:48px!important;height:48px!important;flex-basis:48px!important;font-size:31px!important}
  .vitra-shell .vitra-desktop-header .sidebar-logo strong{font-size:27px!important}
 }
+
+@media(min-width:901px){
+ .vitra-shell .vitra-sidebar #cards>.card[data-main].active:not([hidden]) .vitra-icon{filter:brightness(0)!important;opacity:.9!important;color:#133d2d!important}
+ .vitra-shell .vitra-sidebar #cards>.card.vag-nav.is-active:not([hidden]) .vag-nav-icon{color:#133d2d!important;opacity:1!important}
+}
