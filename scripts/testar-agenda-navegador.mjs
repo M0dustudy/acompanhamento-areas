@@ -91,6 +91,8 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
 
 async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  await page.setViewportSize({width,height:1000});
+ // O menu muda de pai pelo evento matchMedia; aguardar o estado efetivo antes de medir.
+ await page.waitForFunction(()=>{const brand=document.querySelector(".sidebar-logo"),account=document.querySelector(".va-account");const host=document.querySelector(innerWidth>900?".vitra-desktop-header":".vitra-sidebar");return !!host&&brand?.parentNode===host&&account?.parentNode===host});
  const result=await page.locator("#vitraKpis").evaluate(root=>{
   const b=root.getBoundingClientRect(),visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
   const items=visible.filter(el=>!el.classList.contains("vag-kpi"));
@@ -111,7 +113,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   const open=!!welcome;
   return {bad,geometry,viewport:document.documentElement.scrollWidth<=innerWidth+1,
    header:bg.includes("photo-1504279577054-acfeccf8fc52")&&bg.includes("gradient")&&bg.includes("data:image/svg+xml"),
-   noOverlap:innerWidth>900?brand.parentNode===header&&account.parentNode===header&&box(header).left===0&&Math.abs(box(header).right-innerWidth)<2&&box(sidebar).top===box(header).bottom&&Math.abs(box(sidebar).bottom-innerHeight)<2&&box(brand).right<box(account).left&&!brand.querySelector("strong").getClientRects().length:box(brand).right<box(account).left&&box(sidebar).height<=112&&box(sidebar).bottom<=b.top+1,
+   noOverlap:innerWidth>900?brand.parentNode===header&&account.parentNode===header&&box(header).left===0&&Math.abs(box(header).right-innerWidth)<2&&Math.abs(box(sidebar).top-box(header).bottom)<1&&Math.abs(box(sidebar).bottom-innerHeight)<2&&box(brand).right<box(account).left&&brand.querySelector("strong").textContent==="VITRA"&&brand.querySelector("strong").getClientRects().length>0&&box(brand).width>100:box(brand).right<box(account).left&&box(sidebar).height<=112&&box(sidebar).bottom<=b.top+1,
    tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:css(title).webkitTextFillColor,tileSub:css(sub).webkitTextFillColor,
    fullWidth:Math.abs(box(tile).width-b.width)<2,tileHeight:box(tile).height,title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),
    redundant:!!document.querySelector(".vitra-hero,.vitra-footer"),welcome:open?box(welcome).height:0,welcomeText:welcome?.innerText||"",
@@ -141,7 +143,12 @@ try{
  await page.locator(".vitra-desktop-header .va-account-toggle").click();
  assert(await page.locator("#va-mobile-access").isVisible());
  assert(await page.locator("#va-mobile-labels").isVisible());
- assert.equal(await page.locator("#cards .va-admin-nav:visible,#cards .vl-nav:visible,#cards .vag-nav:visible").count(),0);
+ assert.equal(await page.locator("#cards .va-admin-nav:visible,#cards .vl-nav:visible").count(),0);
+ assert.equal(await page.locator("#cards .vag-nav:visible").count(),1,"Calendário visível na lateral para administrador");
+ await page.locator(".vitra-desktop-header .va-account-toggle").click();
+ await page.locator("#cards .vag-nav").click();
+ assert(await page.locator("#panel .vag-module").isVisible(),"Calendário acessível pela lateral");
+ await page.evaluate(()=>showHome());
  await page.keyboard.press("Escape");
  await page.evaluate(()=>{ps("colh");ar="207B";latest();render();});
  assert.equal(await page.locator("#vitraKpis").isVisible(),false);
@@ -153,9 +160,19 @@ try{
  });
  assert(cards.ordered&&cards.aligned&&cards.outlined,"Painéis de área separados e verticais "+JSON.stringify(cards));
  console.log("DESKTOP_FIELD_VISUAL "+(await page.screenshot({type:"jpeg",quality:55})).toString("base64"));
+ const receipt=page.locator("#selectedArea .reception-column");
+ const tit=page.locator("#selectedArea .tit-column");
+ const layout=await page.evaluate(()=>{
+  const b=x=>x?.getBoundingClientRect(),a=document.querySelector(".recep-quality-layout>.vq-classification"),r=document.querySelector(".recep-quality-layout>.recep-quality-metrics"),t=document.querySelector(".vtp-overview-summary"),g=document.querySelector(".vtp-overview-chart");
+  return {reception:!!a&&!!r&&b(a).right+8<b(r).left&&Math.abs(b(a).top-b(r).top)<2,overview:!!t&&!!g&&b(t).right+8<b(g).left&&Math.abs(b(t).top-b(g).top)<2,main:b(document.querySelector(".vitra-main")).width};
+ });
+ assert(layout.reception&&layout.overview&&layout.main<=1240,"Conteúdo desktop agrupado e leitura próxima "+JSON.stringify(layout));
+ await receipt.scrollIntoViewIfNeeded();console.log("DESKTOP_RECEPTION_VISUAL "+(await receipt.screenshot({type:"jpeg",quality:65})).toString("base64"));
+ await tit.scrollIntoViewIfNeeded();console.log("DESKTOP_TITULACAO_VISUAL "+(await tit.screenshot({type:"jpeg",quality:65})).toString("base64"));
+
  await page.evaluate(()=>window.scrollTo(0,800));
  await page.waitForTimeout(150);
- assert(await page.evaluate(()=>{const s=document.querySelector(".vitra-sidebar").getBoundingClientRect(),h=document.querySelector(".vitra-desktop-header").getBoundingClientRect();return scrollY>0&&h.top===0&&s.top===h.bottom&&Math.abs(s.bottom-innerHeight)<2;}),"Cabeçalho e lateral contínuos ao rolar");
+ assert(await page.evaluate(()=>{const s=document.querySelector(".vitra-sidebar").getBoundingClientRect(),h=document.querySelector(".vitra-desktop-header").getBoundingClientRect();return scrollY>0&&h.top===0&&Math.abs(s.top-h.bottom)<1&&Math.abs(s.bottom-innerHeight)<2;}),"Cabeçalho e lateral contínuos ao rolar");
  await page.evaluate(()=>toggleStock());
  const stock=await page.locator(".stocklist").evaluate(list=>{
   const [a,b]=[...list.querySelectorAll(".stock-record-card")].map(x=>x.getBoundingClientRect());
@@ -167,7 +184,7 @@ try{
  await page.locator(".stock-record-card").first().click();
  assert(await page.locator(".stockgrid").isVisible(),"Detalhe de estoque acessível");
  await page.evaluate(()=>showHome());
- console.log("PASSOU: cabeçalho desktop de ponta a ponta, menu administrativo único, lateral fixa, Campo/Titulação/Recepção verticais, estoque em linhas e detalhe.");
+ console.log("PASSOU: marca VITRA e cabeçalho, calendário na lateral, painéis independentes, classificação e Brix próximos, média e gráfico juntos, estoque em linhas e detalhe.");
  await page.setViewportSize({width:360,height:900});
  await page.evaluate(()=>{
   const code="207B",section=Object.keys(groups).find(k=>groups[k].includes(code));
