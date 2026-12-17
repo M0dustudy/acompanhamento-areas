@@ -1608,3 +1608,71 @@ html.va-no-reception .reception-column{display:none!important}
  .vitra-shell .vitra-sidebar #cards>.card[data-main].active:not([hidden]) .vitra-icon{filter:brightness(0)!important;opacity:.9!important;color:#133d2d!important}
  .vitra-shell .vitra-sidebar #cards>.card.vag-nav.is-active:not([hidden]) .vag-nav-icon{color:#133d2d!important;opacity:1!important}
 }
+
+/* VITRA — identidade visual aprovada, adaptada ao site móvel e ao APK. */
+@media(max-width:900px){
+ .vitra-shell{
+  min-height:100vh!important;background-color:#ccdcca!important;
+  background-image:
+   radial-gradient(ellipse 11px 5px at 42px 26px,transparent 76%,#356b5033 82%,#356b5033 92%,transparent 100%),
+   radial-gradient(circle at 27px 40px,transparent 4px,#356b5033 4.5px,#356b5033 5.4px,transparent 6px),
+   radial-gradient(circle at 40px 40px,transparent 4px,#356b5033 4.5px,#356b5033 5.4px,transparent 6px),
+   radial-gradient(circle at 53px 40px,transparent 4px,#356b5033 4.5px,#356b5033 5.4px,transparent 6px),
+   radial-gradient(circle at 33.5px 51px,transparent 4px,#356b5033 4.5px,#356b5033 5.4px,transparent 6px),
+   radial-gradient(circle at 46.5px 51px,transparent 4px,#356b5033 4.5px,#356b5033 5.4px,transparent 6px),
+   radial-gradient(circle at 40px 62px,transparent 4px,#356b5033 4.5px,#356b5033 5.4px,transparent 6px),
+   repeating-linear-gradient(125deg,transparent 0 101px,#59836920 102px,transparent 103px 204px),
+   radial-gradient(ellipse at 100% 12%,#e9e5cb 0%,transparent 60%),
+   linear-gradient(135deg,#c6d8c6,#dbe7d2 52%,#c2d8c8)!important;
+  background-size:164px 152px,164px 152px,164px 152px,164px 152px,164px 152px,164px 152px,164px 152px,auto,auto,auto!important;
+  background-position:0 26px,0 26px,0 26px,0 26px,0 26px,0 26px,0 26px,center,center,center!important;
+  background-attachment:scroll!important;
+ }
+ .vitra-shell .vitra-sidebar{
+  --desk-photo:url("https://images.unsplash.com/photo-1504279577054-acfeccf8fc52?auto=format&fit=crop&w=1900&q=85");
+  --desk-photo-fallback:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20440%20112%22%20preserveAspectRatio%3D%22xMidYMid%20slice%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22sky%22%20x2%3D%220.9%22%20y2%3D%220.4%22%3E%3Cstop%20stop-color%3D%22%230b3929%22%2F%3E%3Cstop%20offset%3D%22.7%22%20stop-color%3D%22%23426a51%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%239b9459%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23sky)%22%20d%3D%22M0%200h440v112H0z%22%2F%3E%3Ccircle%20cx%3D%22283%22%20cy%3D%2236%22%20r%3D%2220%22%20fill%3D%22%23e7d094%22%20opacity%3D%22.52%22%2F%3E%3Cpath%20fill%3D%22%234e7857%22%20d%3D%22M0%2037Q80%2033%20133%2057T302%2045T440%2026V112H0Z%22%2F%3E%3Cpath%20fill%3D%22%2321563f%22%20d%3D%22M0%2091Q158%2019%20275%2061T440%2037V112H0Z%22%2F%3E%3Cpath%20fill%3D%22%23173e31%22%20d%3D%22M0%2049Q164%20110%20312%2068T440%2056V112H0Z%22%2F%3E%3Cpath%20stroke%3D%22%2390ab71%22%20fill%3D%22none%22%20opacity%3D%22.6%22%20stroke-width%3D%221.7%22%20d%3D%22M225%2083l-122%2029m133-32-64%2032m77-33-12%2033m23-36%2048%2036m-34-39%20101%2039m-86-43%20150%2039M308%2064l132%2017M332%2057l108%206%22%2F%3E%3C%2Fsvg%3E");
+  min-height:clamp(94px,24vw,110px)!important;background-color:#254c38!important;
+  background-image:linear-gradient(90deg,#092e24e6 0%,#103e3099 39%,#0b35241a 72%,#092f2673 100%),linear-gradient(0deg,#092c235e,transparent 40%),var(--desk-photo),var(--desk-photo-fallback)!important;
+  background-size:cover,cover,cover,cover!important;background-position:center,center,center 54%,center!important;background-repeat:no-repeat!important;
+  border-bottom:2px solid #c7ac70!important;box-shadow:0 4px 13px #1a3d2a2b!important;
+ }
+ .vitra-shell .vitra-sidebar .sidebar-logo{max-width:calc(100% - min(35vw,180px) - 9px)!important;width:max-content!important;gap:9px!important;align-items:center!important;text-shadow:0 1px 5px #082e24aa}
+ .vitra-shell .vitra-sidebar .sidebar-logo>div{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:3px!important;min-width:0!important}
+ .vitra-shell .vitra-sidebar .sidebar-logo strong{font-size:clamp(25px,7vw,32px)!important;line-height:1.06!important;letter-spacing:.13em!important}
+ .vitra-shell .vitra-sidebar .sidebar-logo small{display:block!important;font-size:clamp(9px,2.3vw,11px)!important;line-height:1.22!important;letter-spacing:.005em!important;color:#fff4d9!important;font-weight:600!important;max-width:clamp(112px,34vw,180px)!important;margin:0!important;white-space:normal!important}
+ .vitra-shell .vitra-sidebar .sidebar-monogram{width:42px!important;height:48px!important;flex-basis:42px!important;border-radius:12px!important;background:linear-gradient(145deg,#f5e8bc,#d3ad61)!important;box-shadow:0 3px 12px #08251855!important;text-shadow:none}
+ .vitra-shell .vitra-sidebar .va-account-toggle{background:#102f26e6!important;border:1px solid #e2d0a17a!important;border-radius:12px!important;box-shadow:0 2px 9px #0a2c254c!important}
+ .vitra-shell .vitra-sidebar .va-account-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .vitra-shell .vitra-main{background:transparent!important;padding:13px clamp(10px,3.3vw,23px) 28px!important}
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active){background:linear-gradient(138deg,#fffcf1 0%,var(--tile-tint) 100%)!important;border:1px solid #a6bca9!important;border-top:3px solid var(--tile-ink)!important;box-shadow:0 5px 12px #153e2920,inset 0 1px #ffffffb0!important;border-radius:14px!important}
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi).is-active{background:linear-gradient(125deg,#175b3e,#246849)!important;border:1px solid #175b3e!important;border-top:3px solid #d6e6ca!important;box-shadow:0 3px 10px #224b2f33!important;border-radius:14px!important}
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi) .kpi-icon{border:1px solid color-mix(in srgb,var(--tile-ink) 21%,transparent)!important}
+ .vitra-shell .vitra-main #vitraKpis>.vag-kpi{background:linear-gradient(108deg,#153f2c,#28714c)!important;border:1px solid #739a72!important;box-shadow:0 4px 12px #1b422b2d!important;border-radius:12px!important}
+ .vitra-shell .vitra-main #vitraKpis>.vag-kpi.is-active{background:linear-gradient(110deg,#17593e,#246849)!important;box-shadow:0 0 0 2px #9cbd98!important}
+ .vitra-main .vitra-home .home-welcome{background:linear-gradient(100deg,#153f2c,#275842)!important;border:1px solid #73936d!important;box-shadow:0 4px 10px #1b422b21!important;border-radius:12px!important}
+ .vitra-main #panel:has(.workspace-title),.vitra-main #panel:has(.vag-module),.vitra-main #panel:has(.stockpanel){background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important;margin:0!important;border-radius:0!important}
+ .vitra-main #panel .workspace-title{background:linear-gradient(108deg,#faf7e9,#e9f0de)!important;border:1px solid #a4bba2!important;border-left:4px solid #37714b!important;box-shadow:0 3px 9px #244d3017!important;border-radius:12px!important;padding:12px!important;margin:0 0 12px!important}
+ .vitra-main #panel .workspace-search .searchbar{background:#fffdf5!important;border-color:#b6cbb2!important}
+ .vitra-main #panel #selectedArea>.premium-area-card{background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible!important;gap:10px!important}
+ .vitra-main #panel #selectedArea>.premium-area-card>.area-identity{background:linear-gradient(110deg,#fcf8e9,#e7eedc)!important;border:1px solid #a8bba2!important;box-shadow:0 4px 11px #284c341b!important;border-radius:13px!important}
+ .vitra-main #panel #selectedArea>.premium-area-card>.area-information{background:transparent!important;gap:10px!important}
+ .vitra-main #panel #selectedArea>.premium-area-card>.area-information>.area-column{background:#faf8f0!important;border:1px solid #a9bca7!important;border-radius:13px!important;box-shadow:0 4px 12px #294b351c!important;overflow:hidden;padding:12px!important}
+ .vitra-main #panel .premium-area-card .area-column>h3{min-height:37px!important;border-radius:9px!important;border:0!important;font-size:13px!important;letter-spacing:.035em!important;box-shadow:0 2px 4px #25432c13!important}
+ .vitra-main #panel .premium-area-card .field-column>h3{background:linear-gradient(105deg,#205b3b,#39764c)!important;color:#fff!important}
+ .vitra-main #panel .premium-area-card .tit-column>h3{background:linear-gradient(105deg,#304e69,#496c89)!important;color:#fff!important}
+ .vitra-main #panel .premium-area-card .reception-column>h3{background:linear-gradient(105deg,#79521f,#9a7138)!important;color:#fff!important}
+ .vitra-main #panel .vq-classification{background:#fffdf5!important;border-color:#c1ceba!important;box-shadow:0 1px 5px #23452c0c!important}
+ .vitra-main #panel .vq-classification .vq-class-track{background:#e0e9d9!important;height:6px}
+ .vitra-main #panel .vq-classification .vq-class-track i{background:linear-gradient(90deg,#43734b,#2f6747)!important}
+ .vitra-main #panel .recep-brix-row{background:#fffdf5!important;border-color:#d2deca!important}
+ .vitra-main #panel .vtp{background:#e9efed!important;border-color:#bdcec6!important}
+ .vitra-main #panel .vtp .vtp-view{background:#f5f5ec!important;border-color:#bed0c5!important}
+ .vitra-main #panel .vtp .vtp-navigation{border-bottom-color:#b7cbbf!important}
+ .vitra-main #panel .stockpanel{background:#e8efe3!important;border-color:#a6bda5!important}
+ .vitra-main #panel .stocklist button.stock-record-card{background:linear-gradient(100deg,#fffdf4,#f0f4e8)!important;border-top-color:#b4c7af!important;border-bottom-color:#b4c7af!important;border-right-color:#b4c7af!important;box-shadow:0 3px 9px #254a3218!important;border-radius:12px!important}
+ .vitra-main #panel .stockgrid>.stockbox,.vitra-main #panel .premium-external-card,.vitra-main #panel .vag-module{background:#faf8f0!important;border-color:#b4c9b4!important}
+}
+@media(max-width:355px){
+ .vitra-shell .vitra-sidebar .sidebar-logo{max-width:calc(100% - 78px)!important;gap:8px!important}
+ .vitra-shell .vitra-sidebar .sidebar-monogram{width:38px!important;height:44px!important;flex-basis:38px!important}
+}
