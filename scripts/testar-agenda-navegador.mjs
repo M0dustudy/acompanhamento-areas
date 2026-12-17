@@ -152,6 +152,7 @@ try{
   return {ordered:f.bottom<t.top&&t.bottom<r.top,aligned:Math.abs(f.left-t.left)<2&&Math.abs(t.left-r.left)<2,outlined:styles.every(x=>parseFloat(x.borderTopWidth)>=1&&x.backgroundColor==="rgb(255, 255, 255)")};
  });
  assert(cards.ordered&&cards.aligned&&cards.outlined,"Painéis de área separados e verticais "+JSON.stringify(cards));
+ console.log("DESKTOP_FIELD_VISUAL "+(await page.screenshot({type:"jpeg",quality:55})).toString("base64"));
  await page.evaluate(()=>window.scrollTo(0,800));
  await page.waitForTimeout(150);
  assert(await page.evaluate(()=>{const s=document.querySelector(".vitra-sidebar").getBoundingClientRect(),h=document.querySelector(".vitra-desktop-header").getBoundingClientRect();return scrollY>0&&h.top===0&&s.top===h.bottom&&Math.abs(s.bottom-innerHeight)<2;}),"Cabeçalho e lateral contínuos ao rolar");
@@ -162,6 +163,7 @@ try{
   return {vertical:b.top>a.bottom&&Math.abs(a.left-b.left)<2,compact:a.height<125,border:parseFloat(getComputedStyle(c).borderLeftWidth)>=4};
  });
  assert(stock.vertical&&stock.compact&&stock.border,"Lista de estoque por linha "+JSON.stringify(stock));
+ console.log("DESKTOP_STOCK_VISUAL "+(await page.screenshot({type:"jpeg",quality:55})).toString("base64"));
  await page.locator(".stock-record-card").first().click();
  assert(await page.locator(".stockgrid").isVisible(),"Detalhe de estoque acessível");
  await page.evaluate(()=>showHome());
