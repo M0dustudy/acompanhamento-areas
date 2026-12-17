@@ -121,7 +121,15 @@ try{
  await member.page.locator(".vag-stage-21 .vag-task").first().click();await member.page.locator(".vag-state-done").waitFor();
  await master.page.locator(".vag-refresh").click();await master.page.locator(".vag-state-done").waitFor();
  assert.equal(await master.page.locator(".vag-stage-21 .vag-task").first().getAttribute("aria-checked"),"true");
- assert((await master.page.locator(".vag-completed").first().textContent()).includes("Colaborador"));
+ assert.equal(await master.page.locator(".vag-completed .vag-row-state").first().innerText(),"Concluída");
+ assert(!(await master.page.locator(".vag-completed").first().innerText()).includes("Colaborador"));
+ assert.equal(await master.page.locator(".vag-source").count(),0);
+ assert((await master.page.locator(".vag-head").innerText()).includes("Programação de campo"));
+ assert((await master.page.locator(".vag-head").innerText()).includes("Calendário de poda · 14/12/2026"));
+ const rowHeights=await master.page.locator(".vag-stage-21 .vag-task").evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().height));
+ assert(Math.max(...rowHeights)-Math.min(...rowHeights)<=2,"Linhas concluídas e pendentes devem ter a mesma altura");
+ const cleanShot=await master.page.locator(".vag-stage-21").screenshot({type:"jpeg",quality:45});console.log("CLEAN_COMPLETED_VISUAL_412 "+cleanShot.toString("base64"));
+
  await master.page.locator(".vag-stage-21 .vag-task").first().tap();await master.page.waitForFunction(()=>!document.querySelector(".vag-state-done"));
  await member.page.locator(".vag-refresh").click();await member.page.waitForFunction(()=>!document.querySelector(".vag-state-done"));
 
