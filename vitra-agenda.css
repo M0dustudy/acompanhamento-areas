@@ -236,3 +236,33 @@
 .vitra-main .vitra-home .home-welcome p{font-size:12px!important;line-height:1.45!important;margin:0!important}
 @media(max-width:720px){.vitra-main .vitra-home .home-welcome{padding:14px 16px!important;border-radius:16px!important}.vitra-main .panel:has(.vitra-home){margin-top:12px!important}}
 @media(max-width:380px){.vitra-main .vitra-home .home-welcome{padding:13px 14px!important}}
+
+/* Refinamento incremental aprovado: fotografia preservada, título de uma linha e faixa institucional. */
+.vitra-main .vitra-hero{min-height:142px!important;padding:21px clamp(19px,3vw,32px)!important;margin-bottom:12px!important;border-radius:18px!important;box-shadow:0 5px 18px #123b231b!important}
+.vitra-main .vitra-hero .hero-content{min-width:0;flex:1;max-width:100%}
+.vitra-main .vitra-hero .hero-eyebrow{font-size:clamp(8px,.87vw,11px)!important;line-height:1.4!important;letter-spacing:.09em!important;white-space:nowrap;max-width:100%!important}
+.vitra-main .vitra-hero h1{font-size:clamp(21px,3vw,36px)!important;font-weight:780!important;line-height:1.18!important;letter-spacing:-.035em!important;white-space:nowrap;max-width:100%!important;margin:7px 0 0!important;text-wrap:nowrap}
+.vitra-main .vitra-hero .hero-seal{width:86px;height:86px;flex:0 0 86px}
+#vitraKpis>.vitra-kpi:not(.vag-kpi){box-shadow:0 2px 6px #173c290b!important;border-color:#dfe8e1!important;transition:background .16s ease,box-shadow .16s ease,border-color .16s ease}
+#vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active)[data-section="acomp"]>.kpi-icon{background:#e6f1e9!important;color:#286b48!important}
+#vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active)[data-section="colh"]>.kpi-icon{background:#f6edda!important;color:#8b672d!important}
+#vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active)[data-section="pausa"]>.kpi-icon{background:#f8efdf!important;color:#8b6428!important}
+#vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active)[data-section="fim"]>.kpi-icon{background:#e7efeb!important;color:#487567!important}
+#vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active)[data-section="stock"]>.kpi-icon{background:#e7eff6!important;color:#386781!important}
+#vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active)[data-section="external-reception"]>.kpi-icon{background:#e9efea!important;color:#466658!important}
+#vitraKpis>.vitra-kpi:not(.vag-kpi)>.kpi-icon .vitra-icon{color:inherit!important}
+.vitra-main .vitra-home .home-welcome{min-height:46px!important;padding:11px 16px!important;align-items:center!important;justify-content:center!important;text-align:center!important;border-radius:14px!important;box-shadow:0 2px 9px #133a2414!important}
+.vitra-main .vitra-home .home-welcome::after{content:none!important;display:none!important}
+.vitra-main .vitra-home .home-welcome h2{margin:0!important;padding:0!important;max-width:100%!important;font-size:clamp(15px,1.6vw,20px)!important;font-weight:720!important;line-height:1.25!important;letter-spacing:-.015em!important;white-space:nowrap;text-wrap:nowrap;color:#fff!important}
+@media(max-width:900px){
+ .vitra-main .vitra-hero{min-height:114px!important;padding:16px 18px!important}
+ .vitra-main .vitra-hero .hero-seal{display:none!important}
+ .vitra-main .vitra-hero h1{font-size:clamp(20px,4.8vw,29px)!important}
+}
+@media(max-width:380px){
+ .vitra-main .vitra-hero{min-height:108px!important;padding:14px 15px!important}
+ .vitra-main .vitra-hero .hero-eyebrow{letter-spacing:.065em!important;font-size:8px!important}
+ .vitra-main .vitra-hero h1{font-size:clamp(19px,5.7vw,21px)!important}
+ .vitra-main .vitra-home .home-welcome{padding:10px 12px!important}
+}
+@media(prefers-reduced-motion:reduce){#vitraKpis>.vitra-kpi:not(.vag-kpi){transition:none!important}}
