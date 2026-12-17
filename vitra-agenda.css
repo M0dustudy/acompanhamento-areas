@@ -189,8 +189,8 @@
 
 /* Painel. Rótulo e símbolo formam um único título sobre o total. */
 #vitraKpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:clamp(12px,1.3vw,20px)!important;align-items:stretch;margin:0 0 16px!important;grid-auto-flow:row}
-#vitraKpis>.vitra-kpi[hidden]{display:none!important}
-#vitraKpis>.vitra-kpi:not(.vag-kpi){
+.vitra-main #vitraKpis>.vitra-kpi[hidden]{display:none!important}
+#vitraKpis>.vitra-kpi:not(.vag-kpi):where(:not([hidden])){
  --tile-ink:#256348;--tile-tint:#e6f3ea;
  display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:12px!important;
  min-height:clamp(127px,10.4vw,164px)!important;padding:16px 10px!important;border-radius:18px!important;
