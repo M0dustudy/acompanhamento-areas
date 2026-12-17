@@ -252,6 +252,7 @@
 #vitraKpis>.vitra-kpi:not(.vag-kpi):not(.is-active)[data-section="external-reception"]>.kpi-icon{background:#e9efea!important;color:#466658!important}
 #vitraKpis>.vitra-kpi:not(.vag-kpi)>.kpi-icon .vitra-icon{color:inherit!important}
 .vitra-main .vitra-home .home-welcome{min-height:46px!important;padding:11px 16px!important;align-items:center!important;justify-content:center!important;text-align:center!important;border-radius:14px!important;box-shadow:0 2px 9px #133a2414!important}
+.vitra-main .vitra-home .home-welcome::after{content:none!important;display:none!important}
 .vitra-main .vitra-home .home-welcome h2{margin:0!important;padding:0!important;max-width:100%!important;font-size:clamp(15px,1.6vw,20px)!important;font-weight:720!important;line-height:1.25!important;letter-spacing:-.015em!important;white-space:nowrap;text-wrap:nowrap;color:#fff!important}
 @media(max-width:900px){
  .vitra-main .vitra-hero{min-height:114px!important;padding:16px 18px!important}
