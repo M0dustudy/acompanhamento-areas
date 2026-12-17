@@ -1,3 +1,121 @@
+/* VITRA — agenda de pré-colheita; dados e conclusões exclusivamente no servidor. */
+(() => {
+ "use strict";
+ const stages=[21,14,7];
+ const icon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 5-5"/></svg>';
+ const iso=s=>typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+"T00:00:00Z").toISOString().slice(0,10)===s;
+ function plus(s,days){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+ const isMonday=s=>iso(s)&&new Date(s+"T00:00:00Z").getUTCDay()===1;
+ const br=s=>iso(s)?s.slice(8)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"—";
+ const short=s=>iso(s)?s.slice(8)+"/"+s.slice(5,7):"—";
+ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const stamp=s=>s?new Date(s).toLocaleString("pt-BR",{timeZone:"America/Recife",dateStyle:"short",timeStyle:"short"}):"";
+ const pad=n=>String(n).padStart(2,"0");
+ const makeKey=(id,stage)=>id+":"+stage;
+ function validate(data){
+  const c=data?.calendar,cycles=data?.cycles,checks=data?.checks;
+  if(!c||!isMonday(c.first_week)||!isMonday(c.last_harvest)||c.last_harvest<=c.first_week||!isMonday(data.current_week)||!Array.isArray(cycles)||cycles.length!==c.area_count||!Array.isArray(checks))throw Error("Calendário incompleto. Nenhuma programação será exibida.");
+  const ids=new Set(),cycleKeys=new Set();
+  for(const x of cycles){
+   const key=x.area+":"+x.pruning_date;
+   if(typeof x.id!=="string"||x.calendar_id!==c.id||ids.has(x.id)||cycleKeys.has(key)||!/^\d{3}[AB]$/.test(x.area)||!x.variety||!isMonday(x.pruning_date)||!isMonday(x.harvest_date)||![112,119,126,133,140].includes(x.cycle_days)||plus(x.pruning_date,x.cycle_days)!==x.harvest_date||x.harvest_date>c.last_harvest)throw Error("Divergência na programação. Consulte o calendário original.");
+   ids.add(x.id);cycleKeys.add(key);
+  }
+  const keys=new Set();
+  for(const x of checks){const key=makeKey(x.cycle_id,x.stage);if(!ids.has(x.cycle_id)||!stages.includes(x.stage)||typeof x.completed!=="boolean"||keys.has(key))throw Error("Divergência na conferência de conclusões.");keys.add(key);}
+  return data;
+ }
+ function groupsFor(cycles,week){return stages.map(stage=>({stage,harvest:plus(week,stage),rows:cycles.filter(x=>x.harvest_date===plus(week,stage)).sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}))}));}
+ let disposer=null;
+ function unmount(){if(disposer)disposer();disposer=null;}
+ function mount({api,canAccess,canAction,back,host}){
+  unmount();
+  const root=document.createElement("section");root.className="vag-module";root.setAttribute("aria-label","Agenda pré-colheita");
+  host.replaceChildren(root);
+  let active=true, data=null, week="", pending=false, busyKey="", message="", isError=false, timer=null, revision=0;
+  const alive=()=>active&&root.isConnected;
+  function destroy(){active=false;clearInterval(timer);window.removeEventListener("offline",offline);document.removeEventListener("visibilitychange",visibility);if(root.isConnected)root.replaceChildren();}
+  disposer=destroy;
+  function offline(){if(!alive())return;unmount();back();}
+  window.addEventListener("offline",offline);
+  function visibility(){if(!document.hidden&&alive())refresh();}
+  document.addEventListener("visibilitychange",visibility);
+  const notice=(s,error=false)=>{message=s;isError=error;const n=root.querySelector(".vag-notice");if(n){n.textContent=s;n.classList.toggle("vag-error",error);n.hidden=!s;}};
+  const safeError=e=>e?.message||"Não foi possível sincronizar a agenda.";
+  function header(){return '<div class="vag-head"><div class="vag-headtext"><span class="vag-symbol">'+icon+'</span><div><h2>Agenda pré-colheita</h2><p>Avaliações semanais de campo</p></div></div><button type="button" class="vag-back">Voltar</button></div>';}
+  function wireBack(){root.querySelector(".vag-back")?.addEventListener("click",()=>{unmount();back();});}
+  function loading(){root.innerHTML=header()+'<div class="vag-loading" role="status">Consultando calendário e conclusões…</div>';wireBack();}
+  function failed(e){data=null;root.innerHTML=header()+'<div class="vag-errorbox" role="alert">'+esc(safeError(e))+'<button type="button" class="vag-retry">Tentar novamente</button></div>';wireBack();root.querySelector(".vag-retry")?.addEventListener("click",()=>refresh(true));}
+  function labelWeek(w){return br(w)+" a "+br(plus(w,6));}
+  function compactWeek(w){const end=plus(w,6);return w.slice(0,7)===end.slice(0,7)?w.slice(8)+"–"+br(end):w.slice(0,4)===end.slice(0,4)?short(w)+"–"+br(end):short(w)+"/"+w.slice(2,4)+"–"+short(end)+"/"+end.slice(2,4);}
+  function render(){
+   if(!alive()||!data)return;
+   const c=data.calendar, current=data.current_week, last=plus(c.last_harvest,-7), covered=week>=c.first_week&&week<=last;
+   const weeks=[];for(let w=c.first_week;w<=last&&weeks.length<520;w=plus(w,7))weeks.push(w);
+   if(!weeks.includes(week))weeks.push(week);weeks.sort();
+   const marks=new Map(data.checks.map(x=>[makeKey(x.cycle_id,x.stage),x]));
+   const groups=covered?groupsFor(data.cycles,week):[];
+   const total=groups.reduce((n,g)=>n+g.rows.length,0);
+   const done=groups.reduce((n,g)=>n+g.rows.filter(x=>marks.get(makeKey(x.id,g.stage))?.completed===true).length,0);
+   const edit=data.can_edit===true&&canAction("agenda_complete")===true&&week<=current&&covered;
+   const row=(x,g)=>{
+    const key=makeKey(x.id,g.stage), mark=marks.get(key), checked=mark?.completed===true, disabled=!edit||Boolean(busyKey);
+    return '<div class="vag-row'+(checked?' vag-completed':'')+'"><div class="vag-row-main"><label class="vag-check"><input type="checkbox" data-cycle="'+esc(x.id)+'" data-stage="'+g.stage+'" aria-label="'+esc(x.area+' '+x.variety+', '+g.stage+' dias')+'" '+(checked?'checked ':'')+(disabled?'disabled':'')+'><span class="vag-box" aria-hidden="true"></span></label><div class="vag-identity"><strong>'+esc(x.area)+'</strong><span>'+esc(x.variety)+'</span></div></div><div class="vag-date"><small>Poda</small><strong>'+br(x.pruning_date)+'</strong></div><div class="vag-row-state"><span class="vag-state '+(checked?'vag-state-done':week>current?'vag-state-future':'')+'">'+(key===busyKey?'Salvando…':checked?'Concluída':week>current?'Programada':'Pendente')+'</span>'+(checked&&mark.changed_at?'<small title="'+esc(stamp(mark.changed_at))+'">'+esc(mark.actor_name||"")+' · '+esc(stamp(mark.changed_at))+'</small>':'')+'</div></div>';
+   };
+   const sections=groups.map(g=>{
+    const n=g.rows.filter(x=>marks.get(makeKey(x.id,g.stage))?.completed===true).length;
+    return '<section class="vag-stage vag-stage-'+g.stage+'"><div class="vag-stage-head"><div class="vag-stage-title"><span class="vag-stage-days">'+pad(g.stage)+'</span><div><h3>Dias antes da colheita</h3><p>Previsão: <strong>'+br(g.harvest)+'</strong></p></div></div><span class="vag-stage-total">'+n+' / '+g.rows.length+'</span></div><div class="vag-rows">'+(g.rows.map(x=>row(x,g)).join("")||'<p class="vag-empty">Nenhuma área programada neste grupo.</p>')+'</div></section>';
+   }).join("");
+   const percent=total?Math.round(done/total*100):0;
+   root.innerHTML=header()+'<div class="vag-top"><div class="vag-week"><div class="vag-week-label"><label for="vag-week">Semana de avaliação</label><span class="vag-week-tag">'+(week===current?'Semana atual':week>current?'Próxima programação':'Histórico')+'</span></div><div class="vag-week-controls"><button type="button" class="vag-prev" aria-label="Semana anterior" '+(week<=c.first_week?'disabled':'')+'>‹</button><select id="vag-week" aria-label="Semana de avaliação">'+weeks.map(w=>'<option value="'+w+'" '+(w===week?'selected':'')+'>'+esc(compactWeek(w))+'</option>').join("")+'</select><button type="button" class="vag-next" aria-label="Próxima semana" '+(week>=last?'disabled':'')+'>›</button></div><div class="vag-week-actions"><button type="button" class="vag-today" '+(current===week?'disabled':'')+'>Semana atual</button><button type="button" class="vag-refresh">Atualizar</button><button type="button" class="vag-copy" '+(!covered?'disabled':'')+'>Copiar para WhatsApp</button></div></div><div class="vag-summary"><div class="vag-summary-head"><div><small>Concluídas nesta semana</small><strong>'+done+' <em>/ '+total+'</em></strong></div><span>'+percent+'%</span></div><div class="vag-progress" role="progressbar" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+percent+'%"></div></div><small>'+(total-done)+' pendentes</small></div></div><div class="vag-notice'+(isError?' vag-error':'')+'" role="status" '+(!message?'hidden':'')+'>'+esc(message)+'</div>'+
+   (!covered?'<div class="vag-errorbox">Não há cobertura validada para esta semana. Envie um calendário atualizado antes de gerar novas previsões.</div>':(week>current?'<div class="vag-info">Semana futura: consulta antecipada; a marcação fica disponível na semana correspondente.</div>':(!edit?'<div class="vag-info">Somente visualização. As conclusões são registradas por usuários autorizados.</div>':''))+sections)+
+   '<footer class="vag-source">Fonte: '+esc(c.source_file)+' · revisão '+br(c.published_on)+' · '+c.area_count+' programações verificadas. As datas são previsões; concluir uma avaliação não altera a situação de colheita.</footer>';
+   wireBack();
+   function choose(w){if(busyKey)return;week=w;message="";render();}
+   root.querySelector("#vag-week").addEventListener("change",e=>choose(e.target.value));
+   root.querySelector(".vag-prev").addEventListener("click",()=>choose(week>last?last:plus(week,-7)));
+   root.querySelector(".vag-next").addEventListener("click",()=>choose(week<c.first_week?c.first_week:plus(week,7)));
+   root.querySelector(".vag-today").addEventListener("click",()=>choose(current));
+   root.querySelector(".vag-refresh").addEventListener("click",()=>refresh());
+   root.querySelector(".vag-copy").addEventListener("click",async()=>{
+    const txt=["🍇 PROGRAMAÇÃO PRÉ-COLHEITA","📅 "+labelWeek(week),"",...groups.flatMap(g=>[(g.stage===21?"🔵":g.stage===14?"🟠":"🟢")+" "+pad(g.stage)+" DIAS","Colheita: "+br(g.harvest),"",...(g.rows.length?g.rows.map(x=>x.area+"  |  "+x.variety):["Sem áreas programadas"]), ""]),"📋 TOTAL: "+pad(total)+" ÁREAS"].join("\n");
+    try{await navigator.clipboard.writeText(txt);notice("Programação copiada.");}catch{const ta=document.createElement("textarea");ta.value=txt;ta.setAttribute("aria-label","Programação copiável");ta.style.cssText="position:fixed;left:12px;top:20%;width:calc(100% - 24px);height:60%;z-index:10000;background:white;color:#17251c;padding:12px";document.body.appendChild(ta);ta.focus();ta.select();if(document.execCommand("copy")){ta.remove();notice("Programação copiada.");}else{ta.addEventListener("blur",()=>ta.remove(),{once:true});notice("Selecione e copie o texto.");}}
+   });
+   root.querySelectorAll("input[data-cycle]").forEach(input=>input.addEventListener("change",async()=>{
+    if(!alive()||!edit||busyKey)return;
+    const id=input.dataset.cycle,stage=Number(input.dataset.stage),value=input.checked;
+    busyKey=makeKey(id,stage);revision++;message="";render();
+    try{
+     const r=await api({action:"set",cycle_id:id,stage,completed:value});
+     if(!alive())return;
+     if(r?.check?.cycle_id!==id||r.check.stage!==stage||r.check.completed!==value)throw Error("A gravação não foi confirmada.");
+     data={...data,checks:[...data.checks.filter(x=>makeKey(x.cycle_id,x.stage)!==busyKey),r.check]};
+     message=value?"Avaliação concluída.":"Avaliação reaberta.";isError=false;
+    }catch(e){if(!alive())return;if(e?.status===401||e?.status===403){failed(e);return;}message=safeError(e);isError=true;}
+    finally{busyKey="";if(alive()&&data){render();refresh();}}
+   }));
+  }
+  async function refresh(force=false){
+   if(!alive()||pending||busyKey)return;
+   if(!canAccess()){unmount();back();return;}
+   pending=true;const requestRevision=revision;
+   if(!data)loading();
+   try{
+    const next=validate(await api({action:"list"}));
+    if(!alive()||!canAccess()||requestRevision!==revision)return;
+    if(!week||week===data?.current_week)week=next.current_week;
+    data=next;render();
+   }catch(e){if(alive()&&requestRevision===revision)failed(e);}
+   finally{pending=false;}
+  }
+  loading();refresh();
+  timer=setInterval(()=>{if(!alive()){destroy();return;}if(!document.hidden)refresh();},30000);
+ }
+ window.VITRA_AGENDA={mount,unmount,icon,groupsFor,validate,plus};
+ window.addEventListener("vitra:logout",unmount);
+})();
+
+/* Fim do módulo Agenda. Distribuído neste arquivo para o Android já instalado. */
 /* VITRA | Autenticação por usuário, controle administrativo e histórico de acessos.
    Nenhuma senha, hash secreto ou chave privilegiada é enviada ao navegador.
    O servidor deve validar TODAS as ações de administrador. */
@@ -176,8 +294,8 @@
     q("#cards")?.appendChild(nav);
     const tile=document.createElement("button");
     tile.type="button";tile.className="vitra-kpi vag-kpi";tile.dataset.section="agenda";tile.setAttribute("aria-label","Abrir agenda pré-colheita");tile.setAttribute("aria-pressed","false");
-    tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div><small>AGENDA SEMANAL</small><strong class="vag-kpi-title">Pré-colheita</strong><span>21 · 14 · 07 dias</span></div>';
-    tile.addEventListener("click",openAgenda);q("#vitraKpis")?.appendChild(tile);
+    tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Agenda pré-colheita</strong><span>21, 14 e 07 dias · Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
+    tile.addEventListener("click",openAgenda);q("#vitraKpis")?.prepend(tile);
   }
   async function submitLogin(ev) {
     ev.preventDefault();
@@ -254,6 +372,7 @@
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      (canAgenda()?'<button type="button" id="va-mobile-agenda">Agenda pré-colheita</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -266,6 +385,7 @@
       account.open = false;
       openManagement();
     });
+    q("#va-mobile-agenda", account)?.addEventListener("click", () => {account.open=false;openAgenda();});
     q("#va-mobile-labels", account)?.addEventListener("click", () => {
       account.open = false;
       openLabelReview();
