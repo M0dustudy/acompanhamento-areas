@@ -397,3 +397,6 @@ try{
  console.log("PASSOU: concessão e revogação de edição por colaborador, sem papel mestre.");
  await context.close();
 }finally{await browser.close();server.close()}
+
+// Validação complementar: calendário e geometria desktop/móvel, inclusive snapshot Android.
+await import('./testar-agenda-navegador.mjs');
