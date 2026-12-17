@@ -518,9 +518,26 @@
     q("#vitraKpis .vag-kpi")?.remove();
     stopLabelCamera();
     revokeLabelPhoto();
-    q(".vitra-sidebar .va-account")?.remove();
+    q(".va-account")?.remove();
     q("#va-management-modal")?.remove();
   }
+  // A single brand and account menu, reparented at the desktop breakpoint.
+  const desktopLayout=window.matchMedia("(min-width:901px)");
+  function placeDesktopHeader(){
+    const shell=q(".vitra-shell"),sidebar=q(".vitra-sidebar");
+    if(!shell||!sidebar)return;
+    let header=q(".vitra-desktop-header",shell);
+    if(!header){header=document.createElement("header");header.className="vitra-desktop-header";header.setAttribute("aria-label","Cabeçalho do VITRA");shell.prepend(header);}
+    const brand=q(".sidebar-logo",shell),account=q(".va-account",shell);
+    if(desktopLayout.matches){
+      if(brand&&brand.parentNode!==header)header.prepend(brand);
+      if(account&&account.parentNode!==header)header.appendChild(account);
+    }else{
+      if(brand&&brand.parentNode!==sidebar)sidebar.prepend(brand);
+      if(account&&account.parentNode!==sidebar)sidebar.appendChild(account);
+    }
+  }
+  desktopLayout.addEventListener("change",placeDesktopHeader);
   function unlock() {
     root.innerHTML = "";
     document.documentElement.classList.remove("va-locked");
@@ -569,6 +586,7 @@
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
+    placeDesktopHeader();
     q("#va-signout", account).addEventListener("click", logout);
     q("#va-update-data", account).addEventListener("click",()=>{
       account.open=false;

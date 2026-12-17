@@ -416,11 +416,11 @@ install();
   #panel .vtp .vtp-evolution-metric .vtp-real-chart{max-height:225px!important}
   #panel .vtp .vtp-chart,#panel .vtp .vtp-real-chart{max-height:250px!important}
  }
- @media(min-width:1200px){
-  #panel #selectedArea>.premium-area-card>.area-information{grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr)!important;grid-template-areas:"field tit" "reception tit";grid-template-rows:auto 1fr;align-items:start!important}
-  #panel #selectedArea>.premium-area-card>.area-information>.field-column{grid-area:field!important;grid-column:1!important;border-right:1px solid #e2eae3!important}
-  #panel #selectedArea>.premium-area-card>.area-information>.tit-column{grid-area:tit!important;grid-column:2!important;border-bottom:0!important}
-  #panel #selectedArea>.premium-area-card>.area-information>.reception-column{grid-area:reception!important;grid-column:1!important;border-right:1px solid #e2eae3!important}
+ @media(min-width:901px){
+  #panel #selectedArea>.premium-area-card>.area-information{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"field" "tit" "reception";grid-template-rows:auto auto auto;align-items:start!important}
+  #panel #selectedArea>.premium-area-card>.area-information>.field-column{grid-area:field!important;grid-column:1!important}
+  #panel #selectedArea>.premium-area-card>.area-information>.tit-column{grid-area:tit!important;grid-column:1!important}
+  #panel #selectedArea>.premium-area-card>.area-information>.reception-column{grid-area:reception!important;grid-column:1!important}
   #panel .premium-area-card .area-doc-links .pdfbtn{flex:1 1 135px;max-width:100%}
  }
  @media(min-width:1600px){
