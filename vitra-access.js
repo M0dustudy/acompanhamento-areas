@@ -315,13 +315,13 @@
     const icon=window.VITRA_AGENDA.icon;
     const nav=document.createElement("div");
     nav.className="card vag-nav";nav.dataset.main="agenda";nav.tabIndex=0;
-    nav.setAttribute("role","button");nav.setAttribute("aria-label","Abrir programação de campo");
-    nav.innerHTML='<b><span class="vag-nav-icon">'+icon+'</span>PROGRAMAÇÃO DE CAMPO</b>';
+    nav.setAttribute("role","button");nav.setAttribute("aria-label","Abrir calendário de poda");
+    nav.innerHTML='<b><span class="vag-nav-icon">'+icon+'</span>CALENDÁRIO DE PODA</b>';
     nav.addEventListener("click",openAgenda);nav.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAgenda();}});
     q("#cards")?.appendChild(nav);
     const tile=document.createElement("button");
-    tile.type="button";tile.className="vitra-kpi vag-kpi";tile.dataset.section="agenda";tile.setAttribute("aria-label","Abrir programação de campo");tile.setAttribute("aria-pressed","false");
-    tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Calendário de poda</strong><span>21, 14 e 07 dias · Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
+    tile.type="button";tile.className="vitra-kpi vag-kpi";tile.dataset.section="agenda";tile.setAttribute("aria-label","Abrir calendário de poda");tile.setAttribute("aria-pressed","false");
+    tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Calendário de poda</strong><span>Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
     tile.addEventListener("click",openAgenda);q("#vitraKpis")?.prepend(tile);
   }
   async function submitLogin(ev) {
