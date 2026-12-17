@@ -763,7 +763,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 .brix-legend .vitra-delay-legend{display:inline-flex;align-items:center;gap:7px}
 .vitra-delay-dot{display:inline-block;flex:0 0 8px;width:8px;height:8px;
  border:0;border-radius:50%;background:#b66d15;box-shadow:0 0 0 2px #fff4df}
-</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261217campo5"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261217campo5" defer></script><script src="./vitra-areas.js?v=20261217campo5" defer></script><script src="./vitra-labels-smart.js?v=20261126cadernoV1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
+</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261217painel7"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261217painel7" defer></script><script src="./vitra-areas.js?v=20261217painel7" defer></script><script src="./vitra-labels-smart.js?v=20261126cadernoV1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
 .premium-area-card .area-harvest-line{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 11px;border:1px solid #dce9df;border-radius:10px;background:#f8fbf8}
@@ -1014,7 +1014,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
  .vitra-kpi>div:not(.kpi-icon){min-width:0}
 }
 </style>
-</head><body><div class="vitra-shell"><aside class="vitra-sidebar"><div class="sidebar-logo" onclick="showHome()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showHome()}" aria-label="Voltar à visão geral"><span class="sidebar-monogram" aria-hidden="true">V</span><div><strong>VITRA</strong><small>Inteligência e Rastreabilidade da Uva</small></div></div><div class="sidebar-label">NAVEGAÇÃO</div><nav class="cards" id="cards" aria-label="Módulos do VITRA"></nav></aside><main class="vitra-main"><div class="vitra-hero"><div class="hero-content"><span class="hero-eyebrow">VITRA • INTELIGÊNCIA E RASTREABILIDADE DA UVA</span><h1>Excelência em cada detalhe.</h1></div><div class="hero-seal" aria-hidden="true"><span>V</span><small>VITRA</small></div></div><div class="vitra-kpis" id="vitraKpis"></div><div class="panel" id="panel"><section class="vitra-home" id="vitraHome"><div class="home-welcome"><span class="home-overline">PAINEL DE CONTROLE</span><h2>Seu trabalho, em uma visão clara.</h2><p>Acompanhe avaliações, titulações, recepção e estoque em um só lugar.</p></div></section></div><footer class="vitra-footer">VITRA</footer></main></div>
+</head><body><div class="vitra-shell"><aside class="vitra-sidebar"><div class="sidebar-logo" onclick="showHome()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showHome()}" aria-label="Voltar à visão geral"><span class="sidebar-monogram" aria-hidden="true">V</span><div><strong>VITRA</strong><small>Inteligência e Rastreabilidade da Uva</small></div></div><div class="sidebar-label">NAVEGAÇÃO</div><nav class="cards" id="cards" aria-label="Módulos do VITRA"></nav></aside><main class="vitra-main" data-vitra-view="home"><header class="vd-page-title"><h1>Visão geral</h1></header><div class="vitra-kpis" id="vitraKpis"></div><div class="panel" id="panel"><section class="vitra-home" id="vitraHome" aria-hidden="true"></section></div></main></div>
 <script>
 const vitraAreaLastAppliedEvent=28;
 const groups={"acomp":["301A","301B","303B","306B","308A","104A","308B","104B","304B","309A"],"colh":["206A","207B","306A"],"pausa":["307B"],"fim":["101A","101B","102A","102B","106A","106B","107A","107B","108A","108B","109A","109B","110A","110B","202A","202B","203A","203B","207A","208A","208B","211A","211B","302A","302B","303A","304A","307A"]};
@@ -1036,9 +1036,19 @@ for(const area of [...groups.acomp]){
 groups.colh.sort(compararAreas);
 let st=null,ar=null,ci=0,ti=0,ri=0;
 function formatClassPercent(value){return String(value??"").replace(/\b(\d+)(?:[,.](\d+))?%/g,(_,whole,decimals)=>{const remaining=(decimals||"").replace(/0+$/ ,"");return whole+(remaining?","+remaining:"")+"%";})}
+// Uma escala visual comum; nenhuma proporção é recalculada ou normalizada.
+function renderQualityPercentages(items,contexto){
+ const rows=items.map(({label,value,text})=>{
+  if(value==null)return '<div class="vq-class-note">'+esc(text||label||"")+'</div>';
+  const n=Number(value.replace("%","").replace(",","."));
+  const track=Number.isFinite(n)&&n>=0&&n<=100?'<div class="vq-class-track" aria-hidden="true"><i style="--vq-pct:'+n+'%"></i></div>':'';
+  return '<div class="vq-class-row"><div class="vq-class-line"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>'+track+'</div>';
+ }).join("");
+ return rows?'<div class="vq-classification" aria-label="Classificação '+esc(contexto)+'"><h4>Classificação</h4><div class="vq-class-rows">'+rows+'</div></div>':"";
+}
 function renderRecepcaoClassificacao(cl,details){
  const parts=formatClassPercent(cl).split(" · ").map(s=>s.trim()).filter(Boolean);
- const stats=parts.map(p=>{const m=p.match(/^(.+?)\s+(\d+(?:[,.]\d+)?%)$/);return m?'<div class="recep-stat"><span>'+esc(m[1])+'</span><strong>'+esc(m[2])+'</strong></div>':'<div class="recep-stat recep-stat-text"><span>'+esc(p)+'</span></div>'}).join("");
+ const stats=parts.map(p=>{const m=p.match(/^(.+?)\s+(\d+(?:[,.]\d+)?%)$/);return m?{label:m[1],value:m[2]}:{text:p}});
  const lines=String(details||"").replace(/\b(vermelh[oa](?:\s+caf[eé])?)\s*\|\s*(alo\s+(?:aberto|fechado))\s+(\d+(?:[,.]\d+)?\s*°?\s*Brix\b)/gi,"$1 ($2) $3").split("|").map(x=>x.trim()).filter(Boolean);
  const brix=[],notes=[],pack=[];let predominance="";
  for(const line of lines){
@@ -1058,12 +1068,12 @@ function renderRecepcaoClassificacao(cl,details){
   }
   notes.push(line)
  }
- return (stats?'<div class="recep-class">'+stats+'</div>':'')+
+ return renderQualityPercentages(stats,"da recepção")+
   (brix.length?'<div class="recep-title">BRIX POR COLORAÇÃO</div><div class="recep-brix">'+brix.join("")+'</div>':'')+
   (predominance?'<div class="recep-pred"><small>★ PREDOMINÂNCIA NA AMOSTRAGEM</small><strong>'+esc(predominance)+'</strong></div>':'')+
   (pack.length?'<section class="recep-pack" aria-label="Embalamento"><h4>Embalamento</h4>'+pack.map(x=>x.kind==="possibilidade"?'<div class="recep-pack-option"><span>Possibilidade de embalamento</span><strong>'+esc(x.value.replace(/\.$/,""))+'</strong></div>':'<div class="recep-pack-breakdown"><span>Detalhamento por embalagem</span>'+x.value.replace(/\.$/,"").split(" · ").map(part=>{const m=part.match(/^(.+?):\s*(\d+(?:[,.]\d+)?%)$/);return m?'<div><span>'+esc(m[1])+'</span><strong>'+esc(m[2])+'</strong></div>':'<div>'+esc(part)+'</div>'}).join("")+'</div>').join("")+'</section>':"")+
   notes.map(x=>'<div class="recep-detail-note">'+esc(x)+'</div>').join("")+
-  (!stats&&!brix.length&&!notes.length&&!predominance&&!pack.length?'<div class="muted">Dados não informados.</div>':'')
+  (!stats.length&&!brix.length&&!notes.length&&!predominance&&!pack.length?'<div class="muted">Dados não informados.</div>':'')
 }
 function formatQualityNumber(v,kind){const raw=String(v??"").trim();if(!/^[-+]?\d+(?:[,.]\d+)?$/.test(raw))return raw;const n=Number(raw.replace(",","."));if(!Number.isFinite(n))return raw;return n.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:2})}
 function formatBrixDisplay(v){return formatQualityNumber(v,"brix")}
@@ -1236,43 +1246,63 @@ const fieldPdfMajorVerified={"ACOMPANHAMENTO_DE_AREA_PRE_-_COLHEITA-179155675675
 // Regra operacional VITRA: em alta ocorrência, cachos translúcidos comprometem
 // a colheita e o embalamento. Não atribuir Brix que não tenha sido medido.
 function cachosTranslucidosEmGrandeQuantidade(original){
- return String(original||"").split(/[.;]/).some(parte=>{
-  const texto=parte.trim();
-  return /cachos?\s+translúcidos?/i.test(texto)&&/(?:em grande quantidade|quantidade elevada|grande quantidade|em alta quantidade)/i.test(texto);
+ return vitraTextoConfirmado(original).some(t=>{
+  if(/(?:\bsem\b|\baus[eê]ncia\b|\bn[aã]o\s+(?:foi|foram|houve|observad[ao]s?)\b|\bsuspeita\b)/i.test(t))return false;
+  return /(?:cachos?\s+transl[uú]cidos?\s*(?:em\s+)?(?:grande\s+quantidade|quantidade\s+elevada|alta\s+(?:quantidade|incid[eê]ncia))|(?:grande\s+quantidade|quantidade\s+elevada|alta\s+(?:quantidade|incid[eê]ncia))\s+de\s+cachos?\s+transl[uú]cidos?)/i.test(t);
  });
 }
-// Pré-limpeza é avaliada para danos relevantes em intensidade moderada ou maior.
-// Ocorrências pequenas isoladas e marcações SIM sem intensidade suficiente
-// não produzem recomendações automáticas.
-function revisarLimpezaPorDanos(resumo){
- const trechos=String(resumo||"").split(/[;.\n]/).map(x=>x.trim()).filter(Boolean);
- const intensidade=/(?:\bmoderad[ao]s?\b|\bquantidade moderada\b|\bem grande quantidade\b|\bgrande quantidade\b|\bquantidade elevada\b|\bincidência elevada\b|\bpresença significativa\b|\balta incidência\b)/i;
- const danoRelevante=/(?:\bpodridão\b|\bpodres?\b|\brachad[ao]s?\b|\brachaduras?\b|\bmosca[- ]d(?:a|as)[- ]frutas?\b|\bcigarrinha\b|\blagartas?\b|\bcochonilha\b|\bbagas?\s+duras?\b|\bcachos?\s+enganchados?\b|\bcachos?\s+translúcidos?\b|\bdesuniformidade de coloração\b)/i;
- return trechos.some(t=>intensidade.test(t)&&danoRelevante.test(t));
+// Regra operacional de triagem. Examina apenas ocorrências positivamente registradas.
+// Nunca altera diagnóstico, severidade, percentuais, laudo, previsão ou classificação.
+const vitraCleaningDefects=[
+ ["Podridão",/\b(?:podrid[aã]o|podres?|bagas?\s+apodrecidas?)\b/gi],
+ ["Mosca-da-fruta",/\bmosca(?:s)?(?:[-\s]+d(?:a|as|e)[-\s]+frutas?)?\b/gi],
+ ["Bagas duras",/\bbagas?\s+duras?\b/gi],
+ ["Toquinhos",/\btoquinhos?\b/gi],
+ ["Bagas rachadas",/\b(?:rachadas?|rachaduras?)\b/gi],
+ ["Bagas rompidas",/\bbagas?\s+(?:rompidas?|estouradas?|perfuradas?|furadas?)\b/gi],
+ ["Bagas aguadas",/\bbagas?\s+aguadas?\b/gi]
+];
+function vitraTextoConfirmado(text){
+ return String(text||"").split(/[;.\n]/).map(t=>t.trim()).filter(Boolean).flatMap(t=>t.split(/\b(?:por[eé]m|contudo|entretanto|mas|enquanto|j[aá])\b/i));
 }
-function indicacaoPreLimpeza(status){
- if(!status)return "";
- const cls=status==="necessária"?"needed":status==="dispensada"?"not-needed":"recommended";
- return '<div class="field-preclean-indication '+cls+'" role="note"><strong>Pré-limpeza '+status+'</strong></div>';
+function vitraDanosLimpeza(original){
+ const found=new Set();
+ for(const sentence of vitraTextoConfirmado(original)){
+  // Negação ou dúvida em uma enumeração não prova a existência dos defeitos.
+  for(const [label,pattern] of vitraCleaningDefects){
+   pattern.lastIndex=0;
+   for(const match of sentence.matchAll(pattern)){
+    const before=sentence.slice(0,match.index);
+    const after=sentence.slice(match.index+match[0].length);
+    const uncertain=/(?:\bsem\b|\baus[eê]ncia\s+de\b|\bn[aã]o\s+(?:foi|foram|houve|h[aá]|apresenta|apresentou|observad[ao]s?|identificad[ao]s?)\b|\b(?:suspeita|ind[ií]cio|possibilidade)\s+de\b|\bposs[ií]ve[li]s?\b|\bmonitorar\b|\bverificar\b)/i;
+    const deniedAfter=/^\s*(?:n[aã]o\s+(?:observad[ao]s?|identificad[ao]s?|confirmad[ao]s?|encontrad[ao]s?|detectad[ao]s?)|ausentes?|a\s+confirmar|suspeit[ao]s?)/i;
+    if(!uncertain.test(before)&&!deniedAfter.test(after)){found.add(label);break;}
+   }
+  }
+ }
+ return [...found];
 }
-
-function renderDanosCampo(original,pdfConferido=null,area=null,indice=null){
- const texto=String(original||"").trim();
- const dispensa=/(?:pré[- ]limpeza dispensada|sem necessidade de pré[- ]limpeza|pré[- ]limpeza não necessária|não precisa de pré[- ]limpeza)/i.test(texto);
- const necessita=!dispensa&&/(?:pré[- ]limpeza necessária|necessidade de pré[- ]limpeza|exige(?:m)? pré[- ]limpeza)/i.test(texto);
- const translucidos=cachosTranslucidosEmGrandeQuantidade(texto);
- const recomendar=!necessita&&!dispensa&&(revisarLimpezaPorDanos(texto)||translucidos);
- const status=dispensa?"dispensada":necessita||translucidos?"necessária":recomendar?"recomendada":"";
- const resumo=normalizarDescricaoDanos(texto,area,indice,"campo")
-   .replace(/\s*(?:Pré[- ]limpeza (?:necessária|dispensada|não necessária)|Sem necessidade de pré[- ]limpeza|Não precisa de pré[- ]limpeza)\.?\s*$/i,"").trim();
- return '<p class="field-damages-summary">'+esc(resumo)+'</p>'+indicacaoPreLimpeza(status);
+function vitraOrientacaoLimpeza(original){
+ const t=String(original||"");
+ const dispensa=/(?:pr[eé][- ]limpeza dispensada|sem necessidade de pr[eé][- ]limpeza|pr[eé][- ]limpeza n[aã]o necess[aá]ria|n[aã]o precisa de pr[eé][- ]limpeza)/i.test(t);
+ const necessity=!dispensa&&/(?:pr[eé][- ]limpeza necess[aá]ria|necessidade de pr[eé][- ]limpeza|exige(?:m)? pr[eé][- ]limpeza)/i.test(t);
+ const recommended=/(?:pr[eé][- ]limpeza recomendada|recomenda(?:-se)? (?:a )?pr[eé][- ]limpeza|pr[eé][- ]limpeza indicada)/i.test(t);
+ const defects=vitraDanosLimpeza(t);
+ const status=dispensa?"dispensada":necessity?"necessária":recommended?"recomendada":defects.length?"indicada":"";
+ return {status,defects,explicit:dispensa||necessity||recommended,conflict:dispensa&&defects.length>0,selection:cachosTranslucidosEmGrandeQuantidade(t)};
 }
-function indicacaoTranslucidosRecepcao(original){
- return cachosTranslucidosEmGrandeQuantidade(original)
-  ?indicacaoPreLimpeza("necessária")
-  :"";
+function renderDamagePanel(original,area=null,indice=null,origem="campo"){
+ const texto=String(original||"").trim(),o=vitraOrientacaoLimpeza(texto),resumo=normalizarDescricaoDanos(texto,area,indice,origem);
+ const alert=o.status?'<div class="vq-damage-action '+(o.status==="dispensada"?"vq-dispensa":"vq-triage")+'" role="note"><div class="vq-action-title"><span class="vq-action-marker" aria-hidden="true"></span><strong>Pré-limpeza '+esc(o.status)+'</strong><small>'+ (o.explicit?"Registrada":"Triagem operacional")+'</small></div>'+
+ (o.defects.length?'<div class="vq-defect-tags">'+o.defects.map(n=>'<span>'+esc(n)+'</span>').join("")+'</div>':"")+
+ (o.conflict?'<p>Há danos que justificam triagem. Conferir a dispensa registrada antes do embalamento.</p>':o.status!=="dispensada"&&o.defects.length?'<p>'+ (origem==="campo"?"Separar bagas afetadas ou resíduos antes da colheita/embalamento, conforme extensão do dano.":"Retirar bagas afetadas ou resíduos na seleção antes do embalamento, conforme extensão do dano.")+'</p>':"")+'</div>':"";
+ const selection=o.selection?'<div class="vq-selection-note"><strong>Conferir seleção dos cachos</strong><span>Alta ocorrência de translucidez: avaliar apresentação e condição da fruta. Não presume pré-limpeza por si só.</span></div>':"";
+ return '<section class="vq-damage-panel" aria-label="Danos e observações"><h4>Danos e observações</h4>'+alert+selection+'<p class="vq-damage-summary">'+esc(resumo||"Não informado.")+'</p></section>';
 }
-
+// Compatibilidade de chamada; nenhum alerta é dado só por presença de um termo superficial.
+function revisarLimpezaPorDanos(resumo){return vitraDanosLimpeza(resumo).length>0}
+function renderDanosCampo(original,pdfConferido=null,area=null,indice=null){return renderDamagePanel(original,area,indice,"campo")}
+function indicacaoTranslucidosRecepcao(original){return ""}
 // Exibição única; os percentuais originais não são recalculados.
 function campoFmt(x){
  if(!x)return "";
@@ -1290,13 +1320,13 @@ function campoFmt(x){
  }
  for(const item of normais){
   const m=item.match(/^(.+?)\s+(\d+(?:[,.]\d+)?%)$/);
-  if(m)estatisticas.push('<div class="field-quality-stat"><span>'+esc(m[1])+'</span><strong>'+esc(m[2])+'</strong></div>');
+  if(m)estatisticas.push({label:m[1],value:m[2]});
   else notas.push('<p class="field-quality-note">'+esc(item)+'</p>');
  }
  const info=potencial||semValor||exportacao||{titulo:"POTENCIAL GERAL DE EXPORTAÇÃO",valor:"Não informado",detalhe:""};
  const numerico=/^\d+(?:[,.]\d+)?%$/.test(info.valor);
  const card='<div class="exportbox vitra-export-standard"><small>🎯 '+info.titulo+'</small><div class="exportline"><strong class="exportpct'+(numerico?'':' exportpct-unreported')+'">'+esc(info.valor)+'</strong>'+(info.detalhe?'<span class="exportdetail">'+esc(info.detalhe)+'</span>':'')+'</div></div>';
- return (estatisticas.length?'<div class="field-quality-grid">'+estatisticas.join("")+'</div>':"")+notas.join("")+card;
+ return renderQualityPercentages(estatisticas,"de campo")+notas.join("")+card;
 }
 
 function pred(x){
@@ -1332,9 +1362,9 @@ function latest(){let a=A[ar]||{};ci=Number.isInteger(a.fieldPdfEvaluationIndex)
 function sel(k,i){if(k=="c")ci=i;if(k=="t")ti=i;if(k=="r")ri=i;render()}let areaSearch="";
 // Recepção externa: histórico independente. Titulação e vínculo com estoque só aparecem quando houver dados reais.
 const externalReceptionData=[{id:"carlos-coelho-vitoria-v6-20261021-v1",producer:"Carlos Coelho",variety:"Vitória",area:"V6",date:"21/10/2026",trip:"1ª viagem",classification:"Exportação 75% · Extra 25%",brix:"Negra: Brix médio 20,1|Vermelho café, alo aberto: Brix médio 14,9|Predominância na amostragem de contentores: cachos com coloração negra.",observations:"Cachos com cicatrizes, cachos compactados, bagas desuniformes, bagas aquosas, bagas murchas, bagas com caliptra e danos mecânicos.",classificationNote:"Cachos com vermelho café de alo aberto serão classificados como Extra; os de alo fechado permanecem em Exportação."}];
-function renderExternalReception(){const p=document.querySelector("#panel");const entries=[...externalReceptionData].sort((a,b)=>b.date.split("/").reverse().join("").localeCompare(a.date.split("/").reverse().join("")));p.innerHTML='<div class="workspace-title"><div><span class="workspace-eyebrow">PAINEL DE QUALIDADE</span><h2>'+vitraIcon("external-reception")+'RECEPÇÃO DE PRODUTORES EXTERNOS</h2><p>'+entries.length+' avaliação(ões)</p></div></div><section class="external-reception standardized-reception"><div class="premium-area-list">'+entries.map(x=>'<article class="external-reception-card premium-external-card"><div class="external-reception-meta"><div><h3>'+esc(x.producer)+'</h3><p>'+esc(x.variety)+' · '+esc(x.area)+' · '+esc(x.trip)+'</p></div><span class="external-reception-date">'+esc(x.date)+'</span></div><div class="external-reception-columns"><section class="area-column reception-column"><h3>📊 CLASSIFICAÇÃO E BRIX</h3>'+renderRecepcaoClassificacao(x.classification,x.brix)+'</section><section class="area-column field-column"><h3>⚠️ DANOS E OBSERVAÇÕES</h3><div class="prob campodanos"><b>DANOS IDENTIFICADOS</b><div>'+esc(normalizarDescricaoDanos(x.observations))+'</div></div></section><section class="area-column tit-column"><h3>📋 CRITÉRIO DE CLASSIFICAÇÃO</h3><div class="recep-pred"><small>CRITÉRIO INFORMADO</small><strong>'+esc(x.classificationNote)+'</strong></div></section></div></article>').join("")+'</div></section>'}
+function renderExternalReception(){const p=document.querySelector("#panel");const entries=[...externalReceptionData].sort((a,b)=>b.date.split("/").reverse().join("").localeCompare(a.date.split("/").reverse().join("")));p.innerHTML='<div class="workspace-title"><div><span class="workspace-eyebrow">PAINEL DE QUALIDADE</span><h2>'+vitraIcon("external-reception")+'RECEPÇÃO DE PRODUTORES EXTERNOS</h2><p>'+entries.length+' avaliação(ões)</p></div></div><section class="external-reception standardized-reception"><div class="premium-area-list">'+entries.map(x=>'<article class="external-reception-card premium-external-card"><div class="external-reception-meta"><div><h3>'+esc(x.producer)+'</h3><p>'+esc(x.variety)+' · '+esc(x.area)+' · '+esc(x.trip)+'</p></div><span class="external-reception-date">'+esc(x.date)+'</span></div><div class="external-reception-columns"><section class="area-column reception-column"><h3>📊 CLASSIFICAÇÃO E BRIX</h3>'+renderRecepcaoClassificacao(x.classification,x.brix)+'</section><section class="area-column field-column"><h3>⚠️ DANOS E OBSERVAÇÕES</h3>'+renderDamagePanel(x.observations,null,null,"recepcao")+'</section><section class="area-column tit-column"><h3>📋 CRITÉRIO DE CLASSIFICAÇÃO</h3><div class="recep-pred"><small>CRITÉRIO INFORMADO</small><strong>'+esc(x.classificationNote)+'</strong></div></section></div></article>').join("")+'</div></section>'}
 function openExternalReception(){if(window.VITRA_MODULE_ALLOWED&&!window.VITRA_MODULE_ALLOWED("reception"))return;stockOpen=false;stockDetail=false;stockEvidence=false;st=null;ar=null;markMain("external-reception");renderExternalReception()}
-function markMain(k){document.querySelector(".vitra-shell")?.classList.toggle("va-admin-view",k==="access");document.querySelectorAll(".card[data-main]").forEach(x=>x.classList.toggle("active",x.dataset.main===k));if(typeof updateKpiActive==="function")updateKpiActive(k)}function ps(s){for(const k of Object.keys(vitraCycleSelection))delete vitraCycleSelection[k];const m={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished"}[s];if(m&&window.VITRA_MODULE_ALLOWED&&!window.VITRA_MODULE_ALLOWED(m))return;stockOpen=false;stockDetail=false;stockEvidence=false;areaSearch="";st=s;ar=groups[s][0]||null;if(ar)latest();markMain(s);render();void 0}
+function markMain(k){document.querySelector(".vitra-main")?.setAttribute?.("data-vitra-view",k);document.querySelector(".vitra-shell")?.classList.toggle("va-admin-view",k==="access");document.querySelectorAll(".card[data-main]").forEach(x=>x.classList.toggle("active",x.dataset.main===k));if(typeof updateKpiActive==="function")updateKpiActive(k)}function ps(s){for(const k of Object.keys(vitraCycleSelection))delete vitraCycleSelection[k];const m={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished"}[s];if(m&&window.VITRA_MODULE_ALLOWED&&!window.VITRA_MODULE_ALLOWED(m))return;stockOpen=false;stockDetail=false;stockEvidence=false;areaSearch="";st=s;ar=groups[s][0]||null;if(ar)latest();markMain(s);render();void 0}
 function areaMatches(q){q=q.trim().toLowerCase();const out=[];Object.keys(groups).forEach(k=>groups[k].forEach(x=>{const a=A[x]||{};const hay=[x,a.v,a.f,labels[k],a.note].join(" ").toLowerCase();if(!q||hay.includes(q))out.push({x,k})}));return out}
 function setAreaSearch(q){areaSearch=q;updateAreaResults()}
 function updateAreaResults(){const box=document.querySelector("#areaResults");if(!box)return;const q=areaSearch.trim();if(!q){box.classList.remove("open");box.innerHTML="";return}const list=areaMatches(q).slice(0,8);box.innerHTML=list.map(o=>'<button class="'+(o.x===ar?'on':'')+'" data-area="'+esc(o.x)+'" data-status="'+esc(o.k)+'"><b>'+esc(o.x)+'</b> · '+esc((A[o.x]||{}).v||"")+' · '+esc(labels[o.k].replace(/^[^ ]+ /,""))+'</button>').join("")||'<div class="note">Nenhum resultado encontrado.</div>';box.classList.add("open");box.querySelectorAll("button[data-area]").forEach(el=>el.addEventListener("click",()=>{st=el.dataset.status;ar=el.dataset.area;areaSearch="";latest();render();requestAnimationFrame(()=>document.querySelector("#panel")?.scrollIntoView({behavior:"smooth",block:"start"}))}))}
@@ -1594,7 +1624,7 @@ for(const trecho of repeticoesEncerramento){
 }
 
 const painelEspecial=Boolean(t&&vitraCycleRows(code,t[0])?.brixCampo?.rows?.length);
-return '<article class="premium-area-card" id="area-'+esc(code)+'">'+(vitraArchive(code)?'':avisoAtrasoColheita(a))+(painelEspecial?historicoRuasPorData(code,ts,idx.t):'')+'<div class="area-identity'+(cycleStatus==="colh"?' is-harvesting':'')+'"><div class="area-photo variety-photo" role="img" aria-label="Imagem da variedade '+esc(a.v||"não informada")+'"><div class="variety-photo-fallback" aria-hidden="true"><span class="fallback-leaf">❧</span></div>'+(varietyImage?'<img src="'+esc(varietyOptimized)+'" alt="Fotografia do cacho da variedade '+esc(a.v)+'" data-variedade="'+esc(a.v)+'" data-original-src="'+esc(varietyImage)+'" data-svg-fallback="'+esc(varietySvgFallback)+'" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" onload="vitraVarietyPhotoReady(this)" onerror="vitraVarietyImageFallback(this)">':'')+'</div><div class="area-identity-text"><span class="area-code">'+esc(code)+'</span><span class="area-variety">'+esc(a.v||"Variedade não informada")+'</span><span class="area-state '+esc(cycleStatus)+'"><i></i>'+areaStatusLabel(cycleStatus)+'</span>'+(window.VITRA_IS_MASTER===true&&cycleStatus!=="fim"?'<button type="button" class="va-area-manage" data-vitra-area="'+esc(code)+'" aria-label="Alterar situação da área '+esc(code)+'">Alterar situação</button>':"")+previsaoPausa+(cycleStatus==="acomp"&&a.f&&!calcularAtrasoColheita(a)?'<small class="area-forecast"><span class="area-forecast-label">Previsão original</span><strong class="area-forecast-date">'+esc(a.originalHarvestDate||(/^\d{2}\/\d{2}$/.test(a.f)?a.f+'/2026':a.f))+'</strong></small>':"")+'</div>'+harvestHistory+dadosColheita+vitraCycleHeader(code)+'</div>'+operationalHistory.html+'<div class="area-information"><div class="area-column field-column"><h3>🌿 CAMPO</h3>'+areaTabs(code,a.c,"c",idx.c)+'<div class="body">'+(c?campoFmt(c[1])+(c[2]?'<div class="prob campodanos"><b>⚠️ DANOS E PROBLEMAS IDENTIFICADOS</b><div>'+renderDanosCampo(c[2],pdfOK?pdf:null,code,idx.c)+'</div></div>':"")+docLinks:'<span class="muted">'+esc(campoAusente(a,idx.c,cycleStatus))+'</span>')+'</div></div><div class="area-column tit-column"><h3>🧪 TITULAÇÃO</h3>'+areaTabs(code,ts,"t",idx.t)+'<div class="body">'+(painelEspecial?'<div class="m26-quick"><small>ANÁLISE DE 26/11</small><strong>Com tela: Brix mais uniforme</strong><span>Com tela: 14,11–14,98 · Sem tela: 13,77–15,44.</span><span>30 ruas · Brix, acidez de referência e ratio estimado.</span><a href="#'+ruaDetalheId(code,t[0])+'">Ver painel completo ↑</a></div>':t?split(t[1]):'<span class="muted">Sem titulação registrada.</span>')+'</div></div><div class="area-column reception-column"><h3>📦 RECEPÇÃO</h3>'+areaTabs(code,rs,"r",idx.r)+'<div class="body">'+(r?renderRecepcaoClassificacao(r[1],r[2])+'<div class="prob campodanos"><b>⚠️ DANOS E OBSERVAÇÕES</b><div>'+esc(normalizarDescricaoDanos(r[3]||"Não informado.",code,(a.r||[]).indexOf(r),"recepcao"))+'</div></div>'+dormidaTag:'<div class="empty-reception"><span class="empty-icon">▤</span><strong>Sem recepção registrada</strong></div>')+'</div></div></div>'+(t&&!painelEspecial?historicoRuasPorData(code,ts,idx.t):'')+(notaExibida?'<div class="area-note">'+esc(notaExibida)+'</div>':"")+'</article>'}
+return '<article class="premium-area-card" id="area-'+esc(code)+'">'+(vitraArchive(code)?'':avisoAtrasoColheita(a))+(painelEspecial?historicoRuasPorData(code,ts,idx.t):'')+'<div class="area-identity'+(cycleStatus==="colh"?' is-harvesting':'')+'"><div class="area-photo variety-photo" role="img" aria-label="Imagem da variedade '+esc(a.v||"não informada")+'"><div class="variety-photo-fallback" aria-hidden="true"><span class="fallback-leaf">❧</span></div>'+(varietyImage?'<img src="'+esc(varietyOptimized)+'" alt="Fotografia do cacho da variedade '+esc(a.v)+'" data-variedade="'+esc(a.v)+'" data-original-src="'+esc(varietyImage)+'" data-svg-fallback="'+esc(varietySvgFallback)+'" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" onload="vitraVarietyPhotoReady(this)" onerror="vitraVarietyImageFallback(this)">':'')+'</div><div class="area-identity-text"><span class="area-code">'+esc(code)+'</span><span class="area-variety">'+esc(a.v||"Variedade não informada")+'</span><span class="area-state '+esc(cycleStatus)+'"><i></i>'+areaStatusLabel(cycleStatus)+'</span>'+(window.VITRA_IS_MASTER===true&&cycleStatus!=="fim"?'<button type="button" class="va-area-manage" data-vitra-area="'+esc(code)+'" aria-label="Alterar situação da área '+esc(code)+'">Alterar situação</button>':"")+previsaoPausa+(cycleStatus==="acomp"&&a.f&&!calcularAtrasoColheita(a)?'<small class="area-forecast"><span class="area-forecast-label">Previsão original</span><strong class="area-forecast-date">'+esc(a.originalHarvestDate||(/^\d{2}\/\d{2}$/.test(a.f)?a.f+'/2026':a.f))+'</strong></small>':"")+'</div>'+harvestHistory+dadosColheita+vitraCycleHeader(code)+'</div>'+operationalHistory.html+'<div class="area-information"><div class="area-column field-column"><h3>🌿 CAMPO</h3>'+areaTabs(code,a.c,"c",idx.c)+'<div class="body">'+(c?campoFmt(c[1])+(c[2]?renderDanosCampo(c[2],pdfOK?pdf:null,code,idx.c):"")+docLinks:'<span class="muted">'+esc(campoAusente(a,idx.c,cycleStatus))+'</span>')+'</div></div><div class="area-column tit-column"><h3>🧪 TITULAÇÃO</h3>'+areaTabs(code,ts,"t",idx.t)+'<div class="body">'+(painelEspecial?'<div class="m26-quick"><small>ANÁLISE DE 26/11</small><strong>Com tela: Brix mais uniforme</strong><span>Com tela: 14,11–14,98 · Sem tela: 13,77–15,44.</span><span>30 ruas · Brix, acidez de referência e ratio estimado.</span><a href="#'+ruaDetalheId(code,t[0])+'">Ver painel completo ↑</a></div>':t?split(t[1]):'<span class="muted">Sem titulação registrada.</span>')+'</div></div><div class="area-column reception-column"><h3>📦 RECEPÇÃO</h3>'+areaTabs(code,rs,"r",idx.r)+'<div class="body">'+(r?renderRecepcaoClassificacao(r[1],r[2])+renderDamagePanel(r[3]||"Não informado.",code,(a.r||[]).indexOf(r),"recepcao")+dormidaTag:'<div class="empty-reception"><span class="empty-icon">▤</span><strong>Sem recepção registrada</strong></div>')+'</div></div></div>'+(t&&!painelEspecial?historicoRuasPorData(code,ts,idx.t):'')+(notaExibida?'<div class="area-note">'+esc(notaExibida)+'</div>':"")+'</article>'}
 function areaBrixPreview(code){const a=A[code]||{},t=titulacoesOrdenadas(a)[0];if(!t)return {cls:"brix-sem",label:"Sem titulação"};const campo=vitraCurrentRows(code,t[0])?.brixCampo?.rows;if(campo?.length){const vals=campo.map(x=>Number(String(x[2]).replace(",",".")));return {cls:vals.every(v=>v>=15)?"brix-branca-alto":"brix-branca-baixo",label:vals.filter(v=>v>=15).length+"/"+vals.length+" ruas ≥ 15 °Brix"}}const body=String(t[1]||"");const white=/sugar crisp|sweet globe|autumn crisp|arra 15|timpson/i.test(a.v||"");const dark=/brs vit[oó]ria|vit[oó]ria|brs [ií]sis|[ií]sis|itum 9|arra cherry|cherry crush|rachely crush/i.test(a.v||"");if(!white&&!dark)return {cls:"brix-sem",label:"Sem classificação"};const lines=body.split(/\n|<br\s*\/?\s*>|[|•]/i);const predominance=(body.match(/predomin[aâ]ncia[^|.\n<]*/i)||[])[0]||"";let target="";if(/verdes?|brancas?/i.test(predominance))target="verde";else if(/madur|[aâ]mbar|amarel/i.test(predominance))target="madur";else if(/negr[ao]s?|fechado/i.test(predominance))target="negra";else if(/rosad/i.test(predominance))target="rosad";else if(/vermelh/i.test(predominance))target="vermelh";if(!target)return {cls:"brix-sem",label:"Sem predominância"};let chosen=null;for(const line of lines){if(!line.toLowerCase().includes(target)||!/brix\s*[:=]?\s*\d/i.test(line))continue;const m=line.match(/brix\s*[:=]?\s*(\d+(?:[,.]\d+)?)/i);if(m){chosen=Number(m[1].replace(",","."));break}}if(chosen===null||!Number.isFinite(chosen))return {cls:"brix-sem",label:"Sem Brix predominante"};return {cls:white?(chosen<15?"brix-branca-baixo":"brix-branca-alto"):(chosen<16?"brix-cor-baixo":"brix-cor-alto"),label:chosen.toLocaleString("pt-BR",{maximumFractionDigits:2})+" °Brix"}}
 function render(){const p=document.querySelector("#panel");if(!st)return;const codes=groups[st]||[];const search=areaSearch.trim().toLocaleLowerCase("pt-BR");const visible=codes.filter(code=>{const a=A[code]||{};return !search||[code,a.v,a.f].join(" ").toLocaleLowerCase("pt-BR").includes(search)});if(!visible.includes(ar))ar=visible[0]||null;p.innerHTML='<div class="workspace-title"><div><span class="workspace-eyebrow">PAINEL DE QUALIDADE</span><h2>'+vitraIcon(st)+labels[st]+'</h2><p>'+codes.length+' área(s)</p></div><div class="workspace-search"><input class="searchbar" id="areaSearch" placeholder="Buscar área ou variedade..." value="'+esc(areaSearch)+'"></div></div>'+(st==="acomp"?'<div class="brix-legend"><span class="brix-legend-title">Brix da coloração predominante</span><div class="brix-legend-items"><span><i class="brix-dot brix-branca-baixo"></i>Brancas: abaixo de 15</span><span><i class="brix-dot brix-branca-alto"></i>Brancas: 15 ou mais</span><span><i class="brix-dot brix-cor-baixo"></i>Vermelhas/negras: abaixo de 16</span><span><i class="brix-dot brix-cor-alto"></i>Vermelhas/negras: 16 ou mais</span><span class="vitra-delay-legend"><i class="vitra-delay-dot" aria-hidden="true"></i>Área com colheita atrasada</span></div></div>':"")+'<div class="vitra-area-overview" aria-label="Situação de Brix das áreas">'+visible.map(code=>{const q=st==="acomp"?areaBrixPreview(code):{cls:"brix-sem",label:"Área "+areaStatusLabel(st)};const atraso=st==="acomp"?atrasoParaStatus(A[code]||{},st):null;return '<button type="button" class="vitra-area-mini '+q.cls+(atraso?' overdue-forecast':'')+(code===ar?' selected':'')+'" data-preview-area="'+esc(code)+'" aria-label="Abrir área '+esc(code)+' — '+esc(q.label)+(atraso?' — Colheita atrasada: '+esc(atraso.tempo):'')+'"><strong>'+esc(code)+'</strong></button>'}).join("")+'</div><div id="selectedArea">'+(ar?renderAreaCard(ar):'<div class="note">Nenhuma área encontrada.</div>')+'</div>';p.querySelectorAll("[data-preview-area]").forEach(b=>b.addEventListener("click",()=>{ar=b.dataset.previewArea;delete vitraCycleSelection[ar];latest();render();}));const input=p.querySelector("#areaSearch");if(input)input.addEventListener("input",e=>{areaSearch=e.target.value;const pos=e.target.selectionStart;render();const next=document.querySelector("#areaSearch");if(next){next.focus();next.setSelectionRange(pos,pos)}})};
 
@@ -1637,8 +1667,8 @@ function renderStock(){const p=document.querySelector("#panel");if(!stockOpen)re
 document.querySelector("#cards").innerHTML='<div class="card home-nav" data-main="home" onclick="showHome()"><b><span class="vitra-icon icon-fim" aria-hidden="true"></span>VISÃO GERAL</b></div>'+Object.keys(labels).map(k=>`<div class="card" data-main="${k}" onclick="ps(\'${k}\')"><b>${vitraIcon(k)}${labels[k]}</b></div>`).join("")+`<div class="card stockcard" data-main="external-reception" onclick="openExternalReception()"><b>${vitraIcon("external-reception")}RECEPÇÃO DE PRODUTORES EXTERNOS</b></div><div class="card stockcard" data-main="stock" onclick="toggleStock()"><b>${vitraIcon("stock")}ESTOQUE CÂMARA FRIA</b></div>`;document.querySelector("#panel").innerHTML="";
 function updateKpiActive(k){document.querySelectorAll(".vitra-kpi").forEach(x=>{const active=x.dataset.section===k;x.classList.toggle("is-active",active);x.setAttribute("aria-pressed",String(active))})}
 function openKpi(k){if(k==="external-reception")openExternalReception();else if(k==="stock")toggleStock();else ps(k)}
-(function(){const box=document.querySelector("#vitraKpis");if(!box)return;const items=[["acomp","Acompanhamento",groups.acomp.length,"áreas"],["colh","Em colheita",groups.colh.length,"áreas"],["pausa","Pausadas",groups.pausa.length,"áreas"],["fim","Finalizadas",groups.fim.length,"áreas"],["stock","Câmara fria",stockData.length,"avaliações"],["external-reception","Recepção externa",externalReceptionData.length,"avaliações"]];box.innerHTML=items.map(([key,label,num,unit])=>'<button type="button" class="vitra-kpi" data-section="'+key+'" onclick="openKpi(\''+key+'\')"><div class="kpi-icon">'+vitraIcon(key)+'</div><div><small>'+label+'</small><strong>'+num+'</strong><span>'+(num===1?(unit==="áreas"?"área":"avaliação"):unit)+'</span></div></button>').join("");})();
+(function(){const box=document.querySelector("#vitraKpis");if(!box)return;const items=[["acomp","Acompanhamento",groups.acomp.length,"áreas"],["colh","Em colheita",groups.colh.length,"áreas"],["pausa","Pausadas",groups.pausa.length,"áreas"],["fim","Finalizadas",groups.fim.length,"áreas"],["stock","Câmara fria",stockData.length,"avaliações"],["external-reception","Recepção externa",externalReceptionData.length,"avaliações"]];const tile=([key,label,num,unit])=>'<button type="button" class="vitra-kpi" data-section="'+key+'" onclick="openKpi(\''+key+'\')"><div class="kpi-icon">'+vitraIcon(key)+'</div><small>'+label+'</small><div class="vd-metric"><strong>'+num+'</strong><span>'+(num===1?(unit==="áreas"?"área":"avaliação"):unit)+'</span></div><span class="vd-chevron" aria-hidden="true">›</span></button>';const group=(cls,label,list)=>'<section class="vd-group '+cls+'" aria-label="'+label+'"><h2>'+label+'</h2><div class="vd-cells">'+list.map(tile).join("")+'</div></section>';box.innerHTML='<button type="button" class="vd-home-link" onclick="showHome()" aria-label="Voltar à visão geral">‹ <span>Início</span></button>'+group("vd-areas","Áreas",items.slice(0,4))+group("vd-quality","Controle de qualidade",items.slice(4));})();
 
-function showHome(){stockOpen=false;stockDetail=false;st=null;ar=null;markMain("home");const p=document.querySelector("#panel");p.innerHTML="<section class=\"vitra-home\" id=\"vitraHome\"><div class=\"home-welcome\"><span class=\"home-overline\">PAINEL DE CONTROLE</span><h2>Seu trabalho, em uma visão clara.</h2><p>Acompanhe avaliações, titulações, recepção e estoque em um só lugar.</p></div></section>";document.querySelectorAll(".vitra-kpi").forEach(x=>{x.classList.remove("is-active");x.setAttribute("aria-pressed","false")})}
+function showHome(){stockOpen=false;stockDetail=false;st=null;ar=null;markMain("home");const p=document.querySelector("#panel");p.innerHTML='<section class="vitra-home" id="vitraHome" aria-hidden="true"></section>';window.scrollTo?.(0,0);document.querySelectorAll(".vitra-kpi").forEach(x=>{x.classList.remove("is-active");x.setAttribute("aria-pressed","false")})}
 showHome();
 </script></body></html>

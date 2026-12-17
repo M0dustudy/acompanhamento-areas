@@ -59,9 +59,9 @@ const cycles=[[7,3],[14,1],[21,4],[28,2]].flatMap(([n,num],g)=>Array.from({lengt
 }));
 const calendar={id,source_file:"CALENDARIO FICTICIO.pdf",published_on:base,first_week:base,last_harvest:plus(base,28),row_count:4,area_count:cycles.length};
 const session={access_token:"fixture-token",refresh_token:"fixture-refresh",expires_at:9999999999};
-async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copyState=null}={}){
+async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copyState=null,moduleOverrides={}}={}){
  const ctx=await browser.newContext({viewport:{width:412,height:900},serviceWorkers:"block",hasTouch:native,permissions:["clipboard-read","clipboard-write"]});
- const profile={id:"fixture",username:"teste",display_name:actor,role,enabled:true,module_access:{agenda:view,field:true,harvest:true,paused:true,finished:true,reception:true,stock:true,titulation:true,labels:false},action_access:{agenda_complete:edit}};
+ const profile={id:"fixture",username:"teste",display_name:actor,role,enabled:true,module_access:{agenda:view,field:true,harvest:true,paused:true,finished:true,reception:true,stock:true,titulation:true,labels:false,...moduleOverrides},action_access:{agenda_complete:edit}};
  let week=base,checks=shared||new Map(),requests=0;
  const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"POST,OPTIONS"};
  await ctx.route("https://**.supabase.co/**",async route=>{
@@ -91,28 +91,56 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
 async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  await page.setViewportSize({width,height:1000});
  const result=await page.locator("#vitraKpis").evaluate(root=>{
-  const b=root.getBoundingClientRect(),visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
-  const items=visible.filter(el=>!el.classList.contains("vag-kpi"));
-  const tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span");
-  const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
-  const css=e=>getComputedStyle(e);
-  const bad=visible.filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+2}).map(e=>e.dataset.section);
-  return {bad,count:items.length,heights:items.map(e=>e.getBoundingClientRect().height),alignment:items.map(e=>Math.abs(center(e)-center(e.querySelector("small")))),icons:items.map(e=>Math.abs(center(e)-center(e.querySelector(".kpi-icon")))),tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,tileSub:getComputedStyle(sub).webkitTextFillColor,labels:items.map(e=>e.querySelector("small").textContent),units:items.map(e=>[e.querySelector("strong").textContent,e.querySelector("div:not(.kpi-icon)>span").textContent]),title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),cardColors:items.map(e=>css(e.querySelector("small")).webkitTextFillColor)};
+  const b=root.getBoundingClientRect(),tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span"),main=root.closest("main");
+  const visible=[...root.querySelectorAll(".vitra-kpi")].filter(el=>el.getClientRects().length),items=visible.filter(el=>!el.classList.contains("vag-kpi"));
+  const rect=e=>e.getBoundingClientRect(),center=e=>rect(e).x+rect(e).width/2;
+  const inHome=main.dataset.vitraView==="home";
+  const bad=inHome?visible.filter(e=>{const r=rect(e);return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+2}).map(e=>e.dataset.section):[];
+  return {inHome,bad,count:items.length,areaItems:root.querySelectorAll(".vd-areas .vitra-kpi").length,qualityItems:root.querySelectorAll(".vd-quality .vitra-kpi").length,
+    areaHeights:[...root.querySelectorAll(".vd-areas .vitra-kpi")].map(e=>rect(e).height),qualityHeights:[...root.querySelectorAll(".vd-quality .vitra-kpi")].map(e=>rect(e).height),
+    homeHeight:rect(main).height,rootHeight:b.height,viewport:document.documentElement.scrollWidth<=innerWidth+2,
+    titleDelta:Math.abs(center(tile)-center(title)),subDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,
+    title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),panelHidden:!document.querySelector("#panel").getClientRects().length,
+    bannerCount:document.querySelectorAll(".home-welcome,.vitra-hero").length,homeButtonVisible:!!root.querySelector(".vd-home-link").getClientRects().length,
+    units:items.map(e=>[e.querySelector("strong").textContent,e.querySelector(".vd-metric span").textContent]),groupHeaders:[...root.querySelectorAll(".vd-group h2")].map(e=>e.textContent)};
  });
- assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
- assert.equal(result.count,6);
+ assert(result.viewport,"Overflow viewport "+width);assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
+ assert.equal(result.count,6);assert.equal(result.areaItems,4);assert.equal(result.qualityItems,2);
  assert(result.units.every(([n,u])=>Number(n)===1?(u==="área"||u==="avaliação"):(u==="áreas"||u==="avaliações")),"Concordância dos indicadores");
- assert(Math.max(...result.heights)-Math.min(...result.heights)<2,"Altura irregular "+width);
- assert(result.alignment.every(x=>x<2)&&result.icons.every(x=>x<2),"Cartões fora do centro "+width);
- assert(result.tileDelta<2&&result.tileSubDelta<2,"Calendário fora do centro "+width);
- assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(result.cardColors.every(c=>c==="rgb(49, 86, 71)"),"Contraste dos rótulos");
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
- if(snapshot){const jpg=await page.locator("#vitraKpis").screenshot({type:"jpeg",quality:45});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
+ assert.equal(result.tileTitle,"rgb(255, 255, 255)");
+ assert.equal(result.bannerCount,0);
+ if(!active){
+  assert(result.inHome&&result.panelHidden&&!result.homeButtonVisible,"Painel inicial sem banners");
+  assert.deepEqual(result.groupHeaders,["Áreas","Controle de qualidade"]);
+  assert(Math.max(...result.areaHeights)-Math.min(...result.areaHeights)<2,"Alturas das áreas");
+  assert(Math.max(...result.qualityHeights)-Math.min(...result.qualityHeights)<2,"Alturas da qualidade");
+  assert(result.titleDelta<2&&result.subDelta<2,"Calendário fora do centro");
+  if(width<=412)assert(result.homeHeight<560,"Painel inicial precisa caber em uma tela: "+result.homeHeight);
+ }else{assert(!result.inHome&&!result.panelHidden&&result.homeButtonVisible&&result.rootHeight<65,"Navegação interna compacta");}
+ if(snapshot){const jpg=await page.locator(active?"#vitraKpis":".vitra-main").screenshot({type:"jpeg",quality:55});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
 }
 
 try{
  const m=await setup("master",false,false),page=m.page;
  for(const width of [320,360,412,768,1024,1366,1920])await checkDashboard(page,width,{snapshot:width===360||width===1366});
+ await page.setViewportSize({width:360,height:900});
+ await page.evaluate(()=>{
+  markMain("colh");
+  document.querySelector("#panel").innerHTML='<article class="premium-area-card"><div class="area-information"><section class="area-column field-column"><h3>CAMPO</h3>'+campoFmt("Campesita 60% · Extra A 25% · Extra 15% · Potencial Geral de Exportação 70% (60% Campesita + 10% Extra A)")+renderDamagePanel("Podridão em pequena quantidade; cicatrizes e desuniformidade de tamanho.",null,null,"campo")+'</section><section class="area-column reception-column"><h3>RECEPÇÃO</h3>'+renderRecepcaoClassificacao("Extra A 50% · Extra 50%","Verde 14,8 Brix | Âmbar 15,7 Brix")+renderDamagePanel("Cicatrizes, mosca-da-fruta e desuniformidade de tamanho.",null,null,"recepcao")+'</section></div></article>';
+ });
+ assert.equal(await page.locator(".vq-classification").count(),2);
+ assert.deepEqual(await page.locator(".field-column .vq-class-line strong").allTextContents(),["60%","25%","15%"]);
+ assert.deepEqual(await page.locator(".reception-column .vq-class-line strong").allTextContents(),["50%","50%"]);
+ assert.deepEqual(await page.locator(".field-column .vq-defect-tags span").allTextContents(),["Podridão"]);
+ assert.deepEqual(await page.locator(".reception-column .vq-defect-tags span").allTextContents(),["Mosca-da-fruta"]);
+ for(const width of [320,360,412,768,1366]){
+  await page.setViewportSize({width,height:900});
+  const bad=await page.locator("#panel").evaluate(root=>{const b=root.getBoundingClientRect();return [...root.querySelectorAll(".vq-classification,.vq-damage-panel,.vq-class-line,.vq-action-title,.vq-defect-tags")].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+3}).map(e=>e.className)});
+  assert.deepEqual(bad,[],"Overflow classificação e danos "+width);
+  if(width===360){const jpg=await page.locator("#panel").screenshot({type:"jpeg",quality:50});console.log("QUALITY_VISUAL_360 "+jpg.toString("base64"));}
+ }
+ await page.locator(".vd-home-link").click();assert.equal(await page.locator(".vd-page-title").isVisible(),true);
  await page.locator(".vag-kpi").click();await page.locator(".vag-row").first().waitFor();
  await checkDashboard(page,412,{active:true,snapshot:true});
  assert.equal(await page.locator(".vag-row").count(),8);
@@ -138,7 +166,8 @@ try{
  const shared=new Map(),copyState={allowed:false};
  const master=await setup("master",false,false,{native:true,shared,actor:"Administrador",copyState});
  const member=await setup("member",true,true,{shared,actor:"Colaborador",copyState});
- const denied=await setup("member",false,false,{native:true,shared});
+ const denied=await setup("member",false,false,{native:true,shared,moduleOverrides:{field:false,harvest:false,paused:false,finished:false}});
+ assert.equal(await denied.page.locator(".vd-areas").isVisible(),false);assert.equal(await denied.page.locator(".vd-quality").isVisible(),true);
  assert.equal(await denied.page.locator(".vag-kpi,#va-mobile-agenda").count(),0);assert.equal(denied.requests(),0);
  assert.equal(await master.page.locator("#vitraKpis > :first-child").getAttribute("data-section"),"agenda");
  assert.equal(await master.page.locator("#va-mobile-agenda").count(),1);

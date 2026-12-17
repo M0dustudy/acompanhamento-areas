@@ -435,6 +435,8 @@
       const id=moduleKeys[raw]||(/recept|recep/i.test(raw)?"reception":/titula|titul/i.test(raw)?"titulation":/stock|estoque/i.test(raw)?"stock":null);
       if(id)node.hidden=Boolean(allowed&&allowed[id]===false);
     });
+    q("#vitraKpis")?.querySelectorAll(".vd-group .vitra-kpi").forEach(node=>{const id=moduleKeys[node.dataset.section];node.hidden=Boolean(id&&allowed&&allowed[id]===false);});
+    q("#vitraKpis")?.querySelectorAll(".vd-group").forEach(group=>{group.hidden=!group.querySelector(".vitra-kpi:not([hidden])");});
   }
   async function logout() {
     managementRequestId++;
