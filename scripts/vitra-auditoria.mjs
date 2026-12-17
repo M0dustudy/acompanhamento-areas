@@ -19,6 +19,20 @@ function audit(){
  assert(campoPrazoCalendario("01/12/2026","07/12/2026")===7,"Calendário 07 dias");
  assert(campoPlano({c:[["21 dias"],["07 dias"]]}).slots[1].index===-14,"Lacuna de 14 dias");
  assert(campoPlano({c:[["21 dias"],["21 dias"]]}).extra.length===1,"Duplicidade visível de etapa");
+ // Pré-limpeza: exige ocorrência positiva de defeito estrutural/removível, não mera estética.
+ assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos.").length===4,"Danos de limpeza confirmados");
+ assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas.").length===2,"Enumeração de bagas com dano");
+ assert(vitraDanosLimpeza("Sem podridão, mosca-da-fruta e bagas duras.").length===0,"Não sinalizar danos negados");
+ assert(vitraDanosLimpeza("Suspeita de mosca-da-fruta. Bagas duras não observadas.").length===0,"Não sinalizar hipótese/ausência");
+ assert(!vitraOrientacaoLimpeza("Desuniformidade de tamanho e cor em grande quantidade; cigarrinha, cicatrizes, cachos ralos e enganchados.").status,"Não sinalizar dano visual");
+ assert(!vitraOrientacaoLimpeza("Cachos translúcidos em quantidade moderada.").status,"Translucidez isolada não é pré-limpeza");
+ assert(vitraOrientacaoLimpeza("Cachos translúcidos em grande quantidade.").selection&&!vitraOrientacaoLimpeza("Cachos translúcidos em grande quantidade.").status,"Separar seleção por translucidez");
+ assert(vitraOrientacaoLimpeza("Podridão em pequena quantidade.").status==="indicada","Remoção localizada de podridão");
+ assert(vitraOrientacaoLimpeza("Podridão. Pré-limpeza dispensada.").conflict,"Preservar orientação registrada e divergência");
+ assert(vitraOrientacaoLimpeza("Pré-limpeza necessária.").status==="necessária","Preservar orientação explícita");
+ assert(campoFmt("Campesita 60% · Extra A 25% · Extra 15% · Potencial Geral de Exportação 70% (60% Campesita + 10% Extra A)").includes('class="vq-classification"'),"Campo visual unificado");
+ assert(renderRecepcaoClassificacao("Extra A 50% · Extra 50%","").includes('class="vq-classification"'),"Recepção visual unificada");
+ assert(renderQualityPercentages([{label:"Extra",value:"33,5%"}],"teste").includes("33,5%"),"Preservar percentual original");
  const total={areas:0,campo:0,titulacao:0,recepcao:0,estoque:0,externa:0,medicoesPorRua:0,pendencias:[]};
  const assigned=Object.values(groups).flat();
  assert(assigned.length===new Set(assigned).size,"Área duplicada nos blocos");
