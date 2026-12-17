@@ -59,8 +59,8 @@ const cycles=[[7,3],[14,1],[21,4],[28,2]].flatMap(([n,num],g)=>Array.from({lengt
 }));
 const calendar={id,source_file:"CALENDARIO FICTICIO.pdf",published_on:base,first_week:base,last_harvest:plus(base,28),row_count:4,area_count:cycles.length};
 const session={access_token:"fixture-token",refresh_token:"fixture-refresh",expires_at:9999999999};
-async function setup(role,view,edit,{native=false,shared=null,actor="Teste"}={}){
- const ctx=await browser.newContext({viewport:{width:412,height:900},serviceWorkers:"block",permissions:["clipboard-read","clipboard-write"]});
+async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copyState=null}={}){
+ const ctx=await browser.newContext({viewport:{width:412,height:900},serviceWorkers:"block",hasTouch:native,permissions:["clipboard-read","clipboard-write"]});
  const profile={id:"fixture",username:"teste",display_name:actor,role,enabled:true,module_access:{agenda:view,field:true,harvest:true,paused:true,finished:true,reception:true,stock:true,titulation:true,labels:false},action_access:{agenda_complete:edit}};
  let week=base,checks=shared||new Map(),requests=0;
  const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"POST,OPTIONS"};
@@ -74,7 +74,9 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste"}={})
    requests++;
    if(profile.role!=="master"&&profile.module_access.agenda!==true)return send({ok:false,message:"Acesso negado"},403);
    const canEdit=profile.role==="master"||profile.action_access.agenda_complete===true;
-   if(action==="list")return send({ok:true,calendar,cycles,checks:[...checks.values()],current_week:week,can_edit:canEdit});
+   if(action==="list")return send({ok:true,calendar,cycles,checks:[...checks.values()],current_week:week,can_edit:canEdit,can_copy:profile.role==="master"||copyState?.allowed===true,can_manage_copy:profile.role==="master"});
+   if(action==="copy_permissions"&&profile.role==="master")return send({ok:true,users:[{id:"fixture-copy-user",username:"colaborador",name:"Colaborador",enabled:true,can_view:true,can_copy:copyState?.allowed===true}]});
+   if(action==="set_copy_permission"&&profile.role==="master"&&copyState){copyState.allowed=b.allowed;return send({ok:true,permission:{id:b.user_id,can_copy:b.allowed}});}
    if(action==="set"&&canEdit){const check={cycle_id:b.cycle_id,stage:b.stage,completed:b.completed,actor_name:actor,changed_at:"2026-12-17T09:00:00Z"};checks.set(b.cycle_id+":"+b.stage,check);return send({ok:true,check});}
    return send({ok:false,message:"Sem permissão"},403);
   }
@@ -97,31 +99,43 @@ try{
   if(width===360||width===1366){const jpg=await page.locator(".vag-module").screenshot({type:"jpeg",quality:35});console.log("AGENDA_VISUAL_"+width+" "+jpg.toString("base64"));}
  }
  await page.setViewportSize({width:412,height:900});
- await page.locator(".vag-stage-21 input").first().check();await page.locator(".vag-state-done").waitFor();
- await page.locator(".vag-next").click();assert.equal(await page.locator(".vag-row").count(),7);assert.equal(await page.locator(".vag-module input:disabled").count(),7);
+ await page.locator(".vag-stage-21 .vag-task").first().locator(".vag-identity").click();await page.locator(".vag-state-done").waitFor();assert.match(await page.locator(".vag-count").textContent(),/1\s*\/\s*8/);
+ await page.locator(".vag-next").click();assert.equal(await page.locator(".vag-row").count(),7);assert.equal(await page.locator(".vag-module .vag-task:disabled").count(),7);
  for(const [stage,n] of [[21,2],[14,4],[7,1]])assert.equal(await page.locator(".vag-stage-"+stage+" .vag-row").count(),n);
- await page.locator(".vag-prev").click();assert(await page.locator(".vag-stage-21 input").first().isChecked());
+ await page.locator(".vag-prev").click();assert.equal(await page.locator(".vag-stage-21 .vag-task").first().getAttribute("aria-checked"),"true");
  await page.locator(".vag-copy").click();await page.getByText("Programação copiada.",{exact:true}).waitFor();const copied=await page.evaluate(()=>navigator.clipboard.readText());assert(copied.includes("920A  |  Arra 15\n921A  |  Vitória"));
- await page.locator(".vag-stage-21 input").first().uncheck();await page.waitForFunction(()=>document.querySelectorAll(".vag-state-done").length===0);
+ await page.locator(".vag-stage-21 .vag-task").first().click();await page.waitForFunction(()=>document.querySelectorAll(".vag-state-done").length===0);
  m.setWeek("2026-12-21");await page.locator(".vag-refresh").click();await page.waitForFunction(()=>document.querySelector("#vag-week").value==="2026-12-21");assert.equal(await page.locator(".vag-row").count(),7);
  await page.locator(".vag-back").click();assert.equal(await page.locator(".vag-module").count(),0);
 
  assert.deepEqual(m.errors,[]);await m.ctx.close();
  // O APK já instalado usa apenas a lista fixa: comprovar login, presença e sincronização nas duas sessões.
- const shared=new Map();
- const master=await setup("master",false,false,{native:true,shared,actor:"Administrador"});
- const member=await setup("member",true,true,{shared,actor:"Colaborador"});
+ const shared=new Map(),copyState={allowed:false};
+ const master=await setup("master",false,false,{native:true,shared,actor:"Administrador",copyState});
+ const member=await setup("member",true,true,{shared,actor:"Colaborador",copyState});
  const denied=await setup("member",false,false,{native:true,shared});
  assert.equal(await denied.page.locator(".vag-kpi,#va-mobile-agenda").count(),0);assert.equal(denied.requests(),0);
  assert.equal(await master.page.locator("#vitraKpis > :first-child").getAttribute("data-section"),"agenda");
  assert.equal(await master.page.locator("#va-mobile-agenda").count(),1);
  for(const session of [master,member]){await session.page.locator(".vag-kpi").click();await session.page.locator(".vag-row").first().waitFor();}
- await member.page.locator(".vag-stage-21 input").first().check();await member.page.locator(".vag-state-done").waitFor();
+ await member.page.locator(".vag-stage-21 .vag-task").first().click();await member.page.locator(".vag-state-done").waitFor();
  await master.page.locator(".vag-refresh").click();await master.page.locator(".vag-state-done").waitFor();
- assert(await master.page.locator(".vag-stage-21 input").first().isChecked());
+ assert.equal(await master.page.locator(".vag-stage-21 .vag-task").first().getAttribute("aria-checked"),"true");
  assert((await master.page.locator(".vag-completed").first().textContent()).includes("Colaborador"));
- await master.page.locator(".vag-stage-21 input").first().uncheck();await master.page.waitForFunction(()=>!document.querySelector(".vag-state-done"));
+ await master.page.locator(".vag-stage-21 .vag-task").first().tap();await master.page.waitForFunction(()=>!document.querySelector(".vag-state-done"));
  await member.page.locator(".vag-refresh").click();await member.page.waitForFunction(()=>!document.querySelector(".vag-state-done"));
+
+ assert.equal(await member.page.locator(".vag-copy,.vag-perm-toggle").count(),0);
+ assert.equal(await master.page.locator(".vag-copy").innerText(),"Copiar");
+ await master.page.locator(".vag-perm-toggle").tap();await master.page.locator(".vag-perm-switch").first().waitFor();
+ assert.equal(await master.page.locator(".vag-perm-switch").first().getAttribute("aria-checked"),"false");
+ await master.page.locator(".vag-perm-switch").first().tap();await master.page.waitForFunction(()=>document.querySelector(".vag-perm-switch").getAttribute("aria-checked")==="true");
+ await member.page.locator(".vag-refresh").click();await member.page.locator(".vag-copy").waitFor();
+ await master.page.locator(".vag-perm-switch").first().tap();await master.page.waitForFunction(()=>document.querySelector(".vag-perm-switch").getAttribute("aria-checked")==="false");
+ await member.page.locator(".vag-refresh").click();await member.page.waitForFunction(()=>!document.querySelector(".vag-copy"));
+ assert.equal(await member.page.locator(".vag-task:enabled").count(),8);
+ const permissionShot=await master.page.locator(".vag-permissions").screenshot({type:"jpeg",quality:35});console.log("COPY_VISUAL_412 "+permissionShot.toString("base64"));
+ await master.page.locator(".vag-perm-close").tap();
  await master.page.locator(".vag-back").click();
  await master.page.evaluate(()=>ps("pausa"));
  const meta=master.page.locator(".vtp .vtp-hero").first();await meta.waitFor();
@@ -132,13 +146,13 @@ try{
    if(width===360){const jpg=await meta.screenshot({type:"jpeg",quality:45});console.log("META_VISUAL_360 "+jpg.toString("base64"));}
  }
  for(const session of [master,member,denied]){assert.deepEqual(session.errors,[]);await session.ctx.close();}
- console.log("PASSOU: montagem real do APK de lista fixa, acesso privado, duas sessões compartilham conclusões e quadro de titulação compacto.");
+ console.log("PASSOU: montagem real do APK de lista fixa, toque nativo, duas sessões compartilham conclusões, permissão de cópia concedida e revogada independentemente, quadro de titulação compacto.");
  for(const [view,edit] of [[false,false],[true,false],[true,true]]){
   const m=await setup("member",view,edit),p=m.page;assert.equal(await p.locator(".vag-kpi").count(),view?1:0);
   if(view){
    await p.locator(".vag-kpi").click();await p.locator(".vag-row").first().waitFor();
-   assert.equal(await p.locator(".vag-module input:enabled").count(),edit?8:0);
-   if(edit){await p.locator(".vag-stage-21 input").first().check();await p.locator(".vag-state-done").waitFor();}
+   assert.equal(await p.locator(".vag-module .vag-task:enabled").count(),edit?8:0);assert.equal(await p.locator(".vag-copy,.vag-perm-toggle").count(),0);
+   if(edit){await p.locator(".vag-stage-21 .vag-task").first().click();await p.locator(".vag-state-done").waitFor();}
    m.profile.module_access.agenda=false;await p.locator(".vag-refresh").click();await p.locator(".vag-errorbox").waitFor();assert.equal(await p.locator(".vag-row").count(),0);
    await p.evaluate(()=>window.dispatchEvent(new Event("focus")));await p.waitForFunction(()=>!document.querySelector(".vag-kpi"));
   }else assert.equal(m.requests(),0);

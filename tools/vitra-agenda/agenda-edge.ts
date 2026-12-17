@@ -22,7 +22,9 @@ Deno.serve(async(req:Request)=>{
   const user=await profile(req);if(!user)return fail(req,"Acesso não autorizado. Entre novamente.",401);
   const access=user.role==="master"||user.module_access?.agenda===true;
   if(!access)return fail(req,"Você não tem permissão para visualizar a agenda.",403);
-  const edit=user.role==="master"||user.action_access?.agenda_complete===true;
+  const master=user.role==="master";
+  const edit=master||user.action_access?.agenda_complete===true;
+  const copy=master||user.action_access?.agenda_copy===true;
   const b=await req.json().catch(()=>null);if(!b||typeof b!=="object"||Array.isArray(b))return fail(req,"Solicitação inválida.");
   if(b.action==="list"){
    const cal=await db.from("vitra_agenda_calendars").select("id,source_file,source_sha256,published_on,first_week,last_harvest,row_count,area_count").eq("active",true).maybeSingle();
@@ -31,7 +33,22 @@ Deno.serve(async(req:Request)=>{
    const cycles=[];for(let offset=0;;offset+=500){const q=await db.from("vitra_agenda_cycles").select(columns).eq("calendar_id",cal.data.id).order("id").range(offset,offset+499);if(q.error)throw Error("Consulta do calendário falhou");cycles.push(...q.data);if(q.data.length<500)break;if(offset>10000)throw Error("Limite de calendário");}
    if(cycles.length!==cal.data.area_count)throw Error("Calendário incompleto");
    const checks=[];for(let offset=0;;offset+=500){const q=await db.from("vitra_agenda_checks").select(checkCols).like("cycle_id",cal.data.id+":%").order("cycle_id").order("stage").range(offset,offset+499);if(q.error)throw Error("Consulta das conclusões falhou");checks.push(...q.data);if(q.data.length<500)break;if(offset>30000)throw Error("Limite de conclusões");}
-   return reply(req,{ok:true,calendar:cal.data,cycles,checks,current_week:monday(localToday()),can_edit:edit});
+   return reply(req,{ok:true,calendar:cal.data,cycles,checks,current_week:monday(localToday()),can_edit:edit,can_copy:copy,can_manage_copy:master});
+  }
+  // Lista e alteração de cópia são exclusivamente administrativas.
+  if(b.action==="copy_permissions"){
+   if(!master)return fail(req,"Somente o administrador pode gerenciar a cópia.",403);
+   const q=await db.from("vitra_access_users").select("id,username,display_name,enabled,module_access,action_access").eq("role","member").order("display_name");
+   if(q.error)throw Error("Consulta de permissões de cópia falhou");
+   const users=q.data.map(u=>({id:u.id,username:u.username,name:u.display_name,enabled:u.enabled,can_view:u.enabled===true&&u.module_access?.agenda===true,can_copy:u.action_access?.agenda_copy===true}));
+   return reply(req,{ok:true,users});
+  }
+  if(b.action==="set_copy_permission"){
+   if(!master)return fail(req,"Somente o administrador pode gerenciar a cópia.",403);
+   if(typeof b.user_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.user_id)||typeof b.allowed!=="boolean")return fail(req,"Permissão inválida.");
+   const q=await db.rpc("vitra_agenda_copy_permission",{p_actor:user.id,p_target:b.user_id,p_allowed:b.allowed});
+   if(q.error){if(q.error.code==="42501")return fail(req,"Sem permissão para configurar a cópia.",403);if(q.error.code==="22023")return fail(req,q.error.message,400);throw Error("Gravação da permissão falhou");}
+   return reply(req,{ok:true,permission:q.data});
   }
   if(b.action==="set"){
    if(!edit)return fail(req,"Sem permissão para marcar ou desmarcar.",403);
