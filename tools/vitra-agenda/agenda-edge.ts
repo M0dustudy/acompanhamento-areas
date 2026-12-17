@@ -10,7 +10,7 @@ const headers=(req:Request)=>({"Access-Control-Allow-Origin":allowed(req)&&req.h
 const reply=(req:Request,body:object,status=200)=>new Response(JSON.stringify(body),{status,headers:headers(req)});
 const fail=(req:Request,message:string,status=400)=>reply(req,{ok:false,message},status);
 const columns="id,calendar_id,area,variety,source_label,pruning_date,harvest_date,cycle_days,source_page,source_row";
-const checkCols="cycle_id,stage,completed,actor_name,changed_at";
+const checkCols="cycle_id,stage,completed";
 function localToday(){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Recife",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const m=Object.fromEntries(p.map(x=>[x.type,x.value]));return m.year+"-"+m.month+"-"+m.day;}
 function monday(iso:string){const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);}
 async function profile(req:Request){const token=/^Bearer ([^\s]+)$/i.exec(req.headers.get("authorization")||"")?.[1];if(!token)return null;const auth=await db.auth.getUser(token);if(auth.error||!auth.data.user)return null;const p=await db.from("vitra_access_users").select("id,role,enabled,module_access,action_access").eq("id",auth.data.user.id).maybeSingle();return p.error||p.data?.enabled!==true?null:p.data;}
@@ -55,7 +55,7 @@ Deno.serve(async(req:Request)=>{
    if(typeof b.cycle_id!=="string"||b.cycle_id.length>120||![21,14,7].includes(b.stage)||typeof b.completed!=="boolean")return fail(req,"Etapa inválida.");
    const q=await db.rpc("vitra_agenda_set",{p_actor:user.id,p_cycle_id:b.cycle_id,p_stage:b.stage,p_completed:b.completed});
    if(q.error){if(q.error.code==="42501")return fail(req,"Sem permissão para concluir avaliações.",403);if(q.error.code==="22023")return fail(req,q.error.message,400);throw Error("Gravação da agenda falhou");}
-   const {actor_id,...check}=q.data;return reply(req,{ok:true,check});
+   const {cycle_id,stage,completed}=q.data;return reply(req,{ok:true,check:{cycle_id,stage,completed}});
   }
   return fail(req,"Operação inválida.");
  }catch(e){console.error("VITRA agenda:",String(e?.message||e));return fail(req,"Não foi possível sincronizar a agenda. Tente novamente.",503);}

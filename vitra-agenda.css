@@ -58,7 +58,6 @@
 .vag-info,.vag-notice,.vag-errorbox,.vag-loading{padding:12px 14px;border:1px solid #d9e8dc;background:#f3f9f4;color:#325f42;border-radius:12px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .vag-errorbox,.vag-error{border-color:#ead6c8;background:#fff7ee;color:#854b23}
 .vag-errorbox button{display:block;margin-top:9px}
-.vag-source{font-size:11px;color:var(--vag-muted);line-height:1.6;overflow-wrap:anywhere}
 @media(max-width:900px){.vag-top{grid-template-columns:1fr}.vag-module{gap:13px}.vag-summary{padding:12px 14px}}
 @media(max-width:550px){.vag-row{grid-template-columns:minmax(0,1fr) minmax(0,.82fr);gap:8px;padding:12px}.vag-row-main{grid-column:1/-1;gap:7px}.vag-identity{gap:10px}.vag-row-state{align-self:start}.vag-date{padding-left:39px}.vag-stage-head{padding:12px}.vag-week,.vag-summary{padding:11px}.vag-head h2{font-size:20px}.vag-headtext{gap:9px}.vag-symbol{width:36px;height:36px}.vag-head p{font-size:11px}.vag-back{min-height:38px}}
 @media(max-width:350px){.vag-date{padding-left:0}.vag-row{padding:10px}.vag-stage h3{font-size:13px}.vag-stage p{font-size:11px}.vag-week-controls{grid-template-columns:28px minmax(0,1fr) 28px}.vag-module select{font-size:11px}.vag-head h2{font-size:18px}}
@@ -156,3 +155,8 @@
 .vag-module .vag-perm-refresh{justify-self:start;min-height:34px}
 @media(max-width:550px){.vag-module button.vag-task{padding:8px 10px}.vag-week-actions .vag-perm-toggle{flex:1 1 40%}.vag-week-actions .vag-copy{flex:1 1 40%}}
 @media(max-width:350px){.vag-module button.vag-task{padding:8px}}
+
+/* Linhas concluídas e pendentes com a mesma altura e apenas o status visível. */
+.vag-module button.vag-task .vag-row-state{align-items:flex-start;justify-content:center}
+.vag-module button.vag-task .vag-state{white-space:nowrap;overflow-wrap:normal}
+@media(max-width:550px){.vag-module button.vag-task .vag-row-state{align-items:flex-end;max-width:none}}
