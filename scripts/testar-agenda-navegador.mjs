@@ -87,9 +87,33 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
  await page.waitForFunction(()=>window.VITRA_MODULE_ALLOWED&&!document.documentElement.classList.contains("va-locked"));
  return {ctx,page,profile,errors,setWeek:w=>week=w,requests:()=>requests};
 }
+
+async function checkDashboard(page,width,{active=false,snapshot=false}={}){
+ await page.setViewportSize({width,height:1000});
+ const result=await page.locator("#vitraKpis").evaluate(root=>{
+  const b=root.getBoundingClientRect(),visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
+  const items=visible.filter(el=>!el.classList.contains("vag-kpi"));
+  const tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span");
+  const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
+  const css=e=>getComputedStyle(e);
+  const bad=visible.filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+2}).map(e=>e.dataset.section);
+  return {bad,count:items.length,heights:items.map(e=>e.getBoundingClientRect().height),alignment:items.map(e=>Math.abs(center(e)-center(e.querySelector("small")))),icons:items.map(e=>Math.abs(center(e)-center(e.querySelector(".kpi-icon")))),tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,tileSub:getComputedStyle(sub).webkitTextFillColor,labels:items.map(e=>e.querySelector("small").textContent),title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),cardColors:items.map(e=>css(e.querySelector("small")).webkitTextFillColor)};
+ });
+ assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
+ assert.equal(result.count,6);
+ assert(Math.max(...result.heights)-Math.min(...result.heights)<2,"Altura irregular "+width);
+ assert(result.alignment.every(x=>x<2)&&result.icons.every(x=>x<2),"Cartões fora do centro "+width);
+ assert(result.tileDelta<2&&result.tileSubDelta<2,"Calendário fora do centro "+width);
+ assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(result.cardColors.every(c=>c==="rgb(49, 86, 71)"),"Contraste dos rótulos");
+ assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
+ if(snapshot){const jpg=await page.locator("#vitraKpis").screenshot({type:"jpeg",quality:45});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
+}
+
 try{
  const m=await setup("master",false,false),page=m.page;
+ for(const width of [320,360,412,768,1024,1366,1920])await checkDashboard(page,width,{snapshot:width===360||width===1366});
  await page.locator(".vag-kpi").click();await page.locator(".vag-row").first().waitFor();
+ await checkDashboard(page,412,{active:true,snapshot:true});
  assert.equal(await page.locator(".vag-row").count(),8);
  for(const [stage,n] of [[21,4],[14,1],[7,3]])assert.equal(await page.locator(".vag-stage-"+stage+" .vag-row").count(),n);
  for(const width of [320,360,412,768,1024,1366,1920]){
@@ -124,8 +148,9 @@ try{
  assert.equal(await master.page.locator(".vag-completed .vag-row-state").first().innerText(),"Concluída");
  assert(!(await master.page.locator(".vag-completed").first().innerText()).includes("Colaborador"));
  assert.equal(await master.page.locator(".vag-source").count(),0);
- assert((await master.page.locator(".vag-head").innerText()).includes("Programação de campo"));
- assert((await master.page.locator(".vag-head").innerText()).includes("Calendário de poda · 14/12/2026"));
+ assert.equal(await master.page.locator(".vag-head h2").innerText(),"Calendário de poda");
+ assert.equal(await master.page.locator(".vag-head p").innerText(),"Programação semanal");
+ assert(!/\d{2}\/\d{2}\/\d{4}/.test(await master.page.locator(".vag-head").innerText()));
  const rowHeights=await master.page.locator(".vag-stage-21 .vag-task").evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().height));
  assert(Math.max(...rowHeights)-Math.min(...rowHeights)<=2,"Linhas concluídas e pendentes devem ter a mesma altura");
  const cleanShot=await master.page.locator(".vag-stage-21").screenshot({type:"jpeg",quality:45});console.log("CLEAN_COMPLETED_VISUAL_412 "+cleanShot.toString("base64"));

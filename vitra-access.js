@@ -29,7 +29,7 @@
  function unmount(){if(disposer)disposer();disposer=null;}
  function mount({api,canAccess,canAction,back,host}){
   unmount();
-  const root=document.createElement("section");root.className="vag-module";root.setAttribute("aria-label","Programação de campo");
+  const root=document.createElement("section");root.className="vag-module";root.setAttribute("aria-label","Calendário de poda");
   host.replaceChildren(root);
   let active=true, data=null, week="", pending=false, busyKey="", message="", isError=false, timer=null, revision=0;
   let permissionsOpen=false, permissions=null, permissionBusy="", permissionError="";
@@ -42,7 +42,7 @@
   document.addEventListener("visibilitychange",visibility);
   const notice=(s,error=false)=>{message=s;isError=error;const n=root.querySelector(".vag-notice");if(n){n.textContent=s;n.classList.toggle("vag-error",error);n.hidden=!s;}};
   const safeError=e=>e?.message||"Não foi possível sincronizar a agenda.";
-  function header(){return '<div class="vag-head"><div class="vag-headtext"><span class="vag-symbol">'+icon+'</span><div><h2>Programação de campo</h2><p>'+(data?.calendar?.published_on?'Calendário de poda · '+br(data.calendar.published_on):'Avaliações semanais')+'</p></div></div><button type="button" class="vag-back">Voltar</button></div>';}
+  function header(){return '<div class="vag-head"><button type="button" class="vag-back" aria-label="Voltar" title="Voltar">‹</button><div class="vag-headtext"><h2>Calendário de poda</h2><p>Programação semanal</p></div></div>';}
   function wireBack(){root.querySelector(".vag-back")?.addEventListener("click",()=>{unmount();back();});}
   function loading(){root.innerHTML=header()+'<div class="vag-loading" role="status">Consultando calendário e conclusões…</div>';wireBack();}
   function failed(e){data=null;root.innerHTML=header()+'<div class="vag-errorbox" role="alert">'+esc(safeError(e))+'<button type="button" class="vag-retry">Tentar novamente</button></div>';wireBack();root.querySelector(".vag-retry")?.addEventListener("click",()=>refresh(true));}
@@ -321,7 +321,7 @@
     q("#cards")?.appendChild(nav);
     const tile=document.createElement("button");
     tile.type="button";tile.className="vitra-kpi vag-kpi";tile.dataset.section="agenda";tile.setAttribute("aria-label","Abrir programação de campo");tile.setAttribute("aria-pressed","false");
-    tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Programação de campo</strong><span>21, 14 e 07 dias · Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
+    tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Calendário de poda</strong><span>21, 14 e 07 dias · Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
     tile.addEventListener("click",openAgenda);q("#vitraKpis")?.prepend(tile);
   }
   async function submitLogin(ev) {
@@ -399,7 +399,7 @@
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
-      (canAgenda()?'<button type="button" id="va-mobile-agenda">Programação de campo</button>':"") +
+      (canAgenda()?'<button type="button" id="va-mobile-agenda">Calendário de poda</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -957,7 +957,7 @@
     const u = userRows.find(x => String(x.id) === btn.dataset.id);
     if (!u || u.role === "master") return;
     if (action === "modules") {
-      const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Programação de campo"]];
+      const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"]];
       const current=u.module_access||{};
       modal("Permissões de visualização","Escolha os módulos que @"+u.username+" poderá abrir.",
         '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+label+'</label>').join("")+'</div>',
