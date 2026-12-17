@@ -118,3 +118,7 @@ Foram revisados estruturalmente 38 cadastros de áreas, 88 avaliações de campo
 
 ## Revisão de identidade visual desktop — 17/12/2026
 - O usuário pediu uma mudança estética perceptível, não apenas reagrupamento. No desktop, manter a fotografia original como panorama de toda a largura, com contraste atrás da marca e conta. Usar fundo verde-sálvia com motivos estilizados de videira discretos, superfícies de papel claro, cabeçalhos cromáticos e navegação lateral refinada. Não alterar dados, funções, identidade VITRA nem composição móvel. Evitar retorno a fundo branco dominante ou fotografia reduzida a uma miniatura.
+
+
+## Identidade visual aprovada e aplicativo — 17/12/2026
+- O usuário aprovou a composição desktop (panorama, fundo verde-sálvia e cachos, cartões tonais). Manter a estrutura e a marca. Substituir somente a assinatura inferior repetida por “Qualidade em cada etapa”. Adaptar o mesmo acabamento ao site móvel e APK instalado, preservando navegação por toque e layout responsivo, sem novos recursos obrigatórios, reinstalação, perda de cache, permissões ou dados. Testar a montagem real da lista fixa do APK.
