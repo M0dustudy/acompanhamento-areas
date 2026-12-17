@@ -30,9 +30,10 @@
  function unmount(){if(disposer)disposer();disposer=null;}
  function mount({api,canAccess,canAction,back,host}){
   unmount();
-  const root=document.createElement("section");root.className="vag-module";root.setAttribute("aria-label","Agenda pré-colheita");
+  const root=document.createElement("section");root.className="vag-module";root.setAttribute("aria-label","Agenda de avaliações");
   host.replaceChildren(root);
   let active=true, data=null, week="", pending=false, busyKey="", message="", isError=false, timer=null, revision=0;
+  let permissionsOpen=false, permissions=null, permissionBusy="", permissionError="";
   const alive=()=>active&&root.isConnected;
   function destroy(){active=false;clearInterval(timer);window.removeEventListener("offline",offline);document.removeEventListener("visibilitychange",visibility);if(root.isConnected)root.replaceChildren();}
   disposer=destroy;
@@ -42,12 +43,26 @@
   document.addEventListener("visibilitychange",visibility);
   const notice=(s,error=false)=>{message=s;isError=error;const n=root.querySelector(".vag-notice");if(n){n.textContent=s;n.classList.toggle("vag-error",error);n.hidden=!s;}};
   const safeError=e=>e?.message||"Não foi possível sincronizar a agenda.";
-  function header(){return '<div class="vag-head"><div class="vag-headtext"><span class="vag-symbol">'+icon+'</span><div><h2>Agenda pré-colheita</h2><p>Avaliações semanais de campo</p></div></div><button type="button" class="vag-back">Voltar</button></div>';}
+  function header(){return '<div class="vag-head"><div class="vag-headtext"><span class="vag-symbol">'+icon+'</span><div><h2>Agenda de avaliações</h2><p>Avaliações semanais de campo</p></div></div><button type="button" class="vag-back">Voltar</button></div>';}
   function wireBack(){root.querySelector(".vag-back")?.addEventListener("click",()=>{unmount();back();});}
   function loading(){root.innerHTML=header()+'<div class="vag-loading" role="status">Consultando calendário e conclusões…</div>';wireBack();}
   function failed(e){data=null;root.innerHTML=header()+'<div class="vag-errorbox" role="alert">'+esc(safeError(e))+'<button type="button" class="vag-retry">Tentar novamente</button></div>';wireBack();root.querySelector(".vag-retry")?.addEventListener("click",()=>refresh(true));}
   function labelWeek(w){return br(w)+" a "+br(plus(w,6));}
   function compactWeek(w){const end=plus(w,6);return w.slice(0,7)===end.slice(0,7)?w.slice(8)+"–"+br(end):w.slice(0,4)===end.slice(0,4)?short(w)+"–"+br(end):short(w)+"/"+w.slice(2,4)+"–"+short(end)+"/"+end.slice(2,4);}
+  async function loadPermissions(){
+   if(permissionBusy||!data?.can_manage_copy||!canAccess())return;
+   permissionBusy="loading";permissionError="";render();
+   try{const r=await api({action:"copy_permissions"});if(!Array.isArray(r.users))throw Error("Lista indisponível.");if(alive()&&data?.can_manage_copy)permissions=r.users;}
+   catch(e){permissionError=safeError(e);}
+   finally{permissionBusy="";if(alive()&&data)render();}
+  }
+  function permissionMarkup(){
+   if(!permissionsOpen||data?.can_manage_copy!==true)return "";
+   return '<section class="vag-permissions" aria-label="Permissões de cópia"><div class="vag-perm-heading"><div><h3>Permissões de cópia</h3><p>Escolha quem terá o botão Copiar. Isso não concede acesso à agenda nem permite concluir avaliações.</p></div><button type="button" class="vag-perm-close" aria-label="Fechar permissões">×</button></div>'+
+   (permissionError?'<div class="vag-errorbox" role="alert">'+esc(permissionError)+'</div>':'')+
+   (!permissions?'<p class="vag-perm-message">'+(permissionBusy?"Consultando colaboradores…":"Lista indisponível.")+'</p>':permissions.length?'<div class="vag-perm-list">'+permissions.map(u=>'<div class="vag-perm-user"><div><strong>'+esc(u.name||u.username)+'</strong><small>'+(!u.enabled?'Bloqueado':u.can_view?'Acesso à agenda':'Sem acesso à agenda')+'</small></div><button type="button" class="vag-perm-switch" data-copy-user="'+esc(u.id)+'" role="switch" aria-checked="'+String(u.can_copy===true)+'" aria-label="'+esc('Permitir copiar: '+(u.name||u.username))+'" '+(permissionBusy?'disabled':'')+'><span aria-hidden="true"></span><b>'+(u.can_copy?'Permitido':'Bloqueado')+'</b></button></div>').join("")+'</div>':'<p class="vag-perm-message">Nenhum colaborador cadastrado.</p>')+
+   '<button type="button" class="vag-perm-refresh" '+(permissionBusy?'disabled':'')+'>Atualizar permissões</button></section>';
+  }
   function render(){
    if(!alive()||!data)return;
    const c=data.calendar, current=data.current_week, last=plus(c.last_harvest,-7), covered=week>=c.first_week&&week<=last;
@@ -57,17 +72,19 @@
    const groups=covered?groupsFor(data.cycles,week):[];
    const total=groups.reduce((n,g)=>n+g.rows.length,0);
    const done=groups.reduce((n,g)=>n+g.rows.filter(x=>marks.get(makeKey(x.id,g.stage))?.completed===true).length,0);
-   const edit=data.can_edit===true&&canAction("agenda_complete")===true&&week<=current&&covered;
+   const edit=data.can_edit===true&&week<=current&&covered&&canAccess();
+   const copy=data.can_copy===true&&canAccess(), manage=data.can_manage_copy===true&&canAccess();
+   if(!manage){permissionsOpen=false;permissions=null;}
    const row=(x,g)=>{
     const key=makeKey(x.id,g.stage), mark=marks.get(key), checked=mark?.completed===true, disabled=!edit||Boolean(busyKey);
-    return '<div class="vag-row'+(checked?' vag-completed':'')+'"><div class="vag-row-main"><label class="vag-check"><input type="checkbox" data-cycle="'+esc(x.id)+'" data-stage="'+g.stage+'" aria-label="'+esc(x.area+' '+x.variety+', '+g.stage+' dias')+'" '+(checked?'checked ':'')+(disabled?'disabled':'')+'><span class="vag-box" aria-hidden="true"></span></label><div class="vag-identity"><strong>'+esc(x.area)+'</strong><span>'+esc(x.variety)+'</span></div></div><div class="vag-date"><small>Poda</small><strong>'+br(x.pruning_date)+'</strong></div><div class="vag-row-state"><span class="vag-state '+(checked?'vag-state-done':week>current?'vag-state-future':'')+'">'+(key===busyKey?'Salvando…':checked?'Concluída':week>current?'Programada':'Pendente')+'</span>'+(checked&&mark.changed_at?'<small title="'+esc(stamp(mark.changed_at))+'">'+esc(mark.actor_name||"")+' · '+esc(stamp(mark.changed_at))+'</small>':'')+'</div></div>';
+    return '<button type="button" class="vag-row vag-task'+(checked?' vag-completed':'')+'" role="checkbox" aria-checked="'+String(checked)+'" aria-label="'+esc((checked?'Desmarcar ':'Marcar ')+x.area+' '+x.variety+', '+g.stage+' dias')+'" data-cycle="'+esc(x.id)+'" data-stage="'+g.stage+'" '+(disabled?'disabled':'')+'><span class="vag-row-main"><span class="vag-check" aria-hidden="true"><span class="vag-box"></span></span><span class="vag-identity"><strong>'+esc(x.area)+'</strong><span>'+esc(x.variety)+'</span></span></span><span class="vag-date"><small>Poda</small><strong>'+br(x.pruning_date)+'</strong></span><span class="vag-row-state"><span class="vag-state '+(checked?'vag-state-done':week>current?'vag-state-future':'')+'">'+(key===busyKey?'Salvando…':checked?'Concluída':week>current?'Programada':'Pendente')+'</span>'+(checked&&mark.changed_at?'<small title="'+esc(stamp(mark.changed_at))+'">'+esc(mark.actor_name||"")+' · '+esc(stamp(mark.changed_at))+'</small>':'')+'</span></button>';
    };
    const sections=groups.map(g=>{
     const n=g.rows.filter(x=>marks.get(makeKey(x.id,g.stage))?.completed===true).length;
     return '<section class="vag-stage vag-stage-'+g.stage+'"><div class="vag-stage-head"><div class="vag-stage-title"><span class="vag-stage-days">'+pad(g.stage)+'</span><div><h3>Dias antes da colheita</h3><p>Previsão: <strong>'+br(g.harvest)+'</strong></p></div></div><span class="vag-stage-total">'+n+' / '+g.rows.length+'</span></div><div class="vag-rows">'+(g.rows.map(x=>row(x,g)).join("")||'<p class="vag-empty">Nenhuma área programada neste grupo.</p>')+'</div></section>';
    }).join("");
    const percent=total?Math.round(done/total*100):0;
-   root.innerHTML=header()+'<div class="vag-top"><div class="vag-week"><div class="vag-week-label"><label for="vag-week">Semana de avaliação</label><span class="vag-week-tag">'+(week===current?'Semana atual':week>current?'Próxima programação':'Histórico')+'</span></div><div class="vag-week-controls"><button type="button" class="vag-prev" aria-label="Semana anterior" '+(week<=c.first_week?'disabled':'')+'>‹</button><select id="vag-week" aria-label="Semana de avaliação">'+weeks.map(w=>'<option value="'+w+'" '+(w===week?'selected':'')+'>'+esc(compactWeek(w))+'</option>').join("")+'</select><button type="button" class="vag-next" aria-label="Próxima semana" '+(week>=last?'disabled':'')+'>›</button></div><div class="vag-week-actions"><button type="button" class="vag-today" '+(current===week?'disabled':'')+'>Semana atual</button><button type="button" class="vag-refresh">Atualizar</button><button type="button" class="vag-copy" '+(!covered?'disabled':'')+'>Copiar para WhatsApp</button></div></div><div class="vag-summary"><div class="vag-summary-head"><div><small>Concluídas nesta semana</small><strong>'+done+' <em>/ '+total+'</em></strong></div><span>'+percent+'%</span></div><div class="vag-progress" role="progressbar" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+percent+'%"></div></div><small>'+(total-done)+' pendentes</small></div></div><div class="vag-notice'+(isError?' vag-error':'')+'" role="status" '+(!message?'hidden':'')+'>'+esc(message)+'</div>'+
+   root.innerHTML=header()+'<div class="vag-top"><div class="vag-week"><div class="vag-week-label"><label for="vag-week">Semana de avaliação</label><span class="vag-week-tag">'+(week===current?'Semana atual':week>current?'Semana futura':'Histórico')+'</span></div><div class="vag-week-controls"><button type="button" class="vag-prev" aria-label="Semana anterior" '+(week<=c.first_week?'disabled':'')+'>‹</button><select id="vag-week" aria-label="Semana de avaliação">'+weeks.map(w=>'<option value="'+w+'" '+(w===week?'selected':'')+'>'+esc(compactWeek(w))+'</option>').join("")+'</select><button type="button" class="vag-next" aria-label="Próxima semana" '+(week>=last?'disabled':'')+'>›</button></div><div class="vag-week-actions"><button type="button" class="vag-today" '+(current===week?'disabled':'')+'>Semana atual</button><button type="button" class="vag-refresh">Atualizar</button>'+(copy?'<button type="button" class="vag-copy" '+(!covered?'disabled':'')+'>Copiar</button>':'')+(manage?'<button type="button" class="vag-perm-toggle" aria-expanded="'+String(permissionsOpen)+'">Permissões de cópia</button>':'')+'</div></div><div class="vag-summary"><div class="vag-summary-head"><div><small>Concluídas nesta semana</small><strong class="vag-count" aria-live="polite">'+done+' <em>/ '+total+'</em></strong></div><span>'+percent+'%</span></div><div class="vag-progress" role="progressbar" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+percent+'%"></div></div><small>'+(total-done)+' pendentes</small></div></div><div class="vag-notice'+(isError?' vag-error':'')+'" role="status" '+(!message?'hidden':'')+'>'+esc(message)+'</div>'+permissionMarkup()+
    (!covered?'<div class="vag-errorbox">Não há cobertura validada para esta semana. Envie um calendário atualizado antes de gerar novas previsões.</div>':(week>current?'<div class="vag-info">Semana futura: consulta antecipada; a marcação fica disponível na semana correspondente.</div>':(!edit?'<div class="vag-info">Somente visualização. As conclusões são registradas por usuários autorizados.</div>':''))+sections)+
    '<footer class="vag-source">Fonte: '+esc(c.source_file)+' · revisão '+br(c.published_on)+' · '+c.area_count+' programações verificadas. As datas são previsões; concluir uma avaliação não altera a situação de colheita.</footer>';
    wireBack();
@@ -77,13 +94,24 @@
    root.querySelector(".vag-next").addEventListener("click",()=>choose(week<c.first_week?c.first_week:plus(week,7)));
    root.querySelector(".vag-today").addEventListener("click",()=>choose(current));
    root.querySelector(".vag-refresh").addEventListener("click",()=>refresh());
-   root.querySelector(".vag-copy").addEventListener("click",async()=>{
+   root.querySelector(".vag-copy")?.addEventListener("click",async()=>{
+    if(data?.can_copy!==true||!canAccess())return;
     const txt=["🍇 PROGRAMAÇÃO PRÉ-COLHEITA","📅 "+labelWeek(week),"",...groups.flatMap(g=>[(g.stage===21?"🔵":g.stage===14?"🟠":"🟢")+" "+pad(g.stage)+" DIAS","Colheita: "+br(g.harvest),"",...(g.rows.length?g.rows.map(x=>x.area+"  |  "+x.variety):["Sem áreas programadas"]), ""]),"📋 TOTAL: "+pad(total)+" ÁREAS"].join("\n");
     try{await navigator.clipboard.writeText(txt);notice("Programação copiada.");}catch{const ta=document.createElement("textarea");ta.value=txt;ta.setAttribute("aria-label","Programação copiável");ta.style.cssText="position:fixed;left:12px;top:20%;width:calc(100% - 24px);height:60%;z-index:10000;background:white;color:#17251c;padding:12px";document.body.appendChild(ta);ta.focus();ta.select();if(document.execCommand("copy")){ta.remove();notice("Programação copiada.");}else{ta.addEventListener("blur",()=>ta.remove(),{once:true});notice("Selecione e copie o texto.");}}
    });
-   root.querySelectorAll("input[data-cycle]").forEach(input=>input.addEventListener("change",async()=>{
+   root.querySelector(".vag-perm-toggle")?.addEventListener("click",()=>{permissionsOpen=!permissionsOpen;permissionError="";render();if(permissionsOpen)loadPermissions();});
+   root.querySelector(".vag-perm-close")?.addEventListener("click",()=>{permissionsOpen=false;render();});
+   root.querySelector(".vag-perm-refresh")?.addEventListener("click",loadPermissions);
+   root.querySelectorAll("[data-copy-user]").forEach(b=>b.addEventListener("click",async()=>{
+    if(permissionBusy||data?.can_manage_copy!==true||!canAccess())return;
+    const id=b.dataset.copyUser,allowed=b.getAttribute("aria-checked")!=="true";permissionBusy=id;permissionError="";render();
+    try{const r=await api({action:"set_copy_permission",user_id:id,allowed});if(r?.permission?.id!==id||r.permission.can_copy!==allowed)throw Error("Permissão não confirmada.");permissions=permissions.map(u=>u.id===id?{...u,can_copy:allowed}:u);}
+    catch(e){permissionError=safeError(e);}
+    finally{permissionBusy="";if(alive()&&data)render();}
+   }));
+   root.querySelectorAll("button[data-cycle]").forEach(input=>input.addEventListener("click",async()=>{
     if(!alive()||!edit||busyKey)return;
-    const id=input.dataset.cycle,stage=Number(input.dataset.stage),value=input.checked;
+    const id=input.dataset.cycle,stage=Number(input.dataset.stage),value=input.getAttribute("aria-checked")!=="true";
     busyKey=makeKey(id,stage);revision++;message="";render();
     try{
      const r=await api({action:"set",cycle_id:id,stage,completed:value});
@@ -103,8 +131,9 @@
    try{
     const next=validate(await api({action:"list"}));
     if(!alive()||!canAccess()||requestRevision!==revision)return;
-    if(!week||week===data?.current_week)week=next.current_week;
-    data=next;render();
+    const nextWeek=!week||week===data?.current_week?next.current_week:week;
+    const unchanged=data&&week===nextWeek&&JSON.stringify(data)===JSON.stringify(next);
+    week=nextWeek;data=next;if(!unchanged)render();
    }catch(e){if(alive()&&requestRevision===revision)failed(e);}
    finally{pending=false;}
   }
