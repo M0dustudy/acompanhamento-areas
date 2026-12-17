@@ -281,7 +281,7 @@ try{
      pa(code);total++;
      const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
      if(!info||info.clientWidth<card.clientWidth-4)failures.push(code+" largura");
-     if(innerWidth>=1200&&info){const f=info.querySelector('.field-column')?.getBoundingClientRect(),t=info.querySelector('.tit-column')?.getBoundingClientRect();if(!f||!t||t.left<f.right-2||Math.abs(f.top-t.top)>2)failures.push(code+" colunas desktop");}
+     if(innerWidth>=901&&info){const nodes=[...info.querySelectorAll(':scope > .field-column,:scope > .tit-column,:scope > .reception-column')].filter(x=>x.getClientRects().length);const boxes=nodes.map(x=>x.getBoundingClientRect());if(boxes.some((b,i)=>i>0&&(boxes[i-1].bottom>b.top+2||Math.abs(boxes[i-1].left-b.left)>2)))failures.push(code+" seções desktop");}
      const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.vq-classification,.prob.campodanos,.vtp-period,.vtp-fruit-metrics";
      check(code,info,selectors);
      for(const view of [...card.querySelectorAll(".vtp [data-vtp-view]")]){
