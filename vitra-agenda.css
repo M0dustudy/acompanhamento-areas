@@ -163,8 +163,9 @@
 
 
 /* VITRA: painel de trabalho sem banners e padrões de qualidade compartilhados. */
-.vitra-main .vd-page-title{margin:0 0 17px;padding:2px 1px 0}
-.vitra-main .vd-page-title h1{font-size:clamp(25px,3vw,34px);line-height:1.15;letter-spacing:-.045em;font-weight:780;color:#123d2e;margin:0}
+.vitra-main .vd-page-title{margin:0 0 17px;padding:2px 1px 0;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#123d2e!important}
+.vitra-main .vd-page-title h1{background:transparent!important;-webkit-text-fill-color:#123d2e!important;padding:0!important;border:0!important;box-shadow:none!important;font-size:clamp(25px,3vw,34px);line-height:1.15;letter-spacing:-.045em;font-weight:780;color:#123d2e;margin:0}
+.vitra-main .vd-page-title h1::after{display:none!important;content:none!important}
 .vitra-main:not([data-vitra-view="home"]) .vd-page-title{display:none!important}
 .vitra-main[data-vitra-view="home"] #panel:has(>.vitra-home){display:none!important}
 .vitra-main[data-vitra-view="home"]{padding-bottom:30px!important}

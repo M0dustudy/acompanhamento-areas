@@ -100,7 +100,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
     areaHeights:[...root.querySelectorAll(".vd-areas .vitra-kpi")].map(e=>rect(e).height),qualityHeights:[...root.querySelectorAll(".vd-quality .vitra-kpi")].map(e=>rect(e).height),
     homeHeight:rect(main).height,rootHeight:b.height,viewport:document.documentElement.scrollWidth<=innerWidth+2,
     titleDelta:Math.abs(center(tile)-center(title)),subDelta:Math.abs(center(tile)-center(sub)),tileTitle:getComputedStyle(title).webkitTextFillColor,
-    title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),panelHidden:!document.querySelector("#panel").getClientRects().length,
+    title:title.textContent,sub:sub.textContent,headingBackground:getComputedStyle(main.querySelector(".vd-page-title")).backgroundImage,headingColor:getComputedStyle(main.querySelector(".vd-page-title h1")).webkitTextFillColor,selected:tile.classList.contains("is-active"),panelHidden:!document.querySelector("#panel").getClientRects().length,
     bannerCount:document.querySelectorAll(".home-welcome,.vitra-hero").length,homeButtonVisible:!!root.querySelector(".vd-home-link").getClientRects().length,
     units:items.map(e=>[e.querySelector("strong").textContent,e.querySelector(".vd-metric span").textContent]),groupHeaders:[...root.querySelectorAll(".vd-group h2")].map(e=>e.textContent)};
  });
@@ -111,7 +111,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  assert.equal(result.tileTitle,"rgb(255, 255, 255)");
  assert.equal(result.bannerCount,0);
  if(!active){
-  assert(result.inHome&&result.panelHidden&&!result.homeButtonVisible,"Painel inicial sem banners");
+  assert(result.inHome&&result.panelHidden&&!result.homeButtonVisible,"Painel inicial sem banners");assert.equal(result.headingBackground,"none");assert.equal(result.headingColor,"rgb(18, 61, 46)");
   assert.deepEqual(result.groupHeaders,["Áreas","Controle de qualidade"]);
   assert(Math.max(...result.areaHeights)-Math.min(...result.areaHeights)<2,"Alturas das áreas");
   assert(Math.max(...result.qualityHeights)-Math.min(...result.qualityHeights)<2,"Alturas da qualidade");
@@ -126,13 +126,14 @@ try{
  for(const width of [320,360,412,768,1024,1366,1920])await checkDashboard(page,width,{snapshot:width===360||width===1366});
  await page.setViewportSize({width:360,height:900});
  await page.evaluate(()=>{
-  markMain("colh");
-  document.querySelector("#panel").innerHTML='<article class="premium-area-card"><div class="area-information"><section class="area-column field-column"><h3>CAMPO</h3>'+campoFmt("Campesita 60% · Extra A 25% · Extra 15% · Potencial Geral de Exportação 70% (60% Campesita + 10% Extra A)")+renderDamagePanel("Podridão em pequena quantidade; cicatrizes e desuniformidade de tamanho.",null,null,"campo")+'</section><section class="area-column reception-column"><h3>RECEPÇÃO</h3>'+renderRecepcaoClassificacao("Extra A 50% · Extra 50%","Verde 14,8 Brix | Âmbar 15,7 Brix")+renderDamagePanel("Cicatrizes, mosca-da-fruta e desuniformidade de tamanho.",null,null,"recepcao")+'</section></div></article>';
+  const code="207B",section=Object.keys(groups).find(k=>groups[k].includes(code));
+  if(!section)throw Error("Área real ausente da base");
+  ps(section);ar=code;latest();areaSelection(code).c=2;areaSelection(code).r=0;render();
  });
  assert.equal(await page.locator(".vq-classification").count(),2);
  assert.deepEqual(await page.locator(".field-column .vq-class-line strong").allTextContents(),["60%","25%","15%"]);
  assert.deepEqual(await page.locator(".reception-column .vq-class-line strong").allTextContents(),["50%","50%"]);
- assert.deepEqual(await page.locator(".field-column .vq-defect-tags span").allTextContents(),["Podridão"]);
+ assert.deepEqual(await page.locator(".field-column .vq-defect-tags span").allTextContents(),["Podridão","Mosca-da-fruta"]);
  assert.deepEqual(await page.locator(".reception-column .vq-defect-tags span").allTextContents(),["Mosca-da-fruta"]);
  for(const width of [320,360,412,768,1366]){
   await page.setViewportSize({width,height:900});
