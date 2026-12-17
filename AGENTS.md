@@ -101,3 +101,6 @@ Foram revisados estruturalmente 38 cadastros de áreas, 88 avaliações de campo
 - Preservar o componente unificado de percentuais de campo e recepção, aprovado pelo usuário.
 - Danos: restaurar cartão original com descrição integral dos danos destacados e suas intensidades registradas. Não duplicar os danos em etiquetas nem adicionar orientações genéricas de limpeza. Mostrar apenas o sinalizador compacto de pré-limpeza em campo para orientação registrada ou critérios operacionais confirmados; manter a triagem conservadora anterior e não reproduzir aviso de pré-colheita na recepção. A recepção mantém todos os danos e observações.
 - Exibir calendário como cartão único nos módulos: remover atalho duplicado no menu de conta. Manter o módulo em Gestão de acessos, permissões de visualização/conclusão/cópia, controles de semana e os registros existentes.
+
+## Refinamento visual aprovado (17/12/2026)
+- Preservar os seis cartões individuais e sua ordem, os dados, os módulos e o calendário. Banner superior conserva a fotografia original e apresenta a mensagem `Precisão em cada etapa` em linha única, com dimensionamento responsivo. Faixa inferior centralizada, compacta, somente `Qualidade e rastreabilidade`, sem subtítulo. Refinar sombras e tonalidades dos ícones sem alterar a estrutura ou a semântica dos módulos.
