@@ -167,8 +167,8 @@ try{
   return {reception:!!a&&!!r&&b(a).right+8<b(r).left&&Math.abs(b(a).top-b(r).top)<2,overview:!!t&&!!g&&b(t).right+8<b(g).left&&Math.abs(b(t).top-b(g).top)<2,main:b(document.querySelector(".vitra-main")).width};
  });
  assert(layout.reception&&layout.overview&&layout.main<=1240,"Conteúdo desktop agrupado e leitura próxima "+JSON.stringify(layout));
- await receipt.scrollIntoViewIfNeeded();console.log("DESKTOP_RECEPTION_VISUAL "+(await receipt.screenshot({type:"jpeg",quality:65})).toString("base64"));
- await tit.scrollIntoViewIfNeeded();console.log("DESKTOP_TITULACAO_VISUAL "+(await tit.screenshot({type:"jpeg",quality:65})).toString("base64"));
+ await receipt.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));console.log("DESKTOP_RECEPTION_VISUAL "+(await receipt.screenshot({type:"jpeg",quality:65})).toString("base64"));
+ await tit.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));console.log("DESKTOP_TITULACAO_VISUAL "+(await tit.screenshot({type:"jpeg",quality:65})).toString("base64"));
 
  await page.evaluate(()=>window.scrollTo(0,800));
  await page.waitForTimeout(150);

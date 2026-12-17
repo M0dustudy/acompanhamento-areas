@@ -501,3 +501,34 @@
  .vitra-main #panel .premium-area-card .field-quality-layout:has(>.vq-classification)>.vq-classification{grid-column:1;grid-row:1}
  .vitra-main #panel .premium-area-card .field-quality-layout:has(>.vq-classification)>.exportbox{grid-column:2;grid-row:1}
 }
+/* Inspeção em navegador: transição fotográfica sem recorte brusco e aproximação das datas. */
+@media(min-width:901px){
+ .vitra-shell .vitra-desktop-header{
+  --photo-width:clamp(340px,37vw,530px);
+  --photo-offset:clamp(138px,14vw,245px);
+  --photo-right:calc(100% - var(--photo-offset));
+  --photo-left:calc(var(--photo-right) - var(--photo-width));
+  background-image:linear-gradient(90deg,#0d382e 0%,#0d382e var(--photo-left),#0d382e00 calc(var(--photo-left) + 69px),#0d382e00 calc(var(--photo-right) - 69px),#0d382e var(--photo-right),#0d382e 100%),var(--vista-vinhedo);
+  background-size:100% 100%,100% 100%,var(--photo-width) auto,100% 100%;
+  background-position:center,center,right var(--photo-offset) center,center;
+ }
+ .vitra-shell .vitra-desktop-header .sidebar-logo small{max-width:290px;font-size:11px!important}
+ .vitra-main #panel .premium-area-card,.vitra-main #panel .premium-area-card .area-column,.vitra-main #panel .vtp,.vitra-main #panel .stockgrid{scroll-margin-top:calc(var(--desktop-header) + 14px)}
+ .vitra-main #panel #selectedArea>.premium-area-card>.area-identity{
+  grid-template-columns:90px minmax(145px,235px) minmax(0,1fr)!important;
+  align-items:center!important;gap:12px 16px!important;
+ }
+ .vitra-main #panel #selectedArea>.premium-area-card>.area-identity>.area-harvest-dates,
+ .vitra-main #panel #selectedArea>.premium-area-card>.area-identity>.area-harvest-history{
+  max-width:440px!important;width:100%!important;justify-self:start!important;
+ }
+}
+@media(min-width:1180px){
+ .vitra-main #panel .vtp [data-vtp-view-panel="overview"]:has(.vtp-overview-summary):not([hidden]){align-items:start}
+ .vitra-main #panel .vtp [data-vtp-view-panel="overview"]:has(>.vtp-observation)>.vtp-overview-chart{grid-row:1/span 2}
+ .vitra-main #panel .vtp [data-vtp-view-panel="overview"]:has(>.vtp-observation)>.vtp-observation{grid-column:1!important;grid-row:2;align-self:start;margin:0!important}
+ .vitra-main #panel .vtp .vtp-overview-chart .vtp-real-chart{max-height:230px!important}
+}
+@media(min-width:901px){
+ .vitra-main #panel #selectedArea>.premium-area-card>.area-identity>.area-photo.variety-photo{width:90px!important;height:90px!important;min-height:0!important;max-width:100%!important}
+}
