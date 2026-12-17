@@ -114,3 +114,7 @@ Foram revisados estruturalmente 38 cadastros de áreas, 88 avaliações de campo
 ## Fluxo de conferência e desktop — 17/12/2026
 - Avisar sempre sobre inconsistências materiais encontradas nos originais (área, data, relatório, campo e valores quando disponíveis). Preservar o registro de origem e cadastrar diretamente quando a identificação estiver clara. Evitar perguntas e menus de opções repetitivos; solicitar decisão apenas quando houver dúvida impeditiva ou correção que dependa de autorização. Não alterar silenciosamente o laudo.
 - A versão para computador deve manter os painéis de Campo, Titulação e Recepção independentes, com largura útil moderada e agrupamentos internos responsivos. Restaurar o nome VITRA na marca e o atalho Calendário de poda na lateral respeitando a autorização. Preservar o layout móvel até solicitação específica. Alterar a marca somente após aprovação expressa.
+
+
+## Revisão de identidade visual desktop — 17/12/2026
+- O usuário pediu uma mudança estética perceptível, não apenas reagrupamento. No desktop, manter a fotografia original como panorama de toda a largura, com contraste atrás da marca e conta. Usar fundo verde-sálvia com motivos estilizados de videira discretos, superfícies de papel claro, cabeçalhos cromáticos e navegação lateral refinada. Não alterar dados, funções, identidade VITRA nem composição móvel. Evitar retorno a fundo branco dominante ou fotografia reduzida a uma miniatura.

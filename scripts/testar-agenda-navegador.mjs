@@ -113,6 +113,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   const open=!!welcome;
   return {bad,geometry,viewport:document.documentElement.scrollWidth<=innerWidth+1,
    header:bg.includes("photo-1504279577054-acfeccf8fc52")&&bg.includes("gradient")&&bg.includes("data:image/svg+xml"),
+   desktopIdentity:innerWidth<=900||css(header).backgroundSize.split(",").every(x=>x.trim()==="cover")&&box(header).height>=114&&css(document.querySelector(".vitra-shell")).backgroundColor==="rgb(204, 220, 202)"&&css(document.querySelector(".vitra-shell")).backgroundImage.includes("repeating-linear-gradient")&&css(items[0]).backgroundImage.includes("gradient")&&parseFloat(css(items[0]).borderTopWidth)>=3&&css(document.querySelector("#cards .card.active[data-main] .vitra-icon")).filter==="brightness(0)",
    noOverlap:innerWidth>900?brand.parentNode===header&&account.parentNode===header&&box(header).left===0&&Math.abs(box(header).right-innerWidth)<2&&Math.abs(box(sidebar).top-box(header).bottom)<1&&Math.abs(box(sidebar).bottom-innerHeight)<2&&box(brand).right<box(account).left&&brand.querySelector("strong").textContent==="VITRA"&&brand.querySelector("strong").getClientRects().length>0&&box(brand).width>100:box(brand).right<box(account).left&&box(sidebar).height<=112&&box(sidebar).bottom<=b.top+1,
    tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:css(title).webkitTextFillColor,tileSub:css(sub).webkitTextFillColor,
    fullWidth:Math.abs(box(tile).width-b.width)<2,tileHeight:box(tile).height,title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),
@@ -127,7 +128,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  assert(cards.every(c=>c.headerDelta<2&&c.metricDelta<2&&c.inline&&c.vBelow&&c.labelFits),"Geometria dos cartões "+info);
  assert(result.tileDelta<2&&result.tileSubDelta<2&&result.fullWidth&&result.tileHeight<=75,"Calendário compacto "+info);
  assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(cards.every(c=>c.color==="rgb(49, 86, 71)"),"Contraste dos rótulos");
- assert(result.header&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e fundo "+info);
+ assert(result.header&&result.desktopIdentity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e fundo "+info);
  if(!active){
   assert(result.welcome>=44&&result.welcome<=58&&result.welcomeFits,"Faixa inferior "+info);
   assert.equal(result.welcomeText,"Inteligência e rastreabilidade");
@@ -156,9 +157,11 @@ try{
   const box=k=>info.querySelector(k).getBoundingClientRect();
   const [f,t,r]=[".field-column",".tit-column",".reception-column"].map(box);
   const styles=[...info.querySelectorAll(":scope > .area-column")].map(x=>getComputedStyle(x));
-  return {ordered:f.bottom<t.top&&t.bottom<r.top,aligned:Math.abs(f.left-t.left)<2&&Math.abs(t.left-r.left)<2,outlined:styles.every(x=>parseFloat(x.borderTopWidth)>=1&&x.backgroundColor==="rgb(255, 255, 255)")};
+  return {ordered:f.bottom<t.top&&t.bottom<r.top,aligned:Math.abs(f.left-t.left)<2&&Math.abs(t.left-r.left)<2,outlined:styles.every(x=>parseFloat(x.borderTopWidth)>=1&&x.backgroundColor==="rgb(250, 248, 240)")};
  });
  assert(cards.ordered&&cards.aligned&&cards.outlined,"Painéis de área separados e verticais "+JSON.stringify(cards));
+ const headingStyles=await page.locator("#selectedArea .area-information>.area-column>h3").evaluateAll(els=>els.map(e=>({color:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundImage})));
+ assert.equal(headingStyles.length,3);assert(headingStyles.every(x=>x.color==="rgb(255, 255, 255)"&&x.bg.includes("linear-gradient"))&&new Set(headingStyles.map(x=>x.bg)).size===3,"Cabeçalhos com identidade cromática distinta e contraste");
  console.log("DESKTOP_FIELD_VISUAL "+(await page.screenshot({type:"jpeg",quality:55})).toString("base64"));
  const receipt=page.locator("#selectedArea .reception-column");
  const tit=page.locator("#selectedArea .tit-column");
