@@ -34,3 +34,5 @@ try{
  assert.equal(await page.evaluate(()=>localStorage.getItem("test_preservado")),"ok");
  console.log("PASSOU: HTML antigo na primeira abertura, atualização manual, falha de rede sem perda de dados.");
 }finally{await browser.close();server.close()}
+
+await import('./testar-agenda-navegador.mjs');

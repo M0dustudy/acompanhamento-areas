@@ -21,3 +21,7 @@ A implementação da operação deve verificar a permissão em dois níveis:
 O catálogo não cria operações por si só. Cada nova edição precisa implementar e testar a respectiva autorização no servidor. Não reutilizar role master para delegações operacionais nem dar permissão de gestão de usuários aos colaboradores. Testar concessão, revogação, conta bloqueada e ausência de autorização antes da publicação.
 
 As permissões dos módulos existentes controlam a interface; arquivos estáticos públicos do GitHub Pages não são dados privados protegidos por essa ocultação. Não armazenar informações confidenciais nesses arquivos.
+
+## Agenda de pré-colheita (17/12/2026)
+- Visualização: chave `agenda`, negada por padrão a colaboradores; somente conta mestre pode conceder ou revogar individualmente. A agenda não é armazenada no HTML público nem disponibilizada offline.
+- Edição: chave `agenda_complete`, exclusiva de marcação/desmarcação da agenda e dependente também da visualização. A API valida a identidade autenticada, perfil ativo e permissões atuais; o banco valida a etapa e registra autor/data. Nenhuma conclusão movimenta área ou altera avaliação cadastrada.

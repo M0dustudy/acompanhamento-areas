@@ -18,7 +18,7 @@
   function forgetOffline(){try{localStorage.removeItem(OFFLINE_KEY)}catch{}}
   function saveOffline(profile){if(!profile?.username||profile.enabled!==true)return;try{localStorage.setItem(OFFLINE_KEY,JSON.stringify({profile:{username:profile.username,display_name:profile.display_name,role:profile.role,module_access:profile.module_access||{},enabled:true},verifiedAt:Date.now()}))}catch{}}
   function offlineProfile(){try{const g=JSON.parse(localStorage.getItem(OFFLINE_KEY)||"null");const age=Date.now()-g?.verifiedAt;if(g?.profile?.enabled===true&&g.profile.username&&age>=0&&age<OFFLINE_TTL)return g.profile}catch{}return null}
-  function enterOffline(){const profile=offlineProfile();if(!profile)return false;if(offlineMode&&me)return true;me=profile;offlineMode=true;if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module"))window.showHome?.();unlock();return true}
+  function enterOffline(){const profile=offlineProfile();if(!profile)return false;if(offlineMode&&me)return true;me=profile;offlineMode=true;if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||q("#panel .vag-module"))window.showHome?.();unlock();return true}
   function lockLocal(message){offlineMode=false;session=null;me=null;remember();forgetOffline();window.VITRA_IS_MASTER=false;window.dispatchEvent(new Event("vitra:logout"));removeManagement();window.showHome?.();loginPage(message)}
   const ENDPOINT = READY ? settings.url + "/functions/v1/vitra-access" : "";
   const root = document.createElement("div");
@@ -143,6 +143,42 @@
     if(!response.ok||!result?.ok)throw serviceError(result?.message||"Falha ao comunicar com o servidor.",response.ok?503:response.status);
     return result;
   };
+  const canAgenda=()=>!offlineMode&&!!me&&me.enabled===true&&(me.role==="master"||me.module_access?.agenda===true);
+  async function agendaRequest(payload){
+    if(!canAgenda()||!navigator.onLine)throw serviceError("Acesso à agenda não autorizado.",403);
+    await freshSession();
+    if(!canAgenda()||!session?.access_token)throw serviceError("Acesso não autorizado.",403);
+    const response=await timedFetch(settings.url+"/functions/v1/vitra-agenda",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify(payload)});
+    const result=await response.json().catch(()=>null);
+    if(!response.ok||!result?.ok)throw serviceError(result?.message||"Falha ao sincronizar a agenda.",response.ok?503:response.status);
+    if(!canAgenda())throw serviceError("Acesso à agenda revogado.",403);
+    return result;
+  }
+  function openAgenda(){
+    if(!canAgenda())return;
+    managementRequestId++;labelRequestId++;stopLabelCamera();revokeLabelPhoto();
+    q(".va-account")?.removeAttribute("open");
+    if(!window.VITRA_AGENDA?.mount)return;
+    window.showHome?.(); // Impede que a sincronização de outra área sobrescreva a agenda.
+    window.markMain?.("agenda");
+    const host=q("#panel");if(!host)return;
+    window.VITRA_AGENDA.mount({host,api:agendaRequest,canAccess:canAgenda,canAction:key=>window.VITRA_ACTION_ALLOWED?.(key)===true,back:()=>window.showHome?.()});
+    if(window.innerWidth<=900)host.scrollIntoView({block:"start",behavior:"smooth"});
+  }
+  function agendaNavigation(){
+    if(!canAgenda()||!window.VITRA_AGENDA)return;
+    const icon=window.VITRA_AGENDA.icon;
+    const nav=document.createElement("div");
+    nav.className="card vag-nav";nav.dataset.main="agenda";nav.tabIndex=0;
+    nav.setAttribute("role","button");nav.setAttribute("aria-label","Abrir agenda pré-colheita");
+    nav.innerHTML='<b><span class="vag-nav-icon">'+icon+'</span>AGENDA PRÉ-COLHEITA</b>';
+    nav.addEventListener("click",openAgenda);nav.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAgenda();}});
+    q("#cards")?.appendChild(nav);
+    const tile=document.createElement("button");
+    tile.type="button";tile.className="vitra-kpi vag-kpi";tile.dataset.section="agenda";tile.setAttribute("aria-label","Abrir agenda pré-colheita");tile.setAttribute("aria-pressed","false");
+    tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div><small>AGENDA SEMANAL</small><strong class="vag-kpi-title">Pré-colheita</strong><span>21 · 14 · 07 dias</span></div>';
+    tile.addEventListener("click",openAgenda);q("#vitraKpis")?.appendChild(tile);
+  }
   async function submitLogin(ev) {
     ev.preventDefault();
     if (working || !READY) return;
@@ -168,6 +204,8 @@
   function removeManagement() {
     q("#cards .va-admin-nav")?.remove();
     q("#cards .vl-nav")?.remove();
+    q("#cards .vag-nav")?.remove();
+    q("#vitraKpis .vag-kpi")?.remove();
     stopLabelCamera();
     revokeLabelPhoto();
     q(".vitra-sidebar .va-account")?.remove();
@@ -202,6 +240,7 @@
       q("#cards")?.appendChild(navLabels);
     }
 
+    agendaNavigation();
     const sidebar = q(".vitra-sidebar");
     if (!sidebar) return;
     const firstName = String(me?.display_name || me?.username || "Conta").trim().split(/\s+/)[0] || "Conta";
@@ -233,7 +272,7 @@
     });
     if (me?.role !== "master" && q("#panel .vl-module") && typeof window.showHome === "function") window.showHome();
     window.VITRA_ACTION_ALLOWED = key => !offlineMode && !!me && (me.role==="master"||me.action_access?.[key]===true);
-    window.VITRA_MODULE_ALLOWED = key => me?.role==="master"||me?.module_access?.[key]!==false;
+    window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():me?.role==="master"||me?.module_access?.[key]!==false;
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
     document.documentElement.classList.toggle("va-no-reception",!window.VITRA_MODULE_ALLOWED("reception"));
     applyModuleVisibility();
@@ -278,7 +317,7 @@
       if (offlineMode || !me || info.profile.role !== me.role || info.profile.username !== me.username ||
           JSON.stringify(info.profile.module_access||{})!==JSON.stringify(me.module_access||{}) || JSON.stringify(info.profile.action_access||{})!==JSON.stringify(me.action_access||{})) {
         me = info.profile; offlineMode=false;
-        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module"))window.showHome?.(); unlock();
+        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||q("#panel .vag-module"))window.showHome?.(); unlock();
       }
     } catch (err) {
       if (temporaryFailure(err) && enterOffline()) return;
@@ -771,7 +810,7 @@
     const u = userRows.find(x => String(x.id) === btn.dataset.id);
     if (!u || u.role === "master") return;
     if (action === "modules") {
-      const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"]];
+      const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Agenda pré-colheita"]];
       const current=u.module_access||{};
       modal("Permissões de visualização","Escolha os módulos que @"+u.username+" poderá abrir.",
         '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+label+'</label>').join("")+'</div>',
