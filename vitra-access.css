@@ -1075,7 +1075,7 @@ html.va-no-reception .reception-column{display:none!important}
 .vitra-main:not([data-vitra-view="home"]) .vd-page-title{display:none!important}
 .vitra-main[data-vitra-view="home"] #panel:has(>.vitra-home){display:none!important}
 .vitra-main[data-vitra-view="home"]{padding-bottom:30px!important}
-#vitraKpis [hidden]{display:none!important}
+#vitraKpis [hidden],#vitraKpis .vd-group .vitra-kpi[hidden]{display:none!important}
 #vitraKpis button:focus-visible{outline:3px solid #b89e5f!important;outline-offset:-3px}
 #vitraKpis .vd-home-link{display:none}
 .vitra-main[data-vitra-view="home"] #vitraKpis{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important;align-items:start!important;margin:0!important;gap:22px 18px!important;width:100%;min-width:0}
@@ -1162,12 +1162,13 @@ html.va-no-reception .reception-column{display:none!important}
 #panel .vq-selection-note{display:grid;gap:3px;border:1px solid #dbe5df;background:#f3f7f4;border-radius:9px;padding:9px;color:#456459;line-height:1.4;font-size:11px}
 #panel .vq-selection-note strong{font-size:12px}
 @media(max-width:900px){
- .vitra-main[data-vitra-view="home"]{padding:20px 15px 26px!important}
- .vitra-main .vd-page-title{margin-bottom:14px}
- .vitra-main[data-vitra-view="home"] #vitraKpis{grid-template-columns:minmax(0,1fr)!important;gap:20px!important}
- #vitraKpis .vd-group h2{font-size:16px;margin-bottom:9px}
- #vitraKpis .vd-quality .vitra-kpi{min-height:65px!important;padding:11px 13px!important}
- #vitraKpis .vd-areas .vitra-kpi{min-height:85px!important;padding:11px 12px!important}
+ .vitra-main[data-vitra-view="home"]{padding:15px 15px 18px!important}
+ .vitra-main .vd-page-title{margin-bottom:10px}
+ .vitra-main[data-vitra-view="home"] #vitraKpis{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+ #vitraKpis .vd-group h2{font-size:16px;margin-bottom:7px}
+ #vitraKpis .vd-quality .vitra-kpi{min-height:58px!important;padding:8px 13px!important}
+ #vitraKpis .vd-areas .vitra-kpi{min-height:75px!important;padding:9px 12px!important}
+ .vitra-main[data-vitra-view="home"] #vitraKpis>.vag-kpi{min-height:68px!important;padding:9px 13px!important}
 }
 @media(max-width:360px){
  .vitra-main[data-vitra-view="home"]{padding-inline:12px!important}

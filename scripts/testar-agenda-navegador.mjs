@@ -167,6 +167,9 @@ try{
  const master=await setup("master",false,false,{native:true,shared,actor:"Administrador",copyState});
  const member=await setup("member",true,true,{shared,actor:"Colaborador",copyState});
  const denied=await setup("member",false,false,{native:true,shared,moduleOverrides:{field:false,harvest:false,paused:false,finished:false}});
+ const mixed=await setup("member",false,false,{moduleOverrides:{field:false}});
+ assert.equal(await mixed.page.locator("#vitraKpis [data-section=\"acomp\"]").isVisible(),false);assert.equal(await mixed.page.locator("#vitraKpis [data-section=\"colh\"]").isVisible(),true);
+ assert.deepEqual(mixed.errors,[]);await mixed.ctx.close();
  assert.equal(await denied.page.locator(".vd-areas").isVisible(),false);assert.equal(await denied.page.locator(".vd-quality").isVisible(),true);
  assert.equal(await denied.page.locator(".vag-kpi,#va-mobile-agenda").count(),0);assert.equal(denied.requests(),0);
  assert.equal(await master.page.locator("#vitraKpis > :first-child").getAttribute("data-section"),"agenda");
