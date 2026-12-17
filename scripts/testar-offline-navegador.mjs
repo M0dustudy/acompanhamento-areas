@@ -139,7 +139,7 @@ try{
     await last.hover();
     const lastData=await last.getAttribute('data-vtp-point');
     assert((await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel))).includes(lastData),'Mouse não mostrou o último valor');
-    await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
+    await graph.evaluate(async svg=>{svg.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
     const positions=await graph.evaluate(svg=>{
      const all=[...svg.querySelectorAll('[data-vtp-point]')];
      const xs=[...new Set(all.map(p=>Number(p.getAttribute('cx'))))].sort((a,b)=>a-b);
@@ -149,8 +149,9 @@ try{
      const first=positions[0],last=positions.at(-1),mid=positions[Math.floor((positions.length-1)/2)];
      const touch=async(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p.x,y:first.y,id:1}]:[]});
      await page.touchscreen.tap(first.x,first.y);
+     await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden]) [data-vtp-selection-label]')].some(el=>el.dataset.vtpSelectionLabel===label),{label:first.labels[0]},{timeout:5000});
      assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),first.labels,'Posição inicial antes do deslize');
-     await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
+     await graph.evaluate(async svg=>{svg.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
      const actual=await graph.evaluate(svg=>{
       const matrix=svg.getScreenCTM(),xs=[...new Set([...svg.querySelectorAll('[data-vtp-point]')].map(p=>Number(p.getAttribute('cx'))))].sort((a,b)=>a-b);
       return xs.map(cx=>{const p=svg.createSVGPoint();p.x=cx;p.y=svg.classList.contains('vtp-chart')?100:90;const pos=p.matrixTransform(matrix);return {x:Math.round(pos.x),y:Math.round(pos.y)}});
@@ -162,7 +163,7 @@ try{
      await touch('touchEnd');
      assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),last.labels);
      assert.equal(await graph.locator('.vtp-crosshair').getAttribute('x1'),last.cx);
-     await graph.evaluate(svg=>svg.scrollIntoView({block:'center',inline:'nearest'}));
+     await graph.evaluate(async svg=>{svg.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
      const mouse=await graph.evaluate(svg=>{
       const m=svg.getScreenCTM(),all=[...svg.querySelectorAll('[data-vtp-point]')],xs=all.map(p=>Number(p.getAttribute('cx'))),y=svg.classList.contains('vtp-chart')?100:90;
       return [Math.min(...xs),Math.max(...xs)].map(x=>{const p=svg.createSVGPoint();p.x=x;p.y=y;const pos=p.matrixTransform(m);return {x:pos.x,y:pos.y};});
