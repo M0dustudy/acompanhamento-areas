@@ -399,7 +399,6 @@
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
-      (canAgenda()?'<button type="button" id="va-mobile-agenda">Calendário de poda</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -412,7 +411,6 @@
       account.open = false;
       openManagement();
     });
-    q("#va-mobile-agenda", account)?.addEventListener("click", () => {account.open=false;openAgenda();});
     q("#va-mobile-labels", account)?.addEventListener("click", () => {
       account.open = false;
       openLabelReview();
@@ -435,8 +433,7 @@
       const id=moduleKeys[raw]||(/recept|recep/i.test(raw)?"reception":/titula|titul/i.test(raw)?"titulation":/stock|estoque/i.test(raw)?"stock":null);
       if(id)node.hidden=Boolean(allowed&&allowed[id]===false);
     });
-    q("#vitraKpis")?.querySelectorAll(".vd-group .vitra-kpi").forEach(node=>{const id=moduleKeys[node.dataset.section];node.hidden=Boolean(id&&allowed&&allowed[id]===false);});
-    q("#vitraKpis")?.querySelectorAll(".vd-group").forEach(group=>{group.hidden=!group.querySelector(".vitra-kpi:not([hidden])");});
+    q("#vitraKpis")?.querySelectorAll(":scope > .vitra-kpi:not(.vag-kpi)").forEach(node=>{const id=moduleKeys[node.dataset.section];node.hidden=Boolean(id&&allowed&&allowed[id]===false);});
   }
   async function logout() {
     managementRequestId++;
