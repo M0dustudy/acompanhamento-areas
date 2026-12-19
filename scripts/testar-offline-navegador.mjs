@@ -263,6 +263,7 @@ try{
  // Regressão completa de layout: todos os cartões, todas as abas, todos os registros de estoque.
  for(const width of [320,360,390,412,768,1024,1280,1366,1920]){
   await page.setViewportSize({width,height:900});
+  await page.waitForFunction(()=>!!document.querySelector(innerWidth>=901?".vitra-desktop-header .sidebar-logo":".vitra-sidebar .sidebar-logo"));
   const result=await page.evaluate(()=>{
    const failures=[];let total=0,stockCount=0,views=0;
    const panel=document.querySelector("#panel");
@@ -275,6 +276,17 @@ try{
     if(document.documentElement.scrollWidth>innerWidth+2)failures.push(tag+" página");
    }
    showHome();check("Início",document.body,".vitra-main,.vitra-kpi,.home-module-grid,.va-account");
+   const brand=document.querySelector(".sidebar-logo"),symbol=brand?.querySelector(".sidebar-monogram"),word=brand?.querySelector("strong"),subtitle=brand?.querySelector("small"),signature=document.querySelector("#vitraHome .home-welcome"),signatureText=signature?.querySelector("h2");
+   if(![brand,symbol,word,subtitle,signature,signatureText].every(Boolean))failures.push("Identidade incompleta");
+   else {
+    const icon=symbol.getBoundingClientRect(),name=word.getBoundingClientRect(),sub=subtitle.getBoundingClientRect(),stack=word.parentElement.getBoundingClientRect();
+    if(Math.abs(icon.width-icon.height)>1||Math.abs((icon.top+icon.height/2)-(stack.top+stack.height/2))>2||Math.abs(name.left-sub.left)>1)failures.push("Marca desalinhada");
+    if([symbol,word,subtitle].some(el=>el.scrollWidth>el.clientWidth+3))failures.push("Marca com texto cortado");
+    if(innerWidth>=901&&!brand.closest(".vitra-desktop-header"))failures.push("Marca desktop fora do cabeçalho");
+    if(innerWidth<=900&&!brand.closest(".vitra-sidebar"))failures.push("Marca móvel fora do cabeçalho");
+    const surface=getComputedStyle(signature);
+    if(signatureText.textContent.trim()!=="Qualidade em sua essência."||surface.backgroundImage!=="none"||surface.backgroundColor!=="rgba(0, 0, 0, 0)")failures.push("Assinatura incorreta ou destacada");
+   }
    for(const [status,codes] of Object.entries(groups)){
     ps(status);
     for(const code of codes){
