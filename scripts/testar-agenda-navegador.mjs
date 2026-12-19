@@ -95,7 +95,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  await page.waitForFunction(()=>{const brand=document.querySelector(".sidebar-logo"),account=document.querySelector(".va-account");const host=document.querySelector(innerWidth>900?".vitra-desktop-header":".vitra-sidebar");return !!host&&brand?.parentNode===host&&account?.parentNode===host});
  const result=await page.locator("#vitraKpis").evaluate(root=>{
   const b=root.getBoundingClientRect(),visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
-  const items=visible.filter(el=>!el.classList.contains("vag-kpi"));
+  const items=visible.filter(el=>!el.classList.contains("vag-kpi")&&!el.classList.contains("vip-kpi"));
   const tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span");
   const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
   const css=e=>getComputedStyle(e);

@@ -597,30 +597,33 @@
   const perfIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M6 15v-4m6 4V6m6 9V9"/><path d="m4 8 5-3 5 1 6-3"/></svg>';
   function perfMarkup(root,rs){
     if(!canPerformance()){root.remove();return;}
+    const header='<div class="vip-head"><button type="button" class="vip-back" aria-label="Voltar ao início" title="Voltar ao início"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><div class="vip-heading"><h2>Índices de desempenho</h2><p>Câmara fria</p></div></div>';
     const latest=perfLatest(rs);
-    if(!latest){root.innerHTML='<div class="vip-empty">Nenhuma avaliação de estoque disponível.</div>';return;}
+    if(!latest){root.innerHTML=header+'<div class="vip-empty">Nenhuma avaliação de estoque disponível.</div>';root.querySelector(".vip-back").addEventListener("click",()=>window.showHome?.());return;}
     if(!perfISO(perfState.date)||perfState.date>latest)perfState.date=latest;
     if(perfState.date<PERF_FIRST_DATE)perfState.date=PERF_FIRST_DATE;
-    const p=perfState.period, s=perfSummarize(rs,p,perfState.date);
-    const has=s.rows.length>0, rate=s.minutes>0?s.attributed*60/s.minutes:NaN, pace=s.attributed>0?s.minutes/s.attributed:NaN;
-    const daily=s.days.length?s.boxes/s.days.length:NaN, maxUser=Math.max(1,...s.people.map(u=>u.n),s.unknown);
-    const colors=["#487d69","#829cbb","#b49963","#9278aa","#658ca2"];
-    const people=s.people.map((u,i)=>'<div class="vip-person"><div class="vip-person-name"><strong>'+safe(u.name)+'</strong><small>'+perfFmt(u.dayCount?u.n/u.dayCount:NaN,1)+' caixas/dia'+(u.extraDays?' · +'+u.extraDays+'h':'')+'</small></div><div class="vip-person-qty"><strong>'+perfFmt(u.n)+'</strong><div class="vip-track" aria-hidden="true"><i style="width:'+((u.n/maxUser)*100)+'%;--vip-bar:'+colors[i%colors.length]+'"></i></div></div><div><strong>'+perfFmt(u.minutes?u.n*60/u.minutes:NaN,2)+'</strong></div><div><strong>'+perfTime(u.n?u.minutes/u.n:NaN)+'</strong></div></div>').join("");
-    const unknown=s.unknown?'<div class="vip-person vip-unassigned"><div class="vip-person-name"><strong>Sem avaliador</strong><small>Não atribuído</small></div><div class="vip-person-qty"><strong>'+perfFmt(s.unknown)+'</strong><div class="vip-track"><i style="width:'+((s.unknown/maxUser)*100)+'%;--vip-bar:#b0b8b0"></i></div></div><div>—</div><div>—</div></div>':"";
+    const p=perfState.period,s=perfSummarize(rs,p,perfState.date);
+    const has=s.rows.length>0,rate=s.minutes>0?s.attributed*60/s.minutes:NaN,pace=s.attributed>0?s.minutes/s.attributed:NaN;
+    const daily=s.days.length?s.boxes/s.days.length:NaN,maxUser=Math.max(1,...s.people.map(u=>u.n),s.unknown);
+    const avg=n=>perfFmt(n,Number.isInteger(n)?0:1);
+    const people=s.people.map(u=>'<div class="vip-person"><div class="vip-person-name"><strong>'+safe(u.name)+'</strong>'+(u.extraDays?'<small class="vip-extra" title="Horas extras estimadas">+'+u.extraDays+'h extra</small>':"")+'</div><div class="vip-person-qty"><strong>'+perfFmt(u.n)+'</strong><div class="vip-track" aria-hidden="true"><i style="width:'+((u.n/maxUser)*100)+'%"></i></div>'+(p!=="day"?'<small>'+avg(u.dayCount?u.n/u.dayCount:NaN)+'/dia</small>':"")+'</div><div><strong>'+perfFmt(u.minutes?u.n*60/u.minutes:NaN,2)+'</strong></div><div><strong>'+perfTime(u.n?u.minutes/u.n:NaN)+'</strong></div></div>').join("");
+    const unknown=s.unknown?'<div class="vip-person vip-unassigned"><div class="vip-person-name"><strong>Sem avaliador</strong></div><div class="vip-person-qty"><strong>'+perfFmt(s.unknown)+'</strong><div class="vip-track"><i style="width:'+((s.unknown/maxUser)*100)+'%;background:#a3b1a8"></i></div></div><div>—</div><div>—</div></div>':"";
     const coverage=s.boxes?Math.round(s.attributed/s.boxes*100):0;
-    const quality=s.classified?perfFmt(s.approved/s.classified*100,1)+"%":"—";
+    const classes=[["Aprovadas",s.approved,"approved"],["Com restrição",s.restricted,"restricted"],["Reprovadas",s.rejected,"rejected"]];
+    const quality=s.classified?'<div class="vip-quality-bar" aria-hidden="true">'+classes.filter(x=>x[1]>0).map(([label,n,k])=>'<i class="vip-'+k+'" style="width:'+(n/s.classified*100)+'%"></i>').join("")+'</div><div class="vip-quality-grid">'+classes.map(([label,n,k])=>'<div class="vip-quality-cell vip-'+k+'"><span>'+label+'</span><strong>'+perfFmt(n)+'</strong><small>'+perfFmt(n/s.classified*100,1)+'%</small></div>').join("")+'</div>':'<div class="vip-empty">Sem classificação registrada</div>';
     const dmax=Math.max(1,...s.days.map(d=>d.n));
-    const trend=s.days.length>1?'<div class="vip-trend" aria-label="Evolução das caixas por data">'+s.days.map(d=>'<div class="vip-trend-item" title="'+perfLong(d.date)+': '+d.n+' caixas"><strong>'+d.n+'</strong><i style="--vip-height:'+Math.max(3,Math.round(d.n/dmax*100))+'%"></i><small>'+perfShort(d.date)+'</small></div>').join("")+'</div>':"";
-    root.innerHTML='<div class="vip-head"><div class="vip-heading"><span class="vip-symbol">'+perfIcon+'</span><div><h2>Índices de desempenho</h2><p>Estoque em câmara fria</p></div></div><span class="vip-private"><span aria-hidden="true">●</span> Acesso restrito</span></div>'+
+    const trend=s.days.length>1?'<div class="vip-trend-wrap"><h3>Caixas por dia</h3><div class="vip-trend" aria-label="Evolução das caixas por data">'+s.days.map(d=>'<div class="vip-trend-item" title="'+perfLong(d.date)+': '+d.n+' caixas"><strong>'+d.n+'</strong><i style="--vip-height:'+Math.max(d.n?3:0,Math.round(d.n/dmax*100))+'%"></i><small>'+perfShort(d.date)+'</small></div>').join("")+'</div></div>':"";
+    const detailOpen=!!root.querySelector(".vip-details[open]");
+    root.innerHTML=header+
       '<div class="vip-control"><div class="vip-segments" role="group" aria-label="Período">'+[["day","Dia"],["week","Semana"],["month","Mês"]].map(([v,label])=>'<button type="button" data-perf-period="'+v+'" aria-pressed="'+(p===v)+'" class="'+(p===v?"vip-selected":"")+'">'+label+'</button>').join("")+'</div>'+
       '<div class="vip-date-control"><button type="button" data-perf-step="-1" aria-label="Período anterior" '+(s.from<=PERF_FIRST_DATE?"disabled":"")+'>‹</button><label class="vip-date" title="Escolher data"><span>'+safe(perfRangeLabel(p,s))+'</span><input aria-label="Escolher data de referência" type="date" min="'+PERF_FIRST_DATE+'" max="'+latest+'" value="'+perfState.date+'"></label><button type="button" data-perf-step="1" aria-label="Próximo período" '+(s.to>=latest?"disabled":"")+'>›</button></div></div>'+
-      (has?'<div class="vip-metrics"><div class="vip-volume"><span>Caixas avaliadas</span><strong data-vip-total>'+perfFmt(s.boxes)+'</strong><small>'+perfFmt(daily,1)+' / dia · '+s.days.length+' '+(s.days.length===1?"dia":"dias")+' com registros</small></div><div class="vip-metric"><span>Caixas / hora</span><strong data-vip-rate>'+perfFmt(rate,2)+'</strong><small>Por avaliador-hora</small></div><div class="vip-metric"><span>Tempo / caixa</span><strong data-vip-pace>'+perfTime(pace)+'</strong><small>Estimativa</small></div></div>'+
-      '<div class="vip-section-heading"><h3>Comparativo por avaliador</h3><span>'+s.people.length+' '+(s.people.length===1?"identificado":"identificados")+'</span></div>'+
-      '<div class="vip-person-grid"><div class="vip-person vip-person-head" aria-hidden="true"><span>Avaliador</span><span>Caixas</span><span>Caixas/h</span><span>Tempo/cx</span></div>'+people+unknown+'</div>'+
-      (s.unknown||s.unquantified?'<p class="vip-coverage">'+(s.unknown?coverage+'% das caixas com avaliador identificado; tempos calculados somente sobre esse subconjunto. ':'')+(s.unquantified?s.unquantified+' relatório(s) sem total de caixas avaliado.':"")+'</p>':"")+
-      '<details class="vip-details"><summary>Detalhar período <span aria-hidden="true">＋</span></summary><div class="vip-detail-stats"><div><span>Relatórios</span><b>'+s.rows.length+'</b></div><div><span>Aprovação das caixas classificadas</span><b>'+quality+'</b></div><div><span>Aprovadas / restrição / reprovadas</span><b>'+s.approved+' / '+s.restricted+' / '+s.rejected+'</b></div></div>'+trend+'<p>Resultado do produto, não desempenho pessoal. '+s.classified+' de '+s.boxes+' caixas com classificação identificada.</p></details>':
-      '<div class="vip-empty"><strong>Sem avaliações neste período</strong><span>Escolha outra data para consultar o histórico.</span></div>')+
-      '<div class="vip-foot"><span><i></i> Referência: 6h24/avaliador/dia'+(s.extraHours?' · +'+s.extraHours+'h extra':"")+'</span><details><summary>Critério de cálculo</summary><p>06h–15h24 menos 3h de apoio. Usamos os dias com caixas e avaliador identificado, não o início/fim do PDF. Série a partir de 17/12/2026. Se existir início ou término do relatório no próprio dia após 15h24, somamos 1h de referência por avaliador/dia, apenas uma vez. Encerramentos em outro dia não geram extra. Horas extras são estimadas, não comprovantes de ponto. O tempo real de manipulação não é medido. As caixas são contabilizadas na data original da avaliação. Médias não presumem ausência nem presença em dias sem registro.</p></details></div>';
+      (has?'<div class="vip-metrics"><div class="vip-volume"><span>Caixas avaliadas</span><strong data-vip-total>'+perfFmt(s.boxes)+'</strong></div><div class="vip-metric"><span>Caixas / dia</span><strong data-vip-daily>'+avg(daily)+'</strong></div><div class="vip-metric" title="Caixas por hora de referência por avaliador"><span>Caixas / hora</span><strong data-vip-rate>'+perfFmt(rate,2)+'</strong></div><div class="vip-metric vip-pace"><span>Tempo estimado / caixa</span><strong data-vip-pace>'+perfTime(pace)+'</strong></div></div>'+
+      '<div class="vip-section-heading"><h3>Comparativo por avaliador</h3>'+(s.extraHours?'<span class="vip-extra-summary" data-vip-extra title="Horas extras estimadas no período">+'+s.extraHours+'h extra</span>':"")+'</div>'+
+      '<div class="vip-person-grid"><div class="vip-person vip-person-head"><span>Avaliador</span><span>Caixas</span><span>Caixas/h</span><span>Tempo/cx</span></div>'+people+unknown+'</div>'+
+      (s.unknown||s.unquantified?'<p class="vip-coverage">'+(s.unknown?coverage+'% das caixas atribuídas a avaliadores; tempos calculados somente sobre esse subconjunto. ':'')+(s.unquantified?s.unquantified+' relatório(s) sem total de caixas avaliado.':"")+'</p>':"")+
+      '<details class="vip-details" '+(detailOpen?"open":"")+'><summary>Detalhar período <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="vip-detail-body"><div class="vip-quality-heading"><h3>Resultado das caixas</h3><div class="vip-detail-meta"><span><b>'+perfFmt(s.rows.length)+'</b> relatórios</span><span><b>'+perfFmt(s.classified)+'/'+perfFmt(s.boxes)+'</b> classificadas</span></div></div>'+quality+trend+'</div></details>':
+      '<div class="vip-empty"><strong>Sem avaliações neste período</strong><span>Escolha outra data.</span></div>');
+    root.querySelector(".vip-back").addEventListener("click",()=>window.showHome?.());
     root.querySelectorAll("[data-perf-period]").forEach(b=>b.addEventListener("click",()=>{perfState.period=b.dataset.perfPeriod;perfMarkup(root,rs);}));
     root.querySelectorAll("[data-perf-step]").forEach(b=>b.addEventListener("click",()=>{
       const step=Number(b.dataset.perfStep);if(p==="month"){const d=perfDate(s.from);d.setUTCMonth(d.getUTCMonth()+step);perfState.date=d.toISOString().slice(0,10);}
@@ -638,11 +641,6 @@
     const root=document.createElement("section");root.className="vip-card";root.setAttribute("aria-label","Índices de desempenho");
     host.appendChild(root);
     perfMarkup(root,perfRecords(typeof stockData!=="undefined"?stockData:[]));
-  }
-  function ensurePerformanceHome(){
-    const home=q("#panel #vitraHome");
-    if(!canPerformance()){q("#panel .vip-card")?.remove();q("#cards .vip-nav")?.remove();return;}
-    if(home&&!q(".vip-card",home))performanceBlock(home);
   }
   function openPerformance(){
     if(!canPerformance())return;
@@ -663,12 +661,15 @@
     nav.innerHTML='<b><span class="vip-nav-icon">'+perfIcon+'</span>ÍNDICES DE DESEMPENHO</b>';
     nav.addEventListener("click",openPerformance);nav.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPerformance();}});
     const home=q('#cards [data-main="home"]');if(home)home.after(nav);else q("#cards")?.appendChild(nav);
-    ensurePerformanceHome();
+    const tile=document.createElement("button");
+    tile.type="button";tile.className="vitra-kpi vip-kpi";tile.dataset.section="performance";
+    tile.setAttribute("aria-label","Abrir Índices de desempenho");tile.setAttribute("aria-pressed","false");
+    tile.innerHTML='<span class="kpi-icon">'+perfIcon+'</span><span class="vip-kpi-label">Índices de desempenho</span><svg class="vip-kpi-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+    tile.addEventListener("click",openPerformance);q("#vitraKpis")?.appendChild(tile);
   }
-  const perfObserver=new MutationObserver(ensurePerformanceHome);
-  if(q("#panel"))perfObserver.observe(q("#panel"),{childList:true});
   window.addEventListener("offline",()=>{
     q("#cards .vip-nav")?.remove();
+    q("#vitraKpis .vip-kpi")?.remove();
     if(q("#panel > .vip-card"))window.showHome?.();
     q("#panel .vip-card")?.remove();
   });
@@ -700,7 +701,7 @@
     q("#cards .vl-nav")?.remove();
     q("#cards .vag-nav")?.remove();
     q("#cards .vip-nav")?.remove();
-    q("#panel #vitraHome .vip-card")?.remove();
+    q("#vitraKpis .vip-kpi")?.remove();
     if(!canPerformance())q("#panel .vip-card")?.remove();
     q("#vitraKpis .vag-kpi")?.remove();
     stopLabelCamera();
