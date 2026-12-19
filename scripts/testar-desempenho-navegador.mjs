@@ -29,36 +29,48 @@ async function setup(role,granted=false){
 
 try{
  const m=await setup("master");const p=m.page,card=p.locator(".vip-card");
- await card.waitFor({state:"visible"});await card.locator("[data-perf-period=day]").click();await card.locator("input[type=date]").fill("2026-12-18");assert.equal(await card.locator("[data-vip-total]").innerText(),"33");
- assert.equal(await card.locator("[data-vip-rate]").innerText(),"2,58");
+ const tile=p.locator("#vitraKpis .vip-kpi");
+ await tile.waitFor({state:"visible"});assert.equal(await card.count(),0,"Painel fechado na entrada");
+ for(const width of [320,360,390,412,768,1024,1366,1920]){
+  await p.setViewportSize({width,height:900});await p.waitForTimeout(60);
+  const g=await tile.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect(),t=el.querySelector(".vip-kpi-label").getBoundingClientRect();return {full:Math.abs(a.width-b.width)<2,center:Math.abs(a.x+a.width/2-t.x-t.width/2)<2,height:a.height,overflow:el.scrollWidth>el.clientWidth+2}});
+  assert(g.full&&g.center&&g.height>=44&&g.height<=80&&!g.overflow,"Botão de entrada "+width+" "+JSON.stringify(g));
+ }
+ await p.setViewportSize({width:360,height:900});await tile.click();await card.waitFor({state:"visible"});assert.equal(await p.locator("#vitraKpis").isVisible(),false);await card.locator("[data-perf-period=day]").click();await card.locator("input[type=date]").fill("2026-12-18");assert.equal(await card.locator("[data-vip-total]").innerText(),"33");
+ assert.equal(await card.locator("[data-vip-rate]").innerText(),"2,58");assert.equal(await card.locator("[data-vip-daily]").innerText(),"33");assert.equal(await card.locator(".vip-foot").count(),0);
+ await card.locator(".vip-details>summary").click();assert.equal(await card.locator(".vip-approved strong").innerText(),"16");assert.equal(await card.locator(".vip-restricted strong").innerText(),"1");assert.equal(await card.locator(".vip-rejected strong").innerText(),"16");assert((await card.locator(".vip-detail-meta").innerText()).includes("11 relatórios"));
+ await card.locator(".vip-details>summary").click();
  await card.locator("input[type=date]").fill("2026-12-17");assert.equal(await card.locator("[data-vip-total]").innerText(),"43");
  assert.equal(await card.locator("[data-vip-rate]").innerText(),"3,36");
- await card.locator("[data-perf-period=week]").click();const expectedWeek=await p.evaluate(()=>stockData.filter(x=>/^(17|18|19|20)\/12\/2026$/.test(x.date)).reduce((s,x)=>s+(Number(x.sourceIdentification?.quantidadeCaixasAvaliadas)||x.boxDetails?.length||x.boxes.length),0));assert.equal(await card.locator("[data-vip-total]").innerText(),expectedWeek.toLocaleString("pt-BR"));
+ await card.locator("[data-perf-period=week]").click();const expectedWeek=await p.evaluate(()=>stockData.filter(x=>/^(17|18|19|20)\/12\/2026$/.test(x.date)).reduce((s,x)=>s+(Number(x.sourceIdentification?.quantidadeCaixasAvaliadas)||x.boxDetails?.length||x.boxes.length),0));assert.equal(await card.locator("[data-vip-total]").innerText(),expectedWeek.toLocaleString("pt-BR"));assert.equal(await card.locator("[data-vip-daily]").innerText(),"38");
  await card.locator("[data-perf-period=month]").click();const expectedMonth=await p.evaluate(()=>stockData.filter(x=>x.date.endsWith("/12/2026")&&Number(x.date.slice(0,2))>=17).reduce((s,x)=>s+(Number(x.sourceIdentification?.quantidadeCaixasAvaliadas)||x.boxDetails?.length||x.boxes.length),0));assert.equal(await card.locator("[data-vip-total]").innerText(),expectedMonth.toLocaleString("pt-BR"));
  await card.locator("[data-perf-period=day]").click();await card.locator("input[type=date]").fill("2026-12-18");
+ await card.locator(".vip-details>summary").click();
  for(const width of [320,360,390,412,768,1024,1366,1920]){
   await p.setViewportSize({width,height:900});await p.waitForTimeout(80);
-  const layout=await card.evaluate(e=>({page:document.documentElement.scrollWidth,width:innerWidth,card:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,overflow:[...e.querySelectorAll("strong,button,.vip-date,.vip-person,.vip-metric,.vip-volume")].filter(x=>x.scrollWidth>x.clientWidth+2).map(x=>[x.className,x.textContent,x.scrollWidth,x.clientWidth])}));
+  const layout=await card.evaluate(e=>({page:document.documentElement.scrollWidth,width:innerWidth,card:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,overflow:[...e.querySelectorAll("strong,button,.vip-date,.vip-person,.vip-metric,.vip-volume,.vip-quality-cell,.vip-detail-meta")].filter(x=>x.scrollWidth>x.clientWidth+2).map(x=>[x.className,x.textContent,x.scrollWidth,x.clientWidth])}));
+  const quality=await card.evaluate(e=>{const center=x=>{const r=x.getBoundingClientRect();return r.x+r.width/2};return [...e.querySelectorAll(".vip-volume,.vip-metric,.vip-quality-cell")].every(x=>Math.abs(center(x)-center(x.querySelector("strong")))<2&&Math.abs(center(x)-center(x.querySelector("span")))<2)});
+  assert(quality,"Centralização de números e rótulos "+width);
   assert(layout.page<=layout.width+2&&layout.scroll<=layout.client+2&&layout.overflow.length===0,"Layout "+width+" "+JSON.stringify(layout));
   
   console.log("OK",width);
  }
- await p.evaluate(()=>{window.__perfTestStock=stockData.slice();stockData.splice(0,stockData.length,...Array.from({length:12},(_,i)=>({id:"fixture-"+i,date:"18/12/2026",evaluator:i<5?"CQ 01":"CQ 02",evaluatedBoxes:i<5?2:3,time:i<2?"15:40":"12:00",boxes:[]})));showHome();});
- await p.locator(".vip-card").waitFor({state:"visible"});assert((await p.locator(".vip-card .vip-foot").innerText()).includes("+1h extra"));
- for(const width of [360,1366]){await p.setViewportSize({width,height:900});const jpg=await p.locator(".vip-card").screenshot({type:"jpeg",quality:72});console.log("VIP_VISUAL_"+width+" "+jpg.toString("base64"));}
+ await p.evaluate(()=>{window.__perfTestStock=stockData.slice();stockData.splice(0,stockData.length,...Array.from({length:12},(_,i)=>({id:"fixture-"+i,date:"18/12/2026",evaluator:i<5?"CQ 01":"CQ 02",evaluatedBoxes:i<5?2:3,time:i<2?"15:40":"12:00",results:Array.from({length:i<5?2:3},(_,j)=>(i+j)%4===0?"Reprovada":(i+j)%7===0?"Aprovada com restrição":"Aprovada"),boxes:[]})));showHome();});
+ await tile.click();await card.waitFor({state:"visible"});assert((await card.locator("[data-vip-extra]").innerText()).includes("+1h extra"));await card.locator(".vip-details>summary").click();
+ for(const width of [360,1366]){await p.setViewportSize({width,height:900});const jpg=await card.screenshot({type:"jpeg",quality:72});console.log("VIP_VISUAL_"+width+" "+jpg.toString("base64"));}
  await p.evaluate(()=>{stockData.splice(0,stockData.length,...window.__perfTestStock);delete window.__perfTestStock;showHome();});
  await p.setViewportSize({width:1366,height:900});
  await p.locator(".vip-nav").click();await p.locator("#panel>.vip-card").waitFor({state:"visible"});assert.equal(await p.locator("#panel>.vip-card [data-vip-total]").innerText(),"33");
- await p.evaluate(()=>showHome());await p.locator("#vitraHome .vip-card").waitFor({state:"visible"});
+ await card.locator(".vip-back").click();await tile.waitFor({state:"visible"});assert.equal(await card.count(),0);
  // Existing modules are still reachable and unchanged.
  for(const status of ["acomp","colh","pausa","fim"]){await p.evaluate(s=>ps(s),status);await p.locator("#selectedArea .area-information").waitFor({state:"visible"});assert.equal(await p.locator(".vip-card").count(),0)}
  await p.evaluate(()=>{stockOpen=true;stockDetail=false;renderStock()});assert.equal(await p.locator("#panel .stockpanel").count(),1);await p.evaluate(()=>renderExternalReception());assert((await p.locator("#panel").innerText()).includes("RECEPÇÃO DE PRODUTORES EXTERNOS"));
- await p.evaluate(()=>showHome());await p.locator("#vitraHome .vip-card").waitFor({state:"visible"});
+ await p.evaluate(()=>showHome());await tile.waitFor({state:"visible"});assert.equal(await card.count(),0);
  // Management checkbox is available for master and preserves independent grant.
  await p.locator(".vitra-desktop-header .va-account-toggle").click();await p.locator("#va-mobile-access").click();await p.locator('[data-va-action="modules"]').first().click();await p.locator('input[name="performance"]').check();await p.locator('#va-modal-form button[type=submit]').click();await p.waitForTimeout(250);assert.equal(m.getWrite()?.performance,true);
  assert.deepEqual(m.errors,[]);await m.ctx.close();
- const denied=await setup("member");assert.equal(await denied.page.locator(".vip-card,.vip-nav").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);await denied.ctx.close();
- const delegated=await setup("member",true);await delegated.page.locator(".vip-card").waitFor({state:"visible"});await delegated.page.locator(".vip-nav").click();await delegated.page.locator("#panel>.vip-card").waitFor({state:"visible"});
- delegated.grant(false);await delegated.page.evaluate(()=>window.dispatchEvent(new Event("focus")));await delegated.page.waitForFunction(()=>!document.querySelector(".vip-card,.vip-nav"));assert.equal(await delegated.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);assert.deepEqual(delegated.errors,[]);await delegated.ctx.close();
+ const denied=await setup("member");assert.equal(await denied.page.locator(".vip-card,.vip-nav,.vip-kpi").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);await denied.ctx.close();
+ const delegated=await setup("member",true);await delegated.page.locator(".vip-kpi").waitFor({state:"visible"});assert.equal(await delegated.page.locator(".vip-card").count(),0);await delegated.page.locator(".vip-kpi").click();await delegated.page.locator("#panel>.vip-card").waitFor({state:"visible"});
+ delegated.grant(false);await delegated.page.evaluate(()=>window.dispatchEvent(new Event("focus")));await delegated.page.waitForFunction(()=>!document.querySelector(".vip-card,.vip-nav,.vip-kpi"));assert.equal(await delegated.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);assert.deepEqual(delegated.errors,[]);await delegated.ctx.close();
  console.log("PASS: dias, semana, mês, 8 larguras, navegação, visualização mestre/membro, delegação/revogação (API simulada).");
 }finally{await browser.close();server.close()}
