@@ -43,8 +43,8 @@ try{
   
   console.log("OK",width);
  }
- await p.evaluate(()=>{window.__perfTestStock=stockData.slice();stockData.splice(0,stockData.length,...Array.from({length:12},(_,i)=>({id:"fixture-"+i,date:"18/12/2026",evaluator:i<5?"CQ 01":"CQ 02",evaluatedBoxes:i<5?2:3,boxes:[]})));showHome();});
- await p.locator(".vip-card").waitFor({state:"visible"});
+ await p.evaluate(()=>{window.__perfTestStock=stockData.slice();stockData.splice(0,stockData.length,...Array.from({length:12},(_,i)=>({id:"fixture-"+i,date:"18/12/2026",evaluator:i<5?"CQ 01":"CQ 02",evaluatedBoxes:i<5?2:3,time:i<2?"15:40":"12:00",boxes:[]})));showHome();});
+ await p.locator(".vip-card").waitFor({state:"visible"});assert((await p.locator(".vip-card .vip-foot").innerText()).includes("+1h extra"));
  for(const width of [360,1366]){await p.setViewportSize({width,height:900});const jpg=await p.locator(".vip-card").screenshot({type:"jpeg",quality:72});console.log("VIP_VISUAL_"+width+" "+jpg.toString("base64"));}
  await p.evaluate(()=>{stockData.splice(0,stockData.length,...window.__perfTestStock);delete window.__perfTestStock;showHome();});
  await p.setViewportSize({width:1366,height:900});
@@ -55,7 +55,7 @@ try{
  await p.evaluate(()=>{stockOpen=true;stockDetail=false;renderStock()});assert.equal(await p.locator("#panel .stockpanel").count(),1);await p.evaluate(()=>renderExternalReception());assert((await p.locator("#panel").innerText()).includes("RECEPÇÃO DE PRODUTORES EXTERNOS"));
  await p.evaluate(()=>showHome());await p.locator("#vitraHome .vip-card").waitFor({state:"visible"});
  // Management checkbox is available for master and preserves independent grant.
- await p.locator(".va-admin-nav").click();await p.locator('[data-va-action="modules"]').first().click();await p.locator('input[name="performance"]').check();await p.locator('#va-modal-form button[type=submit]').click();await p.waitForTimeout(250);assert.equal(m.getWrite()?.performance,true);
+ await p.locator(".vitra-desktop-header .va-account-toggle").click();await p.locator("#va-mobile-access").click();await p.locator('[data-va-action="modules"]').first().click();await p.locator('input[name="performance"]').check();await p.locator('#va-modal-form button[type=submit]').click();await p.waitForTimeout(250);assert.equal(m.getWrite()?.performance,true);
  assert.deepEqual(m.errors,[]);await m.ctx.close();
  const denied=await setup("member");assert.equal(await denied.page.locator(".vip-card,.vip-nav").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);await denied.ctx.close();
  const delegated=await setup("member",true);await delegated.page.locator(".vip-card").waitFor({state:"visible"});await delegated.page.locator(".vip-nav").click();await delegated.page.locator("#panel>.vip-card").waitFor({state:"visible"});

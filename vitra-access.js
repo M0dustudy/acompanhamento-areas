@@ -494,6 +494,21 @@
      Acesso novo negado por padrão. O histórico de estoque permanece intacto. */
   const PERF_FIRST_DATE = "2026-12-17"; // início da série, aprovado pelo responsável.
   const PERF_REFERENCE_MINUTES = 384; // 06h00–15h24, menos 180 min de apoio.
+  const PERF_EXTRA_MINUTES = 60, PERF_END_SECONDS = 15*3600+24*60;
+  function perfAfterShift(v){
+    const m=/^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(v||"").trim());
+    if(!m||Number(m[1])>23||Number(m[2])>59||Number(m[3]||0)>59)return false;
+    return Number(m[1])*3600+Number(m[2])*60+Number(m[3]||0)>PERF_END_SECONDS;
+  }
+  function perfExtraSignal(r,date){
+    // Indício, não duração. Um registro após 15h24 no MESMO dia implica 1h
+    // estimada. Nunca usar o encerramento do dia seguinte ou o tempo decorrido.
+    if(perfAfterShift(r.time))return true;
+    const end=/^(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/.exec(String(r.sourceIdentification?.fimOriginal||"").trim());
+    if(end)return perfISO(end[1])===date&&perfAfterShift(end[2]);
+    const endDate=perfISO(r.endDate||r.timeEndDate);
+    return endDate===date&&perfAfterShift(r.timeEnd);
+  }
   const perfGrant = p => p?.enabled === true && (p.role === "master" || p.module_access?.performance === true);
   const canPerformance = () => !offlineMode && navigator.onLine && !!session?.access_token && perfGrant(me);
   const perfState = { period:"week", date:"" };
@@ -541,7 +556,7 @@
         else if(v==="aprovado com restrição"||v==="aprovada com restrição")classified.restricted++;
         else if(v==="reprovado"||v==="reprovada")classified.rejected++;
       }
-      records.push({date,evaluator,n,classified,stage:"stock"});
+      records.push({date,evaluator,n,classified,extra:perfExtraSignal(r,date),stage:"stock"});
     }
     return records;
   }
@@ -566,12 +581,12 @@
       const day=days.get(r.date)||{date:r.date,n:0};day.n+=r.n;days.set(r.date,day);
       approved+=r.classified.approved;restricted+=r.classified.restricted;rejected+=r.classified.rejected;
       if(!r.evaluator){unknown+=r.n;continue;}
-      const u=users.get(r.evaluator)||{name:r.evaluator,n:0,days:new Set()};
-      u.n+=r.n;if(r.n>0)u.days.add(r.date);users.set(r.evaluator,u);
+      const u=users.get(r.evaluator)||{name:r.evaluator,n:0,days:new Set(),extraDays:new Set()};
+      u.n+=r.n;if(r.n>0)u.days.add(r.date);if(r.extra)u.extraDays.add(r.date);users.set(r.evaluator,u);
     }
-    const people=[...users.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true})).map(u=>({...u,dayCount:u.days.size,minutes:u.days.size*PERF_REFERENCE_MINUTES}));
-    const attributed=boxes-unknown, minutes=people.reduce((s,u)=>s+u.minutes,0), classified=approved+restricted+rejected;
-    return {from,to,rows,days:[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),people,boxes,unknown,attributed,minutes,unquantified,approved,restricted,rejected,classified};
+    const people=[...users.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true})).map(u=>{const extraDays=[...u.extraDays].filter(d=>u.days.has(d)).length;return {...u,dayCount:u.days.size,extraDays,minutes:u.days.size*PERF_REFERENCE_MINUTES+extraDays*PERF_EXTRA_MINUTES};});
+    const attributed=boxes-unknown, minutes=people.reduce((s,u)=>s+u.minutes,0), extraHours=people.reduce((s,u)=>s+u.extraDays,0), classified=approved+restricted+rejected;
+    return {from,to,rows,days:[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),people,boxes,unknown,attributed,minutes,extraHours,unquantified,approved,restricted,rejected,classified};
   }
   function perfRangeLabel(p,s){
     if(p==="day")return perfLong(s.from);
@@ -590,7 +605,7 @@
     const has=s.rows.length>0, rate=s.minutes>0?s.attributed*60/s.minutes:NaN, pace=s.attributed>0?s.minutes/s.attributed:NaN;
     const daily=s.days.length?s.boxes/s.days.length:NaN, maxUser=Math.max(1,...s.people.map(u=>u.n),s.unknown);
     const colors=["#487d69","#829cbb","#b49963","#9278aa","#658ca2"];
-    const people=s.people.map((u,i)=>'<div class="vip-person"><div class="vip-person-name"><strong>'+safe(u.name)+'</strong><small>'+perfFmt(u.dayCount?u.n/u.dayCount:NaN,1)+' caixas/dia</small></div><div class="vip-person-qty"><strong>'+perfFmt(u.n)+'</strong><div class="vip-track" aria-hidden="true"><i style="width:'+((u.n/maxUser)*100)+'%;--vip-bar:'+colors[i%colors.length]+'"></i></div></div><div><strong>'+perfFmt(u.minutes?u.n*60/u.minutes:NaN,2)+'</strong></div><div><strong>'+perfTime(u.n?u.minutes/u.n:NaN)+'</strong></div></div>').join("");
+    const people=s.people.map((u,i)=>'<div class="vip-person"><div class="vip-person-name"><strong>'+safe(u.name)+'</strong><small>'+perfFmt(u.dayCount?u.n/u.dayCount:NaN,1)+' caixas/dia'+(u.extraDays?' · +'+u.extraDays+'h':'')+'</small></div><div class="vip-person-qty"><strong>'+perfFmt(u.n)+'</strong><div class="vip-track" aria-hidden="true"><i style="width:'+((u.n/maxUser)*100)+'%;--vip-bar:'+colors[i%colors.length]+'"></i></div></div><div><strong>'+perfFmt(u.minutes?u.n*60/u.minutes:NaN,2)+'</strong></div><div><strong>'+perfTime(u.n?u.minutes/u.n:NaN)+'</strong></div></div>').join("");
     const unknown=s.unknown?'<div class="vip-person vip-unassigned"><div class="vip-person-name"><strong>Sem avaliador</strong><small>Não atribuído</small></div><div class="vip-person-qty"><strong>'+perfFmt(s.unknown)+'</strong><div class="vip-track"><i style="width:'+((s.unknown/maxUser)*100)+'%;--vip-bar:#b0b8b0"></i></div></div><div>—</div><div>—</div></div>':"";
     const coverage=s.boxes?Math.round(s.attributed/s.boxes*100):0;
     const quality=s.classified?perfFmt(s.approved/s.classified*100,1)+"%":"—";
@@ -605,7 +620,7 @@
       (s.unknown||s.unquantified?'<p class="vip-coverage">'+(s.unknown?coverage+'% das caixas com avaliador identificado; tempos calculados somente sobre esse subconjunto. ':'')+(s.unquantified?s.unquantified+' relatório(s) sem total de caixas avaliado.':"")+'</p>':"")+
       '<details class="vip-details"><summary>Detalhar período <span aria-hidden="true">＋</span></summary><div class="vip-detail-stats"><div><span>Relatórios</span><b>'+s.rows.length+'</b></div><div><span>Aprovação das caixas classificadas</span><b>'+quality+'</b></div><div><span>Aprovadas / restrição / reprovadas</span><b>'+s.approved+' / '+s.restricted+' / '+s.rejected+'</b></div></div>'+trend+'<p>Resultado do produto, não desempenho pessoal. '+s.classified+' de '+s.boxes+' caixas com classificação identificada.</p></details>':
       '<div class="vip-empty"><strong>Sem avaliações neste período</strong><span>Escolha outra data para consultar o histórico.</span></div>')+
-      '<div class="vip-foot"><span><i></i> Referência: 6h24/avaliador/dia</span><details><summary>Critério de cálculo</summary><p>06h–15h24 menos 3h de apoio. Usamos os dias com caixas e avaliador identificado, não o início/fim do PDF. Série a partir de 17/12/2026. Horas extras não incluídas; a referência poderá ser complementada por jornada registrada por avaliador e dia. O tempo real de manipulação não é medido. As caixas são contabilizadas na data original da avaliação. Médias não presumem ausência nem presença em dias sem registro.</p></details></div>';
+      '<div class="vip-foot"><span><i></i> Referência: 6h24/avaliador/dia'+(s.extraHours?' · +'+s.extraHours+'h extra':"")+'</span><details><summary>Critério de cálculo</summary><p>06h–15h24 menos 3h de apoio. Usamos os dias com caixas e avaliador identificado, não o início/fim do PDF. Série a partir de 17/12/2026. Se existir início ou término do relatório no próprio dia após 15h24, somamos 1h de referência por avaliador/dia, apenas uma vez. Encerramentos em outro dia não geram extra. Horas extras são estimadas, não comprovantes de ponto. O tempo real de manipulação não é medido. As caixas são contabilizadas na data original da avaliação. Médias não presumem ausência nem presença em dias sem registro.</p></details></div>';
     root.querySelectorAll("[data-perf-period]").forEach(b=>b.addEventListener("click",()=>{perfState.period=b.dataset.perfPeriod;perfMarkup(root,rs);}));
     root.querySelectorAll("[data-perf-step]").forEach(b=>b.addEventListener("click",()=>{
       const step=Number(b.dataset.perfStep);if(p==="month"){const d=perfDate(s.from);d.setUTCMonth(d.getUTCMonth()+step);perfState.date=d.toISOString().slice(0,10);}
