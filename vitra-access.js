@@ -490,6 +490,189 @@
     tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Calendário de poda</strong><span>Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
     tile.addEventListener("click",openAgenda);q("#vitraKpis")?.prepend(tile);
   }
+  /* Índices de desempenho: somente dados publicados; nenhuma medição de duração do PDF.
+     Acesso novo negado por padrão. O histórico de estoque permanece intacto. */
+  const PERF_FIRST_DATE = "2026-12-17"; // início da série, aprovado pelo responsável.
+  const PERF_REFERENCE_MINUTES = 384; // 06h00–15h24, menos 180 min de apoio.
+  const PERF_EXTRA_MINUTES = 60, PERF_END_SECONDS = 15*3600+24*60;
+  function perfAfterShift(v){
+    const m=/^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(v||"").trim());
+    if(!m||Number(m[1])>23||Number(m[2])>59||Number(m[3]||0)>59)return false;
+    return Number(m[1])*3600+Number(m[2])*60+Number(m[3]||0)>PERF_END_SECONDS;
+  }
+  function perfExtraSignal(r,date){
+    // Indício, não duração. Um registro após 15h24 no MESMO dia implica 1h
+    // estimada. Nunca usar o encerramento do dia seguinte ou o tempo decorrido.
+    if(perfAfterShift(r.time))return true;
+    const end=/^(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/.exec(String(r.sourceIdentification?.fimOriginal||"").trim());
+    if(end)return perfISO(end[1])===date&&perfAfterShift(end[2]);
+    const endDate=perfISO(r.endDate||r.timeEndDate);
+    return endDate===date&&perfAfterShift(r.timeEnd);
+  }
+  const perfGrant = p => p?.enabled === true && (p.role === "master" || p.module_access?.performance === true);
+  const canPerformance = () => !offlineMode && navigator.onLine && !!session?.access_token && perfGrant(me);
+  const perfState = { period:"week", date:"" };
+  const perfISO = value => {
+    const s=String(value||"").trim(), br=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+    const iso=br?br[3]+"-"+br[2]+"-"+br[1]:s;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return "";
+    const d=new Date(iso+"T00:00:00Z");
+    return !isNaN(d)&&d.toISOString().slice(0,10)===iso?iso:"";
+  };
+  const perfDate = d => new Date(d+"T00:00:00Z");
+  const perfShift = (d,n) => {const t=perfDate(d);t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
+  const perfFmt = (n,d=0) => Number.isFinite(n)?n.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+  const perfTime = n => {
+    if(!Number.isFinite(n))return "—";
+    const sec=Math.round(n*60), mins=Math.floor(sec/60);
+    return mins+"m "+String(sec%60).padStart(2,"0")+"s";
+  };
+  const perfShort = s => s.slice(8)+"/"+s.slice(5,7);
+  const perfLong = s => perfShort(s)+"/"+s.slice(0,4);
+  const perfEvaluator = value => {
+    const v=String(value??"").trim().replace(/\s+/g," ");
+    if(!v||/^(?:[-—]|n\/?a|não informado|não identificado|sem avaliador|0)$/i.test(v))return "";
+    const code=/^CQ\s*[-.]?\s*(\d+)$/i.exec(v);
+    return code?"CQ "+code[1].padStart(2,"0"):v;
+  };
+  // Adapter boundary: new stock imports (including future spreadsheets) can supply
+  // date, evaluator, evaluatedBoxes, results. Legacy reports use explicit item 4.1,
+  // then actually enumerated boxes; sampled count is not an evaluated-box count.
+  function perfRecords(source) {
+    const seen=new Set(), records=[];
+    for(const r of source||[]){
+      const date=perfISO(r.date), id=String(r.id??r.doc??"");
+      if(!date||date<PERF_FIRST_DATE||!id||seen.has(id))continue;
+      seen.add(id);
+      const details=Array.isArray(r.boxDetails)?r.boxDetails:[], listed=Array.isArray(r.boxes)?r.boxes:[];
+      const explicit=String(r.sourceIdentification?.quantidadeCaixasAvaliadas??r.evaluatedBoxes??"").trim();
+      const n=/^\d+$/.test(explicit)&&Number(explicit)>0?Number(explicit):details.length||listed.filter(v=>/^Caixa\s*\d+\s*:/i.test(String(v))).length;
+      const evaluator=perfEvaluator(r.sourceIdentification?.avaliador)||perfEvaluator(r.evaluator);
+      const results=(details.length?details.map(b=>b?.result):Array.isArray(r.results)?r.results:listed.map(v=>String(v).replace(/^Caixa\s*\d+\s*:\s*/i,""))).slice(0,n);
+      const classified={approved:0,restricted:0,rejected:0};
+      for(const result of results){
+        const v=String(result||"").trim().toLocaleLowerCase("pt-BR");
+        if(v==="aprovado"||v==="aprovada")classified.approved++;
+        else if(v==="aprovado com restrição"||v==="aprovada com restrição")classified.restricted++;
+        else if(v==="reprovado"||v==="reprovada")classified.rejected++;
+      }
+      records.push({date,evaluator,n,classified,extra:perfExtraSignal(r,date),stage:"stock"});
+    }
+    return records;
+  }
+  function perfBounds(period,date){
+    if(period==="week"){
+      const monday=perfShift(date,-((perfDate(date).getUTCDay()+6)%7));
+      return [monday,perfShift(monday,6)];
+    }
+    if(period==="month"){
+      const start=date.slice(0,7)+"-01", next=perfDate(start);
+      next.setUTCMonth(next.getUTCMonth()+1);
+      return [start,perfShift(next.toISOString().slice(0,10),-1)];
+    }
+    return [date,date];
+  }
+  function perfSummarize(records,period,date){
+    const [from,to]=perfBounds(period,date);
+    const rows=records.filter(r=>r.stage==="stock"&&r.date>=from&&r.date<=to), days=new Map(), users=new Map();
+    let boxes=0,unknown=0,unquantified=0,approved=0,restricted=0,rejected=0;
+    for(const r of rows){
+      boxes+=r.n; if(!r.n)unquantified++;
+      const day=days.get(r.date)||{date:r.date,n:0};day.n+=r.n;days.set(r.date,day);
+      approved+=r.classified.approved;restricted+=r.classified.restricted;rejected+=r.classified.rejected;
+      if(!r.evaluator){unknown+=r.n;continue;}
+      const u=users.get(r.evaluator)||{name:r.evaluator,n:0,days:new Set(),extraDays:new Set()};
+      u.n+=r.n;if(r.n>0)u.days.add(r.date);if(r.extra)u.extraDays.add(r.date);users.set(r.evaluator,u);
+    }
+    const people=[...users.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true})).map(u=>{const extraDays=[...u.extraDays].filter(d=>u.days.has(d)).length;return {...u,dayCount:u.days.size,extraDays,minutes:u.days.size*PERF_REFERENCE_MINUTES+extraDays*PERF_EXTRA_MINUTES};});
+    const attributed=boxes-unknown, minutes=people.reduce((s,u)=>s+u.minutes,0), extraHours=people.reduce((s,u)=>s+u.extraDays,0), classified=approved+restricted+rejected;
+    return {from,to,rows,days:[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),people,boxes,unknown,attributed,minutes,extraHours,unquantified,approved,restricted,rejected,classified};
+  }
+  function perfRangeLabel(p,s){
+    if(p==="day")return perfLong(s.from);
+    if(p==="month")return perfDate(s.from).toLocaleDateString("pt-BR",{month:"long",year:"numeric",timeZone:"UTC"});
+    return perfShort(s.from)+" – "+perfLong(s.to);
+  }
+  const perfLatest=rs=>rs.reduce((latest,r)=>r.date>latest?r.date:latest,"");
+  const perfIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M6 15v-4m6 4V6m6 9V9"/><path d="m4 8 5-3 5 1 6-3"/></svg>';
+  function perfMarkup(root,rs){
+    if(!canPerformance()){root.remove();return;}
+    const latest=perfLatest(rs);
+    if(!latest){root.innerHTML='<div class="vip-empty">Nenhuma avaliação de estoque disponível.</div>';return;}
+    if(!perfISO(perfState.date)||perfState.date>latest)perfState.date=latest;
+    if(perfState.date<PERF_FIRST_DATE)perfState.date=PERF_FIRST_DATE;
+    const p=perfState.period, s=perfSummarize(rs,p,perfState.date);
+    const has=s.rows.length>0, rate=s.minutes>0?s.attributed*60/s.minutes:NaN, pace=s.attributed>0?s.minutes/s.attributed:NaN;
+    const daily=s.days.length?s.boxes/s.days.length:NaN, maxUser=Math.max(1,...s.people.map(u=>u.n),s.unknown);
+    const colors=["#487d69","#829cbb","#b49963","#9278aa","#658ca2"];
+    const people=s.people.map((u,i)=>'<div class="vip-person"><div class="vip-person-name"><strong>'+safe(u.name)+'</strong><small>'+perfFmt(u.dayCount?u.n/u.dayCount:NaN,1)+' caixas/dia'+(u.extraDays?' · +'+u.extraDays+'h':'')+'</small></div><div class="vip-person-qty"><strong>'+perfFmt(u.n)+'</strong><div class="vip-track" aria-hidden="true"><i style="width:'+((u.n/maxUser)*100)+'%;--vip-bar:'+colors[i%colors.length]+'"></i></div></div><div><strong>'+perfFmt(u.minutes?u.n*60/u.minutes:NaN,2)+'</strong></div><div><strong>'+perfTime(u.n?u.minutes/u.n:NaN)+'</strong></div></div>').join("");
+    const unknown=s.unknown?'<div class="vip-person vip-unassigned"><div class="vip-person-name"><strong>Sem avaliador</strong><small>Não atribuído</small></div><div class="vip-person-qty"><strong>'+perfFmt(s.unknown)+'</strong><div class="vip-track"><i style="width:'+((s.unknown/maxUser)*100)+'%;--vip-bar:#b0b8b0"></i></div></div><div>—</div><div>—</div></div>':"";
+    const coverage=s.boxes?Math.round(s.attributed/s.boxes*100):0;
+    const quality=s.classified?perfFmt(s.approved/s.classified*100,1)+"%":"—";
+    const dmax=Math.max(1,...s.days.map(d=>d.n));
+    const trend=s.days.length>1?'<div class="vip-trend" aria-label="Evolução das caixas por data">'+s.days.map(d=>'<div class="vip-trend-item" title="'+perfLong(d.date)+': '+d.n+' caixas"><strong>'+d.n+'</strong><i style="--vip-height:'+Math.max(3,Math.round(d.n/dmax*100))+'%"></i><small>'+perfShort(d.date)+'</small></div>').join("")+'</div>':"";
+    root.innerHTML='<div class="vip-head"><div class="vip-heading"><span class="vip-symbol">'+perfIcon+'</span><div><h2>Índices de desempenho</h2><p>Estoque em câmara fria</p></div></div><span class="vip-private"><span aria-hidden="true">●</span> Acesso restrito</span></div>'+
+      '<div class="vip-control"><div class="vip-segments" role="group" aria-label="Período">'+[["day","Dia"],["week","Semana"],["month","Mês"]].map(([v,label])=>'<button type="button" data-perf-period="'+v+'" aria-pressed="'+(p===v)+'" class="'+(p===v?"vip-selected":"")+'">'+label+'</button>').join("")+'</div>'+
+      '<div class="vip-date-control"><button type="button" data-perf-step="-1" aria-label="Período anterior" '+(s.from<=PERF_FIRST_DATE?"disabled":"")+'>‹</button><label class="vip-date" title="Escolher data"><span>'+safe(perfRangeLabel(p,s))+'</span><input aria-label="Escolher data de referência" type="date" min="'+PERF_FIRST_DATE+'" max="'+latest+'" value="'+perfState.date+'"></label><button type="button" data-perf-step="1" aria-label="Próximo período" '+(s.to>=latest?"disabled":"")+'>›</button></div></div>'+
+      (has?'<div class="vip-metrics"><div class="vip-volume"><span>Caixas avaliadas</span><strong data-vip-total>'+perfFmt(s.boxes)+'</strong><small>'+perfFmt(daily,1)+' / dia · '+s.days.length+' '+(s.days.length===1?"dia":"dias")+' com registros</small></div><div class="vip-metric"><span>Caixas / hora</span><strong data-vip-rate>'+perfFmt(rate,2)+'</strong><small>Por avaliador-hora</small></div><div class="vip-metric"><span>Tempo / caixa</span><strong data-vip-pace>'+perfTime(pace)+'</strong><small>Estimativa</small></div></div>'+
+      '<div class="vip-section-heading"><h3>Comparativo por avaliador</h3><span>'+s.people.length+' '+(s.people.length===1?"identificado":"identificados")+'</span></div>'+
+      '<div class="vip-person-grid"><div class="vip-person vip-person-head" aria-hidden="true"><span>Avaliador</span><span>Caixas</span><span>Caixas/h</span><span>Tempo/cx</span></div>'+people+unknown+'</div>'+
+      (s.unknown||s.unquantified?'<p class="vip-coverage">'+(s.unknown?coverage+'% das caixas com avaliador identificado; tempos calculados somente sobre esse subconjunto. ':'')+(s.unquantified?s.unquantified+' relatório(s) sem total de caixas avaliado.':"")+'</p>':"")+
+      '<details class="vip-details"><summary>Detalhar período <span aria-hidden="true">＋</span></summary><div class="vip-detail-stats"><div><span>Relatórios</span><b>'+s.rows.length+'</b></div><div><span>Aprovação das caixas classificadas</span><b>'+quality+'</b></div><div><span>Aprovadas / restrição / reprovadas</span><b>'+s.approved+' / '+s.restricted+' / '+s.rejected+'</b></div></div>'+trend+'<p>Resultado do produto, não desempenho pessoal. '+s.classified+' de '+s.boxes+' caixas com classificação identificada.</p></details>':
+      '<div class="vip-empty"><strong>Sem avaliações neste período</strong><span>Escolha outra data para consultar o histórico.</span></div>')+
+      '<div class="vip-foot"><span><i></i> Referência: 6h24/avaliador/dia'+(s.extraHours?' · +'+s.extraHours+'h extra':"")+'</span><details><summary>Critério de cálculo</summary><p>06h–15h24 menos 3h de apoio. Usamos os dias com caixas e avaliador identificado, não o início/fim do PDF. Série a partir de 17/12/2026. Se existir início ou término do relatório no próprio dia após 15h24, somamos 1h de referência por avaliador/dia, apenas uma vez. Encerramentos em outro dia não geram extra. Horas extras são estimadas, não comprovantes de ponto. O tempo real de manipulação não é medido. As caixas são contabilizadas na data original da avaliação. Médias não presumem ausência nem presença em dias sem registro.</p></details></div>';
+    root.querySelectorAll("[data-perf-period]").forEach(b=>b.addEventListener("click",()=>{perfState.period=b.dataset.perfPeriod;perfMarkup(root,rs);}));
+    root.querySelectorAll("[data-perf-step]").forEach(b=>b.addEventListener("click",()=>{
+      const step=Number(b.dataset.perfStep);if(p==="month"){const d=perfDate(s.from);d.setUTCMonth(d.getUTCMonth()+step);perfState.date=d.toISOString().slice(0,10);}
+      else perfState.date=perfShift(perfState.date,step*(p==="week"?7:1));
+      if(perfState.date>latest)perfState.date=latest;
+      if(perfState.date<PERF_FIRST_DATE)perfState.date=PERF_FIRST_DATE;
+      perfMarkup(root,rs);
+    }));
+    const dateInput=root.querySelector("input[type=date]");
+    dateInput?.addEventListener("change",()=>{if(perfISO(dateInput.value)&&dateInput.value>=PERF_FIRST_DATE&&dateInput.value<=latest){perfState.date=dateInput.value;perfMarkup(root,rs);}});
+    root.querySelector(".vip-date")?.addEventListener("click",()=>{try{dateInput?.showPicker?.()}catch{}});
+  }
+  function performanceBlock(host){
+    if(!canPerformance()||!host)return;
+    const root=document.createElement("section");root.className="vip-card";root.setAttribute("aria-label","Índices de desempenho");
+    host.appendChild(root);
+    perfMarkup(root,perfRecords(typeof stockData!=="undefined"?stockData:[]));
+  }
+  function ensurePerformanceHome(){
+    const home=q("#panel #vitraHome");
+    if(!canPerformance()){q("#panel .vip-card")?.remove();q("#cards .vip-nav")?.remove();return;}
+    if(home&&!q(".vip-card",home))performanceBlock(home);
+  }
+  function openPerformance(){
+    if(!canPerformance())return;
+    const owner=me;
+    call("me").then(info=>{
+      if(!sameAccount(me,owner)||!canPerformance())return;
+      if(!sameAccount(info.profile,owner)||info.profile?.enabled!==true){lockLocal("Sessão encerrada. Entre novamente.");return;}
+      if(!perfGrant(info.profile)){me=info.profile;saveOffline(me);window.showHome?.();unlock();return;}
+      window.showHome?.();window.markMain?.("performance");
+      const host=q("#panel");if(!host)return;host.innerHTML="";performanceBlock(host);
+      if(window.innerWidth<=900)host.scrollIntoView({block:"start",behavior:"smooth"});
+    }).catch(()=>{if(q("#panel .vip-card"))q("#panel .vip-card").remove();});
+  }
+  function performanceNavigation(){
+    if(!canPerformance())return;
+    const nav=document.createElement("div");nav.className="card vip-nav";nav.dataset.main="performance";nav.tabIndex=0;
+    nav.setAttribute("role","button");nav.setAttribute("aria-label","Abrir Índices de desempenho");
+    nav.innerHTML='<b><span class="vip-nav-icon">'+perfIcon+'</span>ÍNDICES DE DESEMPENHO</b>';
+    nav.addEventListener("click",openPerformance);nav.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPerformance();}});
+    const home=q('#cards [data-main="home"]');if(home)home.after(nav);else q("#cards")?.appendChild(nav);
+    ensurePerformanceHome();
+  }
+  const perfObserver=new MutationObserver(ensurePerformanceHome);
+  if(q("#panel"))perfObserver.observe(q("#panel"),{childList:true});
+  window.addEventListener("offline",()=>{
+    q("#cards .vip-nav")?.remove();
+    if(q("#panel > .vip-card"))window.showHome?.();
+    q("#panel .vip-card")?.remove();
+  });
+
   async function submitLogin(ev) {
     ev.preventDefault();
     if (working || !READY) return;
@@ -516,6 +699,9 @@
     q("#cards .va-admin-nav")?.remove();
     q("#cards .vl-nav")?.remove();
     q("#cards .vag-nav")?.remove();
+    q("#cards .vip-nav")?.remove();
+    q("#panel #vitraHome .vip-card")?.remove();
+    if(!canPerformance())q("#panel .vip-card")?.remove();
     q("#vitraKpis .vag-kpi")?.remove();
     stopLabelCamera();
     revokeLabelPhoto();
@@ -570,6 +756,9 @@
 
     const viewingCalendar=!!q("#panel .vag-module");
     agendaNavigation();
+    performanceNavigation();
+    if(q("#panel > .vip-card")&&!canPerformance())window.showHome?.();
+    if(q("#panel > .vip-card")&&canPerformance())window.markMain?.("performance");
     if(viewingCalendar&&canAgenda())window.markMain?.("agenda");
     const sidebar = q(".vitra-sidebar");
     if (!sidebar) return;
@@ -603,7 +792,7 @@
     });
     if (me?.role !== "master" && q("#panel .vl-module") && typeof window.showHome === "function") window.showHome();
     window.VITRA_ACTION_ALLOWED = key => !offlineMode && !!me && (me.role==="master"||me.action_access?.[key]===true);
-    window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():me?.role==="master"||me?.module_access?.[key]!==false;
+    window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():key==="performance"?canPerformance():me?.role==="master"||me?.module_access?.[key]!==false;
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
     document.documentElement.classList.toggle("va-no-reception",!window.VITRA_MODULE_ALLOWED("reception"));
     applyModuleVisibility();
@@ -651,8 +840,9 @@
       if (offlineMode || !sameAccount(me,info.profile) || info.profile.role !== me.role ||
           JSON.stringify(info.profile.module_access||{})!==JSON.stringify(me.module_access||{}) || JSON.stringify(info.profile.action_access||{})!==JSON.stringify(me.action_access||{})) {
         const keepAgenda=sameAccount(me,info.profile)&&grantFor(info.profile);
+        const keepPerformance=sameAccount(me,info.profile)&&perfGrant(info.profile);
         me = info.profile; offlineMode=false;
-        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||(!keepAgenda&&q("#panel .vag-module")))window.showHome?.();
+        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||(!keepAgenda&&q("#panel .vag-module"))||(!keepPerformance&&q("#panel .vip-card")))window.showHome?.();
         unlock();
       }else if(Date.now()-lastSync>120000)prepareCalendar();
     } catch (err) {
@@ -1147,7 +1337,7 @@
     const u = userRows.find(x => String(x.id) === btn.dataset.id);
     if (!u || u.role === "master") return;
     if (action === "modules") {
-      const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"]];
+      const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"],["performance","Índices de desempenho"]];
       const current=u.module_access||{};
       modal("Permissões de visualização","Escolha os módulos que @"+u.username+" poderá abrir.",
         '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+label+'</label>').join("")+'</div>',

@@ -905,6 +905,124 @@ html.va-no-titulation .ruas-date-navigation{display:none!important}
 html.va-no-reception .reception-column{display:none!important}
 
 /* Agenda distribuída junto dos estilos de acesso para compatibilidade Android. */
+
+/* Índices de desempenho — um bloco, visual reservado, sem interferir nos KPIs existentes. */
+.vitra-main #panel:has(>.vip-card){background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important}
+.vitra-main .vip-card{--vip-ink:#173e32;--vip-muted:#60746b;--vip-line:#dbe5dc;--vip-green:#39775f;box-sizing:border-box;width:100%;max-width:1100px;margin:14px auto 0;padding:20px 22px;background:#f9fcf8;color:var(--vip-ink);border:1px solid #bcd0bf;border-radius:17px;box-shadow:0 5px 18px #1c41331a;font-family:inherit;font-variant-numeric:tabular-nums;line-height:1.35;overflow:hidden}
+.vitra-main #panel>.vip-card{margin:0 auto}
+.vip-card *{box-sizing:border-box;min-width:0}
+.vip-card .vip-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 15px}
+.vip-card .vip-heading{display:flex;align-items:center;gap:10px}
+.vip-card .vip-symbol{width:40px;height:40px;display:grid;place-items:center;flex:0 0 40px;color:#eff9ef;background:#1b5140;border-radius:11px}
+.vip-card h2,.vip-card h3,.vip-card p{margin:0!important;padding:0!important;color:inherit;font-family:inherit;letter-spacing:normal;text-align:left}
+.vip-card .vip-heading h2{font-size:clamp(17px,1.65vw,22px)!important;line-height:1.2;font-weight:750;color:#173e32!important}
+.vip-card .vip-heading p{font-size:12px;color:var(--vip-muted)!important;margin-top:3px!important}
+.vip-card .vip-private{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#63796c;white-space:nowrap}
+.vip-card .vip-private span{font-size:8px;color:#4a876c}
+.vip-card .vip-control{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.vip-card .vip-segments{display:inline-flex;align-items:center;gap:3px;padding:3px;background:#eaf1e9;border:1px solid #dce7dc;border-radius:9px}
+.vip-card button{font-family:inherit;cursor:pointer;min-width:0;line-height:1.2;color:#496557;box-shadow:none!important}
+.vip-card .vip-segments button{font-size:12px;font-weight:650;padding:8px 15px;border:0;border-radius:7px;background:transparent;white-space:nowrap}
+.vip-card .vip-segments .vip-selected{background:#fff;color:#205b44;box-shadow:0 1px 4px #28483624!important}
+.vip-card .vip-date-control{display:flex;align-items:center;justify-content:center;gap:4px}
+.vip-card .vip-date-control>button{display:grid;place-items:center;flex:0 0 32px;width:32px;height:33px;padding:0;border:1px solid var(--vip-line);border-radius:8px;background:#fff;font-size:24px}
+.vip-card button:disabled{opacity:.35;cursor:default}
+.vip-card button:focus-visible,.vip-card summary:focus-visible,.vip-card input:focus-visible{outline:3px solid #74a496;outline-offset:2px}
+.vip-card .vip-date{position:relative;display:grid;place-items:center;min-height:34px;padding:0 9px;border:1px solid var(--vip-line);border-radius:8px;background:#fff;color:#315c4c;font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap;text-transform:capitalize}
+.vip-card .vip-date input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;min-width:0}
+.vip-card .vip-metrics{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:8px}
+.vip-card .vip-volume,.vip-card .vip-metric{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;border-radius:12px;padding:14px 16px;overflow:hidden}
+.vip-card .vip-volume{background:linear-gradient(120deg,#163f32,#275e48);color:#fff;box-shadow:0 2px 8px #1c4b3a20}
+.vip-card .vip-metric{background:#eef4ee;color:#173e32;border:1px solid #dce7db}
+.vip-card .vip-volume span,.vip-card .vip-metric span{font-size:12px;font-weight:650;line-height:1.25}
+.vip-card .vip-volume strong,.vip-card .vip-metric strong{font-weight:730;font-size:clamp(24px,3vw,35px);line-height:1.2;letter-spacing:-.045em;white-space:nowrap}
+.vip-card .vip-metric:last-child strong{font-size:clamp(18px,2.5vw,30px);letter-spacing:-.04em}
+.vip-card .vip-volume small,.vip-card .vip-metric small{font-size:11px;line-height:1.2}
+.vip-card .vip-volume small{color:#c8e0d0}
+.vip-card .vip-metric small{color:var(--vip-muted)}
+.vip-card .vip-section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 7px}
+.vip-card .vip-section-heading h3{font-size:13px!important;font-weight:700;color:#254c3e!important}
+.vip-card .vip-section-heading>span{font-size:11px;color:var(--vip-muted)}
+.vip-card .vip-person-grid{border:1px solid var(--vip-line);border-radius:10px;overflow:hidden;background:#fff}
+.vip-card .vip-person{display:grid;grid-template-columns:1.2fr 1.12fr .76fr .92fr;gap:9px;align-items:center;padding:9px 12px;font-size:13px;border-top:1px solid #e8eee8}
+.vip-card .vip-person-head{background:#f0f5ef;border:0;color:#64776a;font-size:11px;font-weight:650;padding:7px 12px}
+.vip-card .vip-person>div:nth-child(3),.vip-card .vip-person>div:nth-child(4),.vip-card .vip-person-head>span:nth-child(3),.vip-card .vip-person-head>span:nth-child(4){text-align:right;white-space:nowrap}
+.vip-card .vip-person-name{display:flex;flex-direction:column}
+.vip-card .vip-person-name strong,.vip-card .vip-person>div strong{font-weight:680;line-height:1.2}
+.vip-card .vip-person-name small{font-size:10px;color:var(--vip-muted);white-space:nowrap}
+.vip-card .vip-person-qty{display:flex;flex-direction:column;gap:4px}
+.vip-card .vip-track{height:5px;background:#e7eee7;border-radius:10px;overflow:hidden}
+.vip-card .vip-track i{display:block;height:100%;background:var(--vip-bar);border-radius:10px}
+.vip-card .vip-unassigned{color:#68786d}
+.vip-card .vip-coverage{font-size:11px;line-height:1.4;color:#805d30!important;margin-top:9px!important}
+.vip-card .vip-details{border-bottom:1px solid var(--vip-line);margin:7px 0 0}
+.vip-card summary{cursor:pointer;list-style:none;color:#3f6956;font-weight:650;font-size:11px}
+.vip-card summary::-webkit-details-marker{display:none}
+.vip-card .vip-details>summary{display:flex;justify-content:space-between;align-items:center;padding:10px 0}
+.vip-card .vip-details[open]>summary span{transform:rotate(45deg)}
+.vip-card .vip-detail-stats{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-bottom:10px}
+.vip-card .vip-detail-stats>div{padding:10px;background:#edf3ed;border-radius:8px;display:flex;flex-direction:column;gap:4px}
+.vip-card .vip-detail-stats span{font-size:11px;color:var(--vip-muted)}
+.vip-card .vip-detail-stats b{font-size:18px}
+.vip-card .vip-details p{font-size:11px;color:var(--vip-muted)!important;margin:7px 0 10px!important}
+.vip-card .vip-trend{display:flex;align-items:flex-end;gap:6px;overflow-x:auto;padding:5px 0;min-height:90px;max-width:100%}
+.vip-card .vip-trend-item{flex:1 0 36px;max-width:76px;display:grid;grid-template-rows:auto 50px auto;gap:4px;align-items:end;text-align:center;min-width:35px}
+.vip-card .vip-trend-item strong{font-size:11px}
+.vip-card .vip-trend-item i{height:var(--vip-height);width:70%;justify-self:center;background:#5b9075;border-radius:4px 4px 0 0}
+.vip-card .vip-trend-item small{font-size:9px;color:var(--vip-muted)}
+.vip-card .vip-foot{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding-top:9px;font-size:11px;color:var(--vip-muted);flex-wrap:wrap}
+.vip-card .vip-foot>span{display:flex;align-items:center;gap:6px}
+.vip-card .vip-foot>span i{width:6px;height:6px;border-radius:50%;background:#4e8c69;flex:none}
+.vip-card .vip-foot details{max-width:100%}
+.vip-card .vip-foot details[open]{flex:1 0 100%}
+.vip-card .vip-foot details p{font-size:11px;line-height:1.45;color:var(--vip-muted)!important;margin:6px 0 0!important}
+.vip-card .vip-empty{min-height:95px;display:grid;align-content:center;justify-items:center;gap:7px;color:#4a6658;background:#edf3ed;border:1px solid var(--vip-line);border-radius:10px;font-size:12px;text-align:center}
+.vip-card .vip-empty strong{font-size:15px}
+.vitra-sidebar .vip-nav .vip-nav-icon{display:inline-flex;align-items:center;flex:none}
+.vitra-sidebar .vip-nav b{display:flex;align-items:center;gap:8px;white-space:normal}
+@media(max-width:600px){
+  .vitra-main .vip-card{padding:14px 11px;border-radius:13px;margin-top:11px}
+  .vip-card .vip-head{gap:6px;margin-bottom:11px}
+  .vip-card .vip-heading{gap:7px}
+  .vip-card .vip-symbol{width:33px;height:33px;flex-basis:33px;border-radius:9px}
+  .vip-card .vip-heading h2{font-size:16px!important}
+  .vip-card .vip-heading p{font-size:10px}
+  .vip-card .vip-private{font-size:9px}
+  .vip-card .vip-control{gap:8px;align-items:stretch;flex-wrap:wrap;margin-bottom:10px}
+  .vip-card .vip-segments{flex:1;justify-content:space-between;min-width:132px}
+  .vip-card .vip-segments button{flex:1;padding:8px 8px}
+  .vip-card .vip-date-control{flex:1;min-width:138px}
+  .vip-card .vip-date{flex:1;padding:0 5px;font-size:11px}
+  .vip-card .vip-date-control>button{flex-basis:28px;width:28px;font-size:20px}
+  .vip-card .vip-metrics{gap:5px;grid-template-columns:1fr 1fr 1fr}
+  .vip-card .vip-volume,.vip-card .vip-metric{padding:10px 7px;gap:5px;border-radius:9px}
+  .vip-card .vip-volume span,.vip-card .vip-metric span{font-size:10px}
+  .vip-card .vip-volume strong,.vip-card .vip-metric strong{font-size:25px}
+  .vip-card .vip-metric:last-child strong{font-size:17px}
+  .vip-card .vip-volume small,.vip-card .vip-metric small{font-size:9px}
+  .vip-card .vip-section-heading{margin:14px 0 6px}
+  .vip-card .vip-person{grid-template-columns:1fr .8fr .7fr .95fr;gap:5px;padding:8px 7px;font-size:12px}
+  .vip-card .vip-person-head{font-size:9px}
+  .vip-card .vip-person-name small{font-size:9px}
+  .vip-card .vip-person>div:nth-child(4){font-size:11px}
+  .vip-card .vip-foot{font-size:10px}
+}
+@media(max-width:360px){
+ .vip-card .vip-private{display:none}
+ .vip-card .vip-metric:last-child strong{font-size:15px}
+ .vip-card .vip-date-control{flex-basis:100%}
+ .vip-card .vip-detail-stats{grid-template-columns:1fr 1fr}
+ .vip-card .vip-detail-stats>div:last-child{grid-column:span 2}
+}
+
+
+@media(max-width:450px){
+ .vip-card .vip-control{flex-direction:column;gap:6px}
+ .vip-card .vip-segments,.vip-card .vip-date-control{width:100%;flex:1 0 auto;min-width:0}
+ .vip-card .vip-segments button{min-width:0;padding:8px 10px}
+ .vip-card .vip-person-name small{white-space:normal}
+}
+
 /* VITRA | agenda isolada e responsiva. */
 .vag-nav-icon,.vag-symbol{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .vag-nav-icon{margin-right:8px;vertical-align:middle}

@@ -25,3 +25,8 @@ As permissões dos módulos existentes controlam a interface; arquivos estático
 ## Agenda de pré-colheita (17/12/2026)
 - Visualização: chave `agenda`, negada por padrão a colaboradores; somente conta mestre pode conceder ou revogar individualmente. A agenda não é armazenada no HTML público nem disponibilizada offline.
 - Edição: chave `agenda_complete`, exclusiva de marcação/desmarcação da agenda e dependente também da visualização. A API valida a identidade autenticada, perfil ativo e permissões atuais; o banco valida a etapa e registra autor/data. Nenhuma conclusão movimenta área ou altera avaliação cadastrada.
+
+
+## Índices de desempenho (19/12/2026)
+- Visualização: chave `performance`, exclusiva da conta mestre ou colaborador ativo explicitamente autorizado pela conta mestre. Negada por padrão, inclusive quando a chave não existe. A concessão/revogação usa a Gestão de Acessos e a validação JWT já existente. O bloco não é exibido em sessão offline ou sem autorização.
+- Não há gravação de dados operacionais por este módulo. O cálculo usa os registros já publicados. O GitHub Pages continua estático: a restrição controla a apresentação, não torna os relatórios de origem confidenciais. Dados privados futuros devem residir em serviço autenticado.
