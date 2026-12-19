@@ -122,3 +122,8 @@ Foram revisados estruturalmente 38 cadastros de áreas, 88 avaliações de campo
 
 ## Identidade visual aprovada e aplicativo — 17/12/2026
 - O usuário aprovou a composição desktop (panorama, fundo verde-sálvia e cachos, cartões tonais). Manter a estrutura e a marca. Substituir somente a assinatura inferior repetida por “Qualidade em cada etapa”. Adaptar o mesmo acabamento ao site móvel e APK instalado, preservando navegação por toque e layout responsivo, sem novos recursos obrigatórios, reinstalação, perda de cache, permissões ou dados. Testar a montagem real da lista fixa do APK.
+
+
+## Identidade VITRA — 19/12/2026
+- Manter VITRA e o subtítulo “Sistema Integrado de Controle de Qualidade”. A assinatura inferior aprovada é “Qualidade em sua essência.”, centralizada em superfície verde-sálvia clara com um traço curto verde acima, discreta, sem sombra pesada ou elementos redundantes. Esta decisão substitui as assinaturas inferiores anteriores.
+- Manter o monograma V quadrado e centrado, nome e subtítulo alinhados à mesma margem, espaçamento uniforme, legibilidade e quebra natural do subtítulo no celular, sem alterar os módulos, dados, permissões ou a fotografia do cabeçalho.
