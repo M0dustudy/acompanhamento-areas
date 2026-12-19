@@ -1,4 +1,4 @@
-# VITRA — Inteligência e Rastreabilidade da Uva
+# VITRA — Sistema Integrado de Controle de Qualidade
 
 Dashboard de acompanhamento das áreas de uva e controle de qualidade.
 
