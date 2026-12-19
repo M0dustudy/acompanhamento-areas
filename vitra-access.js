@@ -597,7 +597,7 @@
   const perfIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M6 15v-4m6 4V6m6 9V9"/><path d="m4 8 5-3 5 1 6-3"/></svg>';
   function perfMarkup(root,rs){
     if(!canPerformance()){root.remove();return;}
-    const header='<header class="vip-head"><button type="button" class="vip-back" aria-label="Voltar ao início" title="Voltar ao início"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><div class="vip-heading"><h2>Índices de desempenho</h2><p>Câmara fria</p></div></header>';
+    const header='<div class="vip-head"><button type="button" class="vip-back" aria-label="Voltar ao início" title="Voltar ao início"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><div class="vip-heading"><h2>Índices de desempenho</h2><p>Câmara fria</p></div></div>';
     const latest=perfLatest(rs);
     if(!latest){root.innerHTML=header+'<div class="vip-empty">Nenhuma avaliação de estoque disponível.</div>';root.querySelector(".vip-back").addEventListener("click",()=>window.showHome?.());return;}
     if(!perfISO(perfState.date)||perfState.date>latest)perfState.date=latest;

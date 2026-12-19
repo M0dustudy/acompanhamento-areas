@@ -36,7 +36,7 @@ try{
   const g=await tile.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect(),t=el.querySelector(".vip-kpi-label").getBoundingClientRect();return {full:Math.abs(a.width-b.width)<2,center:Math.abs(a.x+a.width/2-t.x-t.width/2)<2,height:a.height,overflow:el.scrollWidth>el.clientWidth+2}});
   assert(g.full&&g.center&&g.height>=44&&g.height<=80&&!g.overflow,"Botão de entrada "+width+" "+JSON.stringify(g));
  }
- await p.setViewportSize({width:360,height:900});await tile.click();await card.waitFor({state:"visible"});assert.equal(await p.locator("#vitraKpis").isVisible(),false);await card.locator("[data-perf-period=day]").click();await card.locator("input[type=date]").fill("2026-12-18");assert.equal(await card.locator("[data-vip-total]").innerText(),"33");
+ await p.setViewportSize({width:360,height:900});const tileShot=await tile.screenshot({type:"jpeg",quality:78});console.log("VIP_TILE_360 "+tileShot.toString("base64"));await tile.click();await card.waitFor({state:"visible"});assert.equal(await p.locator("#vitraKpis").isVisible(),false);await card.locator("[data-perf-period=day]").click();await card.locator("input[type=date]").fill("2026-12-18");assert.equal(await card.locator("[data-vip-total]").innerText(),"33");
  assert.equal(await card.locator("[data-vip-rate]").innerText(),"2,58");assert.equal(await card.locator("[data-vip-daily]").innerText(),"33");assert.equal(await card.locator(".vip-foot").count(),0);
  await card.locator(".vip-details>summary").click();assert.equal(await card.locator(".vip-approved strong").innerText(),"16");assert.equal(await card.locator(".vip-restricted strong").innerText(),"1");assert.equal(await card.locator(".vip-rejected strong").innerText(),"16");assert((await card.locator(".vip-detail-meta").innerText()).includes("11 relatórios"));
  await card.locator(".vip-details>summary").click();
@@ -48,6 +48,8 @@ try{
  await card.locator(".vip-details>summary").click();
  for(const width of [320,360,390,412,768,1024,1366,1920]){
   await p.setViewportSize({width,height:900});await p.waitForTimeout(80);
+  const titleContrast=await card.locator(".vip-head").evaluate(e=>({background:getComputedStyle(e).backgroundImage,position:getComputedStyle(e).position,tag:e.tagName,text:getComputedStyle(e.querySelector("h2")).color}));
+  assert(titleContrast.background==="none"&&titleContrast.position==="static"&&titleContrast.tag==="DIV"&&titleContrast.text==="rgb(21, 63, 49)","Cabeçalho do painel "+width+" "+JSON.stringify(titleContrast));
   const layout=await card.evaluate(e=>({page:document.documentElement.scrollWidth,width:innerWidth,card:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,overflow:[...e.querySelectorAll("strong,button,.vip-date,.vip-person,.vip-metric,.vip-volume,.vip-quality-cell,.vip-detail-meta")].filter(x=>x.scrollWidth>x.clientWidth+2).map(x=>[x.className,x.textContent,x.scrollWidth,x.clientWidth])}));
   const quality=await card.evaluate(e=>{const center=x=>{const r=x.getBoundingClientRect();return r.x+r.width/2};return [...e.querySelectorAll(".vip-volume,.vip-metric,.vip-quality-cell")].every(x=>Math.abs(center(x)-center(x.querySelector("strong")))<2&&Math.abs(center(x)-center(x.querySelector("span")))<2)});
   assert(quality,"Centralização de números e rótulos "+width);
