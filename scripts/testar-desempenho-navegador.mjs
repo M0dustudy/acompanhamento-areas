@@ -29,7 +29,7 @@ async function setup(role,granted=false){
 
 try{
  const m=await setup("master");const p=m.page,card=p.locator(".vip-card");
- await card.waitFor({state:"visible"});await card.locator("input[type=date]").fill("2026-12-18");assert.equal(await card.locator("[data-vip-total]").innerText(),"33");
+ await card.waitFor({state:"visible"});await card.locator("[data-perf-period=day]").click();await card.locator("input[type=date]").fill("2026-12-18");assert.equal(await card.locator("[data-vip-total]").innerText(),"33");
  assert.equal(await card.locator("[data-vip-rate]").innerText(),"2,58");
  await card.locator("input[type=date]").fill("2026-12-17");assert.equal(await card.locator("[data-vip-total]").innerText(),"43");
  assert.equal(await card.locator("[data-vip-rate]").innerText(),"3,36");
@@ -52,7 +52,7 @@ try{
  await p.evaluate(()=>showHome());await p.locator("#vitraHome .vip-card").waitFor({state:"visible"});
  // Existing modules are still reachable and unchanged.
  for(const status of ["acomp","colh","pausa","fim"]){await p.evaluate(s=>ps(s),status);await p.locator("#selectedArea .area-information").waitFor({state:"visible"});assert.equal(await p.locator(".vip-card").count(),0)}
- await p.evaluate(()=>{stockOpen=true;stockDetail=false;renderStock()});assert((await p.locator("#panel").innerText()).includes("ESTOQUE"));await p.evaluate(()=>renderExternalReception());assert((await p.locator("#panel").innerText()).includes("RECEPÇÃO DE PRODUTORES EXTERNOS"));
+ await p.evaluate(()=>{stockOpen=true;stockDetail=false;renderStock()});assert.equal(await p.locator("#panel .stockpanel").count(),1);await p.evaluate(()=>renderExternalReception());assert((await p.locator("#panel").innerText()).includes("RECEPÇÃO DE PRODUTORES EXTERNOS"));
  await p.evaluate(()=>showHome());await p.locator("#vitraHome .vip-card").waitFor({state:"visible"});
  // Management checkbox is available for master and preserves independent grant.
  await p.locator(".va-admin-nav").click();await p.locator('[data-va-action="modules"]').first().click();await p.locator('input[name="performance"]').check();await p.locator('#va-modal-form button[type=submit]').click();await p.waitForTimeout(250);assert.equal(m.getWrite()?.performance,true);

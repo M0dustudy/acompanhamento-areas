@@ -1015,6 +1015,14 @@ html.va-no-reception .reception-column{display:none!important}
  .vip-card .vip-detail-stats>div:last-child{grid-column:span 2}
 }
 
+
+@media(max-width:450px){
+ .vip-card .vip-control{flex-direction:column;gap:6px}
+ .vip-card .vip-segments,.vip-card .vip-date-control{width:100%;flex:1 0 auto;min-width:0}
+ .vip-card .vip-segments button{min-width:0;padding:8px 10px}
+ .vip-card .vip-person-name small{white-space:normal}
+}
+
 /* VITRA | agenda isolada e responsiva. */
 .vag-nav-icon,.vag-symbol{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .vag-nav-icon{margin-right:8px;vertical-align:middle}

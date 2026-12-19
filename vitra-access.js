@@ -496,7 +496,7 @@
   const PERF_REFERENCE_MINUTES = 384; // 06h00–15h24, menos 180 min de apoio.
   const perfGrant = p => p?.enabled === true && (p.role === "master" || p.module_access?.performance === true);
   const canPerformance = () => !offlineMode && navigator.onLine && !!session?.access_token && perfGrant(me);
-  const perfState = { period:"day", date:"" };
+  const perfState = { period:"week", date:"" };
   const perfISO = value => {
     const s=String(value||"").trim(), br=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
     const iso=br?br[3]+"-"+br[2]+"-"+br[1]:s;
@@ -634,7 +634,8 @@
     const owner=me;
     call("me").then(info=>{
       if(!sameAccount(me,owner)||!canPerformance())return;
-      if(!perfGrant(info.profile)||!sameAccount(info.profile,owner)){me=info.profile;window.showHome?.();unlock();return;}
+      if(!sameAccount(info.profile,owner)||info.profile?.enabled!==true){lockLocal("Sessão encerrada. Entre novamente.");return;}
+      if(!perfGrant(info.profile)){me=info.profile;saveOffline(me);window.showHome?.();unlock();return;}
       window.showHome?.();window.markMain?.("performance");
       const host=q("#panel");if(!host)return;host.innerHTML="";performanceBlock(host);
       if(window.innerWidth<=900)host.scrollIntoView({block:"start",behavior:"smooth"});
