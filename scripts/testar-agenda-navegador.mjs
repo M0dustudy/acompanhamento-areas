@@ -132,7 +132,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  assert(result.header&&result.desktopIdentity&&result.mobileIdentity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e fundo "+info);
  if(!active){
   assert(result.welcome>=44&&result.welcome<=58&&result.welcomeFits,"Faixa inferior "+info);
-  assert.equal(result.welcomeText,"Qualidade em cada etapa");
+  assert.equal(result.welcomeText,"Qualidade em sua essência.");
  }
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
  if(snapshot){const jpg=active?await page.locator("#vitraKpis").screenshot({type:"jpeg",quality:45}):await page.screenshot({clip:{x:0,y:0,width,height:width>900?780:620},type:"jpeg",quality:68});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
