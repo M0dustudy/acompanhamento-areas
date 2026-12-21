@@ -105,9 +105,10 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   const geometry=items.map(e=>{
    const name=e.querySelector("small"),icon=e.querySelector(".kpi-icon"),value=e.querySelector("strong"),unit=value.nextElementSibling;
    const [n,i,v,u]=[name,icon,value,unit].map(rect);
-   return {id:e.dataset.section,h:box(e).height,headerDelta:Math.abs(center(e)-(i.left+n.right)/2),metricDelta:Math.abs(center(e)-(v.left+u.right)/2),
-     inline:i.right<=n.left&&i.bottom>=n.top&&i.top<=n.bottom,vBelow:Math.max(i.bottom,n.bottom)<=v.top+1&&v.right<=u.left,
-     labelFits:name.scrollWidth<=name.clientWidth+1&&n.right<=box(e).right-1&&i.left>=box(e).left+1,color:css(name).webkitTextFillColor,unit:unit.textContent,count:value.textContent};
+   return {id:e.dataset.section,h:box(e).height,headerDelta:Math.abs(center(e)-(i.left+n.right)/2),metricDelta:Math.max(Math.abs(center(name)-center(value)),Math.abs(center(name)-center(unit))),
+     top:box(e).top,iconInset:i.left-box(e).left,iconY:(i.top+i.bottom)/2,nameY:(n.top+n.bottom)/2,valueY:(v.top+v.bottom)/2,unitY:(u.top+u.bottom)/2,
+     inline:i.right<=n.left&&i.bottom>=n.top&&i.top<=n.bottom,vBelow:Math.max(i.bottom,n.bottom)<=v.top+1&&v.bottom<=u.top+1,
+     labelFits:[name,value,unit].every(x=>x.scrollWidth<=x.clientWidth+1&&box(x).left>=box(e).left+1&&box(x).right<=box(e).right-1)&&u.bottom<=box(e).bottom-1&&i.left>=box(e).left+1,color:css(name).webkitTextFillColor,unit:unit.textContent,count:value.textContent};
   });
   const bg=css(innerWidth<=900?sidebar:header).backgroundImage;
   const open=!!welcome;
@@ -127,6 +128,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  assert(cards.every(({count,unit})=>Number(count)===1?(unit==="área"||unit==="avaliação"):(unit==="áreas"||unit==="avaliações")),"Concordância dos indicadores");
  assert(Math.max(...heights)-Math.min(...heights)<2,"Altura irregular "+info);
  assert(cards.every(c=>c.headerDelta<2&&c.metricDelta<2&&c.inline&&c.vBelow&&c.labelFits),"Geometria dos cartões "+info);
+ assert(cards.every(c=>Math.abs(c.iconInset-cards[0].iconInset)<1&&cards.filter(k=>Math.abs(k.top-c.top)<1).every(k=>["iconY","nameY","valueY","unitY"].every(key=>Math.abs(k[key]-c[key])<2))),"Eixos entre cartões da mesma linha "+info);
  assert(result.tileDelta<2&&result.tileSubDelta<2&&result.fullWidth&&result.tileHeight<=75,"Calendário compacto "+info);
  assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(cards.every(c=>c.color==="rgb(49, 86, 71)"),"Contraste dos rótulos");
  assert(result.header&&result.desktopIdentity&&result.mobileIdentity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e fundo "+info);
