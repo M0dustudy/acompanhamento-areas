@@ -77,8 +77,18 @@ try{
  // Management checkbox is available for master and preserves independent grant.
  await p.locator(".vitra-desktop-header .va-account-toggle").click();await p.locator("#va-mobile-access").click();await p.locator('[data-va-action="modules"]').first().click();await p.locator('input[name="performance"]').check();await p.locator('#va-modal-form button[type=submit]').click();await p.waitForTimeout(250);assert.equal(m.getWrite()?.performance,true);
  assert.deepEqual(m.errors,[]);await m.ctx.close();
- const denied=await setup("member");assert.equal(await denied.page.locator(".vip-card,.vip-nav,.vip-kpi").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);await denied.ctx.close();
+ const denied=await setup("member");assert.equal(await denied.page.locator(".vip-card,.vip-nav,.vip-kpi").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);
+ await denied.ctx.setOffline(true);await denied.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));assert.equal(await denied.page.locator(".vip-card,.vip-nav,.vip-kpi").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);await denied.ctx.close();
  const delegated=await setup("member",true);await delegated.page.locator(".vip-kpi").waitFor({state:"visible"});assert.equal(await delegated.page.locator(".vip-card").count(),0);await delegated.page.locator(".vip-kpi").click();await delegated.page.locator("#panel>.vip-card").waitFor({state:"visible"});
- delegated.grant(false);await delegated.page.evaluate(()=>window.dispatchEvent(new Event("focus")));await delegated.page.waitForFunction(()=>!document.querySelector(".vip-card,.vip-nav,.vip-kpi"));assert.equal(await delegated.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);assert.deepEqual(delegated.errors,[]);await delegated.ctx.close();
+ await delegated.page.locator("[data-perf-period=day]").click();await delegated.page.locator("input[type=date]").fill("2026-12-18");
+ const total=await delegated.page.locator("[data-vip-total]").innerText();
+ await delegated.ctx.setOffline(true);await delegated.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));
+ assert.equal(await delegated.page.locator("[data-vip-total]").innerText(),total,"Painel aberto não deve sumir quando a conexão cai");
+ assert((await delegated.page.locator(".vip-heading p").innerText()).includes("offline"));
+ await delegated.page.locator(".vip-back").click();await delegated.page.locator(".vip-kpi").click();assert.equal(await delegated.page.locator("[data-vip-total]").innerText(),total);
+ await delegated.page.locator("[data-perf-period=week]").click();await delegated.page.locator("[data-perf-period=month]").click();
+ delegated.grant(false);await delegated.ctx.setOffline(false);await delegated.page.evaluate(()=>window.dispatchEvent(new Event("focus")));await delegated.page.waitForFunction(()=>!document.querySelector(".vip-card,.vip-nav,.vip-kpi"));assert.equal(await delegated.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);
+ await delegated.ctx.setOffline(true);await delegated.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));assert.equal(await delegated.page.locator(".vip-card,.vip-nav,.vip-kpi").count(),0);
+ assert.deepEqual(delegated.errors,[]);await delegated.ctx.close();
  console.log("PASS: dias, semana, mês, 8 larguras, navegação, visualização mestre/membro, delegação/revogação (API simulada).");
 }finally{await browser.close();server.close()}

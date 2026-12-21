@@ -381,6 +381,11 @@ try{
  assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_access_device_session_v1")),true,"Sessão persistente ausente após fechar o aplicativo");
  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('va-locked')),false);
  assert.equal(await page.evaluate(code=>groups.colh.includes(code)&&!groups.acomp.includes(code),moveCode),true,"Movimentação sincronizada deve ser restaurada offline");
+ await page.locator('.vip-kpi').tap();await page.locator('.vip-card').waitFor();
+ await page.locator('[data-perf-period=day]').click();await page.locator('.vip-card input[type=date]').fill('2026-12-18');
+ assert.equal(await page.locator('[data-vip-total]').innerText(),'33');assert((await page.locator('.vip-heading p').innerText()).includes('offline'));
+ await page.locator('.vip-details>summary').click();assert.equal(await page.locator('.vip-approved strong').innerText(),'16');
+ await page.locator('.vip-back').tap();assert.equal(pdfRequests,1,"Índices não devem baixar PDFs");
  await page.locator('.vag-kpi').tap();await page.locator('.vag-snapshot').waitFor({timeout:7000});
  assert.equal(await page.locator('.vag-stage-21 .vag-task:disabled[aria-checked=true]').count(),1);
  assert.equal(await page.locator('.vag-perm-toggle,.vag-task:enabled').count(),0);
