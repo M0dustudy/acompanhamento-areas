@@ -51,8 +51,14 @@ try{
   const titleContrast=await card.locator(".vip-head").evaluate(e=>({background:getComputedStyle(e).backgroundImage,position:getComputedStyle(e).position,tag:e.tagName,text:getComputedStyle(e.querySelector("h2")).color}));
   assert(titleContrast.background==="none"&&titleContrast.position==="static"&&titleContrast.tag==="DIV"&&titleContrast.text==="rgb(21, 63, 49)","Cabeçalho do painel "+width+" "+JSON.stringify(titleContrast));
   const layout=await card.evaluate(e=>({page:document.documentElement.scrollWidth,width:innerWidth,card:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,overflow:[...e.querySelectorAll("strong,button,.vip-date,.vip-person,.vip-metric,.vip-volume,.vip-quality-cell,.vip-detail-meta")].filter(x=>x.scrollWidth>x.clientWidth+2).map(x=>[x.className,x.textContent,x.scrollWidth,x.clientWidth])}));
-  const quality=await card.evaluate(e=>{const center=x=>{const r=x.getBoundingClientRect();return r.x+r.width/2};return [...e.querySelectorAll(".vip-volume,.vip-metric,.vip-quality-cell")].every(x=>Math.abs(center(x)-center(x.querySelector("strong")))<2&&Math.abs(center(x)-center(x.querySelector("span")))<2)});
-  assert(quality,"Centralização de números e rótulos "+width);
+  const quality=await card.evaluate(e=>{
+   const box=x=>x.getBoundingClientRect(),cx=x=>box(x).x+box(x).width/2,cy=x=>box(x).y+box(x).height/2;
+   const rows=[...e.querySelectorAll(".vip-metrics,.vip-quality-grid")].map(g=>[...g.children]);
+   return rows.every(cells=>cells.every(x=>["span","strong"].every(s=>Math.abs(cx(x)-cx(x.querySelector(s)))<2&&cells.filter(k=>Math.abs(box(k).top-box(x).top)<1).every(k=>Math.abs(cy(x.querySelector(s))-cy(k.querySelector(s)))<2))));
+  });
+  assert(quality,"Alinhamento dos rótulos e números (eixos horizontal e vertical) "+width);
+  const tableAligned=await card.evaluate(e=>[...e.querySelectorAll(".vip-person:not(.vip-person-head)")].every(row=>{const cells=[...row.children].slice(1);const y=x=> (x.querySelector("strong")||x).getBoundingClientRect().top;return cells.every(x=>Math.abs(y(x)-y(cells[0]))<2)}));
+  assert(tableAligned,"Alinhamento da linha numérica por avaliador "+width);
   assert(layout.page<=layout.width+2&&layout.scroll<=layout.client+2&&layout.overflow.length===0,"Layout "+width+" "+JSON.stringify(layout));
   
   console.log("OK",width);
