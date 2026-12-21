@@ -510,7 +510,14 @@
     return endDate===date&&perfAfterShift(r.timeEnd);
   }
   const perfGrant = p => p?.enabled === true && (p.role === "master" || p.module_access?.performance === true);
-  const canPerformance = () => !offlineMode && navigator.onLine && !!session?.access_token && perfGrant(me);
+  // Indicadores são calculados do estoque já sincronizado; não exigem solicitação remota para leitura.
+  const performanceLocal=()=>offlineMode||!navigator.onLine;
+  const canPerformance=()=>{
+    if(!perfGrant(me))return false;
+    if(!performanceLocal())return !!session?.access_token;
+    const verified=offlineProfile();
+    return sameAccount(me,verified)&&perfGrant(verified);
+  };
   const perfState = { period:"week", date:"" };
   const perfISO = value => {
     const s=String(value||"").trim(), br=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
@@ -597,7 +604,7 @@
   const perfIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M6 15v-4m6 4V6m6 9V9"/><path d="m4 8 5-3 5 1 6-3"/></svg>';
   function perfMarkup(root,rs){
     if(!canPerformance()){root.remove();return;}
-    const header='<div class="vip-head"><button type="button" class="vip-back" aria-label="Voltar ao início" title="Voltar ao início"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><div class="vip-heading"><h2>Índices de desempenho</h2><p>Câmara fria</p></div></div>';
+    const header='<div class="vip-head"><button type="button" class="vip-back" aria-label="Voltar ao início" title="Voltar ao início"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><div class="vip-heading"><h2>Índices de desempenho</h2><p>'+(performanceLocal()?"Câmara fria · Consulta offline":"Câmara fria")+'</p></div></div>';
     const latest=perfLatest(rs);
     if(!latest){root.innerHTML=header+'<div class="vip-empty">Nenhuma avaliação de estoque disponível.</div>';root.querySelector(".vip-back").addEventListener("click",()=>window.showHome?.());return;}
     if(!perfISO(perfState.date)||perfState.date>latest)perfState.date=latest;
@@ -642,17 +649,28 @@
     host.appendChild(root);
     perfMarkup(root,perfRecords(typeof stockData!=="undefined"?stockData:[]));
   }
+  function showPerformance(owner){
+    if(!sameAccount(me,owner)||!canPerformance())return;
+    window.showHome?.();window.markMain?.("performance");
+    const host=q("#panel");if(!host)return;host.innerHTML="";performanceBlock(host);
+    if(window.innerWidth<=900)host.scrollIntoView({block:"start",behavior:"smooth"});
+  }
   function openPerformance(){
     if(!canPerformance())return;
     const owner=me;
+    if(performanceLocal()){showPerformance(owner);return;}
     call("me").then(info=>{
-      if(!sameAccount(me,owner)||!canPerformance())return;
+      if(!sameAccount(me,owner))return;
       if(!sameAccount(info.profile,owner)||info.profile?.enabled!==true){lockLocal("Sessão encerrada. Entre novamente.");return;}
       if(!perfGrant(info.profile)){me=info.profile;saveOffline(me);window.showHome?.();unlock();return;}
-      window.showHome?.();window.markMain?.("performance");
-      const host=q("#panel");if(!host)return;host.innerHTML="";performanceBlock(host);
-      if(window.innerWidth<=900)host.scrollIntoView({block:"start",behavior:"smooth"});
-    }).catch(()=>{if(q("#panel .vip-card"))q("#panel .vip-card").remove();});
+      saveOffline(info.profile);
+      showPerformance(owner);
+    }).catch(err=>{
+      if(!sameAccount(me,owner))return;
+      if(temporaryFailure(err)&&enterOffline()){showPerformance(owner);return;}
+      if(err.status===401||err.status===403)lockLocal("Sessão encerrada. Entre novamente.");
+      else if(q("#panel .vip-card"))window.showHome?.();
+    });
   }
   function performanceNavigation(){
     if(!canPerformance())return;
@@ -667,12 +685,6 @@
     tile.innerHTML='<span class="kpi-icon">'+perfIcon+'</span><span class="vip-kpi-label">Índices de desempenho</span><svg class="vip-kpi-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
     tile.addEventListener("click",openPerformance);q("#vitraKpis")?.appendChild(tile);
   }
-  window.addEventListener("offline",()=>{
-    q("#cards .vip-nav")?.remove();
-    q("#vitraKpis .vip-kpi")?.remove();
-    if(q("#panel > .vip-card"))window.showHome?.();
-    q("#panel .vip-card")?.remove();
-  });
 
   async function submitLogin(ev) {
     ev.preventDefault();
@@ -759,7 +771,10 @@
     agendaNavigation();
     performanceNavigation();
     if(q("#panel > .vip-card")&&!canPerformance())window.showHome?.();
-    if(q("#panel > .vip-card")&&canPerformance())window.markMain?.("performance");
+    if(q("#panel > .vip-card")&&canPerformance()){
+      window.markMain?.("performance");
+      const subtitle=q("#panel .vip-heading p");if(subtitle)subtitle.textContent=performanceLocal()?"Câmara fria · Consulta offline":"Câmara fria";
+    }
     if(viewingCalendar&&canAgenda())window.markMain?.("agenda");
     const sidebar = q(".vitra-sidebar");
     if (!sidebar) return;
@@ -1402,7 +1417,7 @@
   window.addEventListener("storage",event=>{
     if(event.key===OFFLINE_KEY&&me&&!working){
       const other=offlineProfile();
-      if(!sameAccount(me,other)||grantFor(me)&&!grantFor(other)){
+      if(!sameAccount(me,other)||grantFor(me)&&!grantFor(other)||perfGrant(me)&&!perfGrant(other)){
         // Fechar esta visualização sem apagar a autorização verificada em outra aba.
         generation++;lastList=null;listPending=null;me=null;session=null;offlineMode=false;
         try{sessionStorage.removeItem(KEY)}catch{}

@@ -314,6 +314,11 @@ try{
  // A WebView reabre o HTML montado do próprio armazenamento, com o navegador sem rede.
  await handset.ctx.route(origin+"/native-snapshot",r=>r.fulfill({contentType:"text/html; charset=utf-8",body:assemble(nativeFiles)}));
  await device.reload();
+ await device.locator(".vip-kpi").tap({timeout:8000});await device.locator(".vip-card").waitFor();
+ await device.locator("[data-perf-period=day]").click();await device.locator(".vip-card input[type=date]").fill("2026-12-18");
+ assert.equal(await device.locator("[data-vip-total]").innerText(),"33");
+ assert((await device.locator(".vip-heading p").innerText()).includes("offline"));
+ await device.locator(".vip-back").tap();
  await device.locator(".vag-kpi").tap({timeout:8000});
  await device.locator(".vag-snapshot").waitFor({timeout:8000});
  assert.equal(await device.locator("#vag-week").inputValue(),base);
@@ -361,7 +366,7 @@ try{
  await expired.page.clock.setFixedTime(new Date("2026-12-25T10:10:01Z"));
  await expired.page.evaluate(()=>window.dispatchEvent(new Event("focus")));
  await expired.page.waitForFunction(()=>document.documentElement.classList.contains("va-locked"));
- assert.equal(await expired.page.locator(".vag-kpi,.vag-row").count(),0);
+ assert.equal(await expired.page.locator(".vag-kpi,.vag-row,.vip-kpi,.vip-card,.vip-nav").count(),0);
  assert.deepEqual(expired.errors,[]);await expired.ctx.close();
  console.log("PASSOU: consulta offline no HTML do APK, reabertura, virada de segunda no Recife, reconexão, falha 503, saída, revogação e validade.");
 }finally{await browser.close();server.close();}
