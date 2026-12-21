@@ -64,6 +64,28 @@ try{
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),0);
  assert.equal(pdfRequests,0,'Nenhum PDF deve ser pré-baixado');
 
+ // Valida a geometria do painel inicial em todas as larguras antes da auditoria mais demorada.
+ const homeIconFailures=[];
+ for(const width of [320,360,390,412,768,1024,1280,1366,1920]){
+  await page.setViewportSize({width,height:900});
+  const failures=await page.evaluate(()=>{
+   // Os oito símbolos têm o mesmo tamanho e recuo de cada botão, independentemente do título.
+   const failures=[];
+   const tiles=[...document.querySelectorAll('#vitraKpis > .vitra-kpi:not([hidden])')].filter(el=>el.getClientRects().length);
+   const symbolBoxes=tiles.map(tile=>{const icon=tile.querySelector('.kpi-icon'),label=tile.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label'),box=tile.getBoundingClientRect(),glyph=icon?.getBoundingClientRect(),title=label?.getBoundingClientRect();return {key:tile.dataset.section,offset:glyph?glyph.left-box.left:NaN,width:glyph?.width,height:glyph?.height,overlap:!glyph||!title||title.left<glyph.right-1,labelWidth:label?.clientWidth,labelScroll:label?.scrollWidth,clipped:!label||label.scrollWidth>label.clientWidth+2||title.right>box.right+1};});
+   if(symbolBoxes.length!==8)failures.push('Início: oito botões esperados para conta mestre');
+   const ref=symbolBoxes[0];
+   for(const b of symbolBoxes){if(!Number.isFinite(b.offset)||Math.abs(b.offset-ref.offset)>1||Math.abs(b.width-ref.width)>1||Math.abs(b.height-ref.height)>1||Math.abs(b.width-b.height)>1||b.overlap||b.clipped)failures.push('Início: ícone/rótulo desalinhado '+b.key+' '+JSON.stringify(b));}
+
+   return failures;
+  });
+  homeIconFailures.push(...failures.map(x=>`${width}px: ${x}`));
+ }
+ assert.deepEqual(homeIconFailures,[],'Ícones do início: alinhamento e legibilidade em nove larguras');
+ console.log('PASSOU: recuo, tamanho e legibilidade dos oito ícones em nove larguras.');
+ await page.setViewportSize({width:412,height:850});
+
+
  // Auditoria responsiva da titulação premium, usando os registros reais e sem mutar dados.
  const premiumSource=readFileSync('vitra-areas.js','utf8').includes('VITRA_TITULACAO_PREMIUM_BEGIN');
  if(premiumSource){
@@ -276,13 +298,6 @@ try{
     if(document.documentElement.scrollWidth>innerWidth+2)failures.push(tag+" página");
    }
    showHome();check("Início",document.body,".vitra-main,.vitra-kpi,.home-module-grid,.va-account");
-   // Os oito símbolos têm o mesmo tamanho e recuo de cada botão, independentemente do título.
-   const tiles=[...document.querySelectorAll('#vitraKpis > .vitra-kpi:not([hidden])')].filter(el=>el.getClientRects().length);
-   const symbolBoxes=tiles.map(tile=>{const icon=tile.querySelector('.kpi-icon'),label=tile.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label'),box=tile.getBoundingClientRect(),glyph=icon?.getBoundingClientRect(),title=label?.getBoundingClientRect();return {key:tile.dataset.section,offset:glyph?glyph.left-box.left:NaN,width:glyph?.width,height:glyph?.height,overlap:!glyph||!title||title.left<glyph.right-1,clipped:!label||label.scrollWidth>label.clientWidth+2||title.right>box.right+1};});
-   if(symbolBoxes.length!==8)failures.push('Início: oito botões esperados para conta mestre');
-   const ref=symbolBoxes[0];
-   for(const b of symbolBoxes){if(!Number.isFinite(b.offset)||Math.abs(b.offset-ref.offset)>1||Math.abs(b.width-ref.width)>1||Math.abs(b.height-ref.height)>1||Math.abs(b.width-b.height)>1||b.overlap||b.clipped)failures.push('Início: ícone/rótulo desalinhado '+b.key+' '+JSON.stringify(b));}
-
    const brand=document.querySelector(".sidebar-logo"),symbol=brand?.querySelector(".sidebar-monogram"),word=brand?.querySelector("strong"),subtitle=brand?.querySelector("small"),signature=document.querySelector("#vitraHome .home-welcome"),signatureText=signature?.querySelector("h2");
    if(![brand,symbol,word,subtitle,signature,signatureText].every(Boolean))failures.push("Identidade incompleta");
    else {
