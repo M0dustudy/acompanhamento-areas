@@ -57,6 +57,8 @@ try{
    return rows.every(cells=>cells.every(x=>["span","strong"].every(s=>Math.abs(cx(x)-cx(x.querySelector(s)))<2&&cells.filter(k=>Math.abs(box(k).top-box(x).top)<1).every(k=>Math.abs(cy(x.querySelector(s))-cy(k.querySelector(s)))<2))));
   });
   assert(quality,"Alinhamento dos rótulos e números (eixos horizontal e vertical) "+width);
+  const tableAligned=await card.evaluate(e=>[...e.querySelectorAll(".vip-person:not(.vip-person-head)")].every(row=>{const cells=[...row.children].slice(1);const y=x=> (x.querySelector("strong")||x).getBoundingClientRect().top;return cells.every(x=>Math.abs(y(x)-y(cells[0]))<2)}));
+  assert(tableAligned,"Alinhamento da linha numérica por avaliador "+width);
   assert(layout.page<=layout.width+2&&layout.scroll<=layout.client+2&&layout.overflow.length===0,"Layout "+width+" "+JSON.stringify(layout));
   
   console.log("OK",width);
