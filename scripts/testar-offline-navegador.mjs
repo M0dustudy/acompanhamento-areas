@@ -276,6 +276,13 @@ try{
     if(document.documentElement.scrollWidth>innerWidth+2)failures.push(tag+" página");
    }
    showHome();check("Início",document.body,".vitra-main,.vitra-kpi,.home-module-grid,.va-account");
+   // Os oito símbolos têm o mesmo tamanho e recuo de cada botão, independentemente do título.
+   const tiles=[...document.querySelectorAll('#vitraKpis > .vitra-kpi:not([hidden])')].filter(el=>el.getClientRects().length);
+   const symbolBoxes=tiles.map(tile=>{const icon=tile.querySelector('.kpi-icon'),label=tile.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label'),box=tile.getBoundingClientRect(),glyph=icon?.getBoundingClientRect(),title=label?.getBoundingClientRect();return {key:tile.dataset.section,offset:glyph?glyph.left-box.left:NaN,width:glyph?.width,height:glyph?.height,overlap:!glyph||!title||title.left<glyph.right-1,clipped:!label||label.scrollWidth>label.clientWidth+2||title.right>box.right+1};});
+   if(symbolBoxes.length!==8)failures.push('Início: oito botões esperados para conta mestre');
+   const ref=symbolBoxes[0];
+   for(const b of symbolBoxes){if(!Number.isFinite(b.offset)||Math.abs(b.offset-ref.offset)>1||Math.abs(b.width-ref.width)>1||Math.abs(b.height-ref.height)>1||Math.abs(b.width-b.height)>1||b.overlap||b.clipped)failures.push('Início: ícone/rótulo desalinhado '+b.key+' '+JSON.stringify(b));}
+
    const brand=document.querySelector(".sidebar-logo"),symbol=brand?.querySelector(".sidebar-monogram"),word=brand?.querySelector("strong"),subtitle=brand?.querySelector("small"),signature=document.querySelector("#vitraHome .home-welcome"),signatureText=signature?.querySelector("h2");
    if(![brand,symbol,word,subtitle,signature,signatureText].every(Boolean))failures.push("Identidade incompleta");
    else {

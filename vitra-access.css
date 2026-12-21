@@ -1891,3 +1891,32 @@ html.va-no-reception .reception-column{display:none!important}
  .vitra-shell>.vitra-desktop-header>.sidebar-logo{grid-template-columns:48px minmax(0,1fr)!important;column-gap:12px!important;min-height:48px!important}
  .vitra-shell>.vitra-desktop-header>.sidebar-logo small{font-size:11px!important}
 }
+
+/* Início: uma coluna fixa para o símbolo, independente do comprimento do rótulo. */
+.vitra-shell .vitra-main #vitraKpis{
+ --kpi-symbol-size:34px;--kpi-symbol-inset:14px;--kpi-symbol-gap:9px;--kpi-symbol-radius:10px;
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi,.vip-kpi){
+ padding-inline:var(--kpi-symbol-inset)!important;
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi,.vip-kpi)>.kpi-heading{
+ display:grid!important;grid-template-columns:var(--kpi-symbol-size) minmax(0,1fr)!important;
+ width:100%;min-height:var(--kpi-symbol-size);align-items:center;justify-items:center;gap:var(--kpi-symbol-gap)!important;
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi,.vip-kpi)>.kpi-heading>small{
+ min-width:0;width:100%;text-align:center!important;
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi):not([hidden]){
+ grid-template-columns:var(--kpi-symbol-size) minmax(0,1fr) var(--kpi-symbol-size)!important;
+ padding-inline:var(--kpi-symbol-inset)!important;column-gap:var(--kpi-symbol-gap)!important;
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not([hidden]) .kpi-icon{
+ box-sizing:border-box;width:var(--kpi-symbol-size)!important;height:var(--kpi-symbol-size)!important;
+ flex:0 0 var(--kpi-symbol-size)!important;justify-self:start!important;border-radius:var(--kpi-symbol-radius)!important;
+}
+@media(max-width:900px){
+ .vitra-shell .vitra-main #vitraKpis{--kpi-symbol-size:28px;--kpi-symbol-inset:8px;--kpi-symbol-gap:6px;--kpi-symbol-radius:9px}
+}
+@media(max-width:359px){
+ .vitra-shell .vitra-main #vitraKpis{--kpi-symbol-size:24px;--kpi-symbol-inset:6px;--kpi-symbol-gap:4px;--kpi-symbol-radius:8px}
+}
