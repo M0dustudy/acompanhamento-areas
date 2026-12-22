@@ -1038,7 +1038,6 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 .premium-area-card [data-field-damage-panel] .field-harvest-impact{margin:5px 12px 11px!important;padding:10px 11px!important;border:1px solid #e4d4b5;border-radius:10px;background:linear-gradient(135deg,#fff7e7,#f9f2e3);color:#624b29;min-width:0}
 .premium-area-card [data-field-damage-panel] .field-harvest-impact h5{font-size:12px!important;font-weight:800;color:#765323!important;margin:0 0 5px!important;line-height:1.35!important}
 .premium-area-card [data-field-damage-panel] .field-harvest-impact p{color:#4c402e!important;font-size:12px!important;line-height:1.48!important}
-.premium-area-card [data-field-damage-panel] .field-harvest-notes{margin-top:6px!important;padding-top:6px!important;border-top:1px solid #e9dcc2;color:#67583d!important}
 .premium-area-card [data-field-damage-panel] .field-preclean-indication.needed{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;max-width:100%;margin:8px 0 0!important;padding:4px 8px!important;border:1px solid #dec89c!important;border-radius:7px!important;background:#f8edda!important;box-shadow:none!important;color:#714d19!important}
 .premium-area-card [data-field-damage-panel] .field-harvest-symbol{display:inline-grid!important;place-items:center;border-radius:50%;height:15px;width:15px;flex:0 0 15px;background:#e8d4ae;color:#78501c!important;font-size:10px;font-weight:800}
 .premium-area-card [data-field-damage-panel] .field-preclean-indication strong{font-size:11.5px!important;color:#714d19!important;line-height:1.3!important;font-weight:800}
@@ -1423,10 +1422,27 @@ function vitraCausasVariacaoCampo(causes){
  else if(possible.length)pestText="possíveis danos por "+vitraListaDanos(possible)+" nos cachos";
  return {text:pestText?(pestText+(other.length?", além de "+vitraListaDanos(other):"")):vitraListaDanos(other),hasPest};
 }
+// Síntese de campo em um único texto: reunir primeiro TODOS os motivos de
+// dificuldade. Se a fonte associar apenas parte deles à variação de percentual,
+// referir-se a esse subconjunto sem repetir nomes ou ampliar a conclusão do laudo.
+function vitraReferenciaProblemasColheita(overlap,ordered){
+ const ids=ordered.map((label,i)=>overlap.includes(label)?i:-1).filter(i=>i>=0);
+ if(!ids.length)return "";
+ if(ids.length===ordered.length)return ids.length===1?"desse problema":"desses problemas";
+ if(ids.every((x,i)=>x===i)){
+  if(ids.length===1)return "do primeiro problema";
+  const count=["","um","dois","três","quatro","cinco","seis"][ids.length]||String(ids.length);
+  return "dos "+count+" primeiros problemas";
+ }
+ // Para observações futuras com subconjuntos distintos, manter a referência
+ // inequívoca e reservar a descrição nominal para a lista inicial.
+ const ord=["primeiro","segundo","terceiro","quarto","quinto","sexto"];
+ return ids.length===1?"do "+(ord[ids[0]]||String(ids[0]+1))+" problema":"dos problemas indicados em "+vitraListaDanos(ids.map(i=>ord[i]||String(i+1)))+" lugar";
+}
 function vitraObservacoesColheita(impacts,defects){
  const sentence=s=>s.charAt(0).toUpperCase()+s.slice(1);
  const lower=s=>s.charAt(0).toLowerCase()+s.slice(1);
- const notes=[],annotations=new Map(defects.map(d=>[d,[]]));
+ const entries=[];
  const difficulty=/(?:\b(?:pod(?:e|em|endo|eria|eriam)\s+)?(?:dificultar|atrapalhar|prejudicar|comprometer)|\b(?:dificultam?|atrapalham?|prejudicam?|comprometem?))\s+(?:(?:a|o)\s+)?(?:colheita|ritmo\s+(?:de|da)\s+colheita)/i;
  const variation=/^(Os percentuais podem variar|O potencial de exportação pode variar)( até (?:a|à) colheita)? devido\s+(?:às|à|aos|ao|a)\s+(.+)$/i;
  const canonical=s=>s.toLowerCase().replace(/[‐‑–—]/g,"-").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
@@ -1436,11 +1452,9 @@ function vitraObservacoesColheita(impacts,defects){
   "glomerela":"Glomerela","glomerella":"Glomerela","cachos enganchados":"Cachos enganchados","cachos compactos":"Cachos compactos"
  };
  for(const source of impacts){
-  // A indicação de dificuldade vem somente dos critérios de quantidade confirmada.
   if(difficulty.test(source))continue;
   const m=source.match(variation);
-  if(!m){notes.push(sentence(source));continue;}
-  const subject=lower(m[1]).startsWith("os percentuais")?"os percentuais":"o potencial de exportação";
+  if(!m){entries.push({source:sentence(source)});continue;}
   const until=m[2]||"";
   const causes=m[3].split(/\s*,\s*|\s+e\s+/i).map(s=>s.trim().replace(/^(?:às|à|aos|ao|as|os|a|o)\s+/i,""));
   const remaining=[],overlap=[];
@@ -1451,35 +1465,41 @@ function vitraObservacoesColheita(impacts,defects){
    const key=canonical(cause.replace(/^(?:quantidade|presen[cç]a|danos?)\s+de\s+/i,""));
    const praga=vitraTermoPragaCampo(cause);
    const label=praga?.pest==="mosca-da-fruta"?"Mosca-da-fruta":names[key];
-   if(label&&annotations.has(label)){
-    overlap.push(label);
-    const effect=subject+until;
-    if(!annotations.get(label).includes(effect))annotations.get(label).push(effect);
-   }else remaining.push(cause);
+   if(label&&defects.includes(label)){if(!overlap.includes(label))overlap.push(label);}
+   else remaining.push(cause);
   }
   const remainingText=vitraCausasVariacaoCampo(remaining);
-  if(!overlap.length){notes.push(remainingText.hasPest?sentence(m[1])+until+" em razão de "+remainingText.text:sentence(source));continue;}
-  if(remaining.length)notes.push(sentence(m[1]).replace(/\b(podem?|pode) variar$/i,"também $1 variar")+" em razão de "+remainingText.text);
+  if(!overlap.length){entries.push({source:remainingText.hasPest?sentence(m[1])+until+" em razão de "+remainingText.text:sentence(source)});continue;}
+  entries.push({subject:sentence(m[1]),until,overlap,remaining:remainingText.text});
  }
- const groups=new Map();
- for(const label of defects){
-  const effects=annotations.get(label),key=JSON.stringify(effects);
-  if(!groups.has(key))groups.set(key,{labels:[],effects});
-  groups.get(key).labels.push(label);
- }
- // Razões compartilhadas e não compartilhadas, sem repetir nomes.
- const reasonText=[...groups.values()].map(({labels,effects})=>{
-  const reason=vitraListaDanos(labels.map(label=>label==="Mosca-da-fruta"?"cachos afetados por mosca-da-fruta":lower(label)));
-  if(!effects.length)return reason;
-  const plural=labels.length>1||labels[0]==="Mosca-da-fruta"||/^(?:bagas|cachos)\b/i.test(labels[0]);
-  return reason+" (também pode"+(plural?"m":"")+" alterar "+vitraListaDanos(effects)+")";
- }).join("; ");
- return {reasons:sentence(reasonText),notes:[...new Set(notes)]};
+ // Os motivos com efeito adicional registrado vêm primeiro, mas TODOS aparecem
+ // na mesma enumeração. Nunca intercalar observações nem inserir parênteses.
+ const firstShared=entries.find(e=>e.overlap?.length)?.overlap||[];
+ const ordered=[...defects.filter(d=>firstShared.includes(d)),...defects.filter(d=>!firstShared.includes(d))];
+ const labels=ordered.map(label=>label==="Mosca-da-fruta"?"cachos afetados por mosca-da-fruta":lower(label));
+ const reasons=sentence(vitraListaDanos(labels));
+ const notes=[...new Set(entries.map(e=>{
+  if(e.source)return e.source;
+  const ref=vitraReferenciaProblemasColheita(e.overlap,ordered);
+  return e.subject+e.until+" em razão "+ref+(e.remaining?" e de "+e.remaining:"");
+ }))];
+ if(!reasons)return {reasons,notes,text:""};
+ if(!notes.length)return {reasons,notes,text:reasons+"."};
+ const plural=labels.length>1||/^(?:bagas|cachos)\b/i.test(labels[0]);
+ const lead=reasons+(plural?" podem":" pode")+" dificultar a colheita";
+ // Um parágrafo contínuo. "Até lá" retoma a colheita sem repetir a palavra.
+ const clauses=notes.map(note=>{
+  const s=lower(note.replace(/\baté (?:a|à) colheita\b/i,"até lá")).replace(/possibilidade de mistar\b/i,"possibilidade de mistura");
+  return /^cachos pequenos com possibilidade de mistura$/i.test(s)?"há "+s:s;
+ });
+ return {reasons,notes,text:lead+", e "+clauses.join(", e ")+"."};
 }
 function indicacaoPreLimpeza(status,summary){
  if(status!=="necessária"||!summary.reasons)return "";
- const notes=summary.notes.length?'<p class="field-harvest-notes">'+esc(summary.notes.map(s=>s+".").join(" "))+'</p>':"";
- return '<section class="field-harvest-impact" role="note"><h5>Problemas que dificultam a colheita</h5><p class="field-harvest-reasons">'+esc(summary.reasons)+'.</p>'+notes+'<div class="field-preclean-indication needed"><span class="field-harvest-symbol" aria-hidden="true">!</span><strong>Pré-limpeza necessária</strong></div></section>';
+ // Span sem quebra de linha preserva a identificação dos motivos para testes;
+ // a informação toda é apresentada ao leitor em um único parágrafo.
+ const tail=summary.text.slice(summary.reasons.length);
+ return '<section class="field-harvest-impact" role="note"><h5>Problemas que dificultam a colheita</h5><p class="field-harvest-text"><span class="field-harvest-reasons">'+esc(summary.reasons)+'</span>'+esc(tail)+'</p><div class="field-preclean-indication needed"><span class="field-harvest-symbol" aria-hidden="true">!</span><strong>Pré-limpeza necessária</strong></div></section>';
 }
 function renderDamagePanel(original,area=null,indice=null,origem="campo"){
  const texto=String(original||"").trim();
