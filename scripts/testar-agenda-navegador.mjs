@@ -200,13 +200,17 @@ try{
  assert.equal(await page.locator(".vq-classification").count(),2);
  assert.deepEqual(await page.locator(".field-column .vq-class-line strong").allTextContents(),["60%","25%","15%"]);
  assert.deepEqual(await page.locator(".reception-column .vq-class-line strong").allTextContents(),["50%","50%"]);
- assert.match(await page.locator(".field-column .field-damages-summary").innerText(),/Podridão.*cicatrizes.*cachos ralos.*mosca.*cigarrinha.*translúcida/i);
+ const damagePanel=page.locator(".field-column [data-field-damage-panel]");
+ assert.equal(await damagePanel.count(),1);
+ assert.match(await damagePanel.locator('[data-occurrence="moderada"]').innerText(),/Quantidade moderada[\s\S]*Podridão.*cicatrizes.*cachos ralos/i);
+ assert.match(await damagePanel.locator('[data-occurrence="pequena"]').innerText(),/Pequena quantidade[\s\S]*mosca.*cigarrinha.*translúcida/i);
+ assert.equal(await damagePanel.locator('[data-occurrence="grande"],[data-occurrence="minima"]').count(),0);
  assert.equal(await page.locator(".field-column .field-preclean-indication strong").innerText(),"Pré-limpeza necessária");
  assert.match(await page.locator(".reception-column .prob.campodanos").innerText(),/cicatrizes.*mosca.*desuniformidade.*lagarta.*cigarrinha.*manchas foliares.*queima solar/is);
  assert.equal(await page.locator(".reception-column .field-preclean-indication,.vq-defect-tags,.vq-damage-action").count(),0);
  for(const width of [320,360,412,768,1366]){
   await page.setViewportSize({width,height:900});
-  const bad=await page.locator("#panel").evaluate(root=>{const b=root.getBoundingClientRect();return [...root.querySelectorAll(".vq-classification,.prob.campodanos,.vq-class-line,.field-preclean-indication")].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+3}).map(e=>e.className)});
+  const bad=await page.locator("#panel").evaluate(root=>{const b=root.getBoundingClientRect();return [...root.querySelectorAll(".vq-classification,.prob.campodanos,.vq-class-line,.field-preclean-indication,.field-damage-row,.field-damage-impact")].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+3}).map(e=>e.className)});
   assert.deepEqual(bad,[],"Overflow classificação e danos "+width);
   if(width===360){const jpg=await page.locator("#panel").screenshot({type:"jpeg",quality:50});console.log("QUALITY_VISUAL_360 "+jpg.toString("base64"));}
  }
