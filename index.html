@@ -1015,6 +1015,29 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
  .vitra-kpi>div:not(.kpi-icon){min-width:0}
 }
 </style>
+<style>
+/* VITRA — cartão de campo compacto, quantidades (não gravidade). */
+.premium-area-card .campodanos[data-field-damage-panel]{background:#f9faf6!important;border:1px solid #dbe4d9!important;border-left:3px solid #71917d!important;padding:12px!important;display:flex!important;flex-direction:column;gap:7px;color:#263e31!important}
+.premium-area-card [data-field-damage-panel] .field-damage-heading{margin:0 0 1px!important;line-height:1.3!important}
+.premium-area-card [data-field-damage-panel] h4{font-size:15px!important;line-height:1.25!important;font-weight:800;color:#193e2d;margin:0 0 3px!important;letter-spacing:-.015em}
+.premium-area-card [data-field-damage-panel] p{margin:0!important;font-size:12px!important;line-height:1.48!important;overflow-wrap:anywhere;color:#263e31!important;font-weight:500}
+.premium-area-card [data-field-damage-panel] .field-damage-heading p{font-size:10.5px!important;color:#567062!important;font-weight:500}
+.premium-area-card [data-field-damage-panel] .field-damage-row{padding:7px 9px;border-radius:8px;background:#f0f3ee;border:1px solid #e2e8df;min-width:0}
+.premium-area-card [data-field-damage-panel] [data-occurrence="grande"]{background:#f7eae3;border-color:#ecd9cc}
+.premium-area-card [data-field-damage-panel] [data-occurrence="moderada"]{background:#f6f0e1;border-color:#ece0c4}
+.premium-area-card [data-field-damage-panel] [data-occurrence="pequena"]{background:#eaf1e9;border-color:#dce7da}
+.premium-area-card [data-field-damage-panel] [data-occurrence="minima"],.premium-area-card [data-field-damage-panel] [data-occurrence="menor"],.premium-area-card [data-field-damage-panel] [data-occurrence="baixo"]{background:#edf2f0;border-color:#dee7e1}
+.premium-area-card [data-field-damage-panel] h5{font-size:11.5px!important;font-weight:800;margin:0 0 2px!important;line-height:1.4!important;color:#3a5344}
+.premium-area-card [data-field-damage-panel] [data-occurrence="grande"] h5{color:#784c37}
+.premium-area-card [data-field-damage-panel] [data-occurrence="moderada"] h5{color:#785a25}
+.premium-area-card [data-field-damage-panel] .field-damage-impact{border-top:1px solid #dbe4d9;padding:8px 1px 1px;margin:1px 0 0}
+.premium-area-card [data-field-damage-panel] .field-preclean-indication.needed{align-self:flex-start;margin:1px 0 0!important;max-width:100%;display:inline-flex!important;padding:5px 9px!important;background:#fff2db!important;border-color:#e1c589!important;border-radius:7px!important;color:#714a16!important}
+.premium-area-card [data-field-damage-panel] .field-preclean-indication strong{font-size:11px!important;color:#714a16!important;line-height:1.35!important}
+.premium-area-card [data-field-damage-panel] .field-damage-source{font-size:11px;color:#596d60;line-height:1.4}
+.premium-area-card [data-field-damage-panel] .field-damage-source summary{cursor:pointer;min-height:24px;display:list-item;align-content:center}
+.premium-area-card [data-field-damage-panel] .field-damage-source p{padding-top:3px;color:#596d60!important;font-size:11px!important}
+@media(max-width:700px){.premium-area-card .campodanos[data-field-damage-panel]{padding:11px!important;gap:6px}.premium-area-card [data-field-damage-panel] p{font-size:12.5px!important}.premium-area-card [data-field-damage-panel] h5{font-size:12px!important}.premium-area-card [data-field-damage-panel] .field-damage-heading p{font-size:11px!important}}
+</style>
 </head><body><div class="vitra-shell"><aside class="vitra-sidebar"><div class="sidebar-logo" onclick="showHome()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showHome()}" aria-label="Voltar à visão geral"><span class="sidebar-monogram" aria-hidden="true">V</span><div><strong>VITRA</strong><small>Sistema Integrado de Controle de Qualidade</small></div></div><div class="sidebar-label">NAVEGAÇÃO</div><nav class="cards" id="cards" aria-label="Módulos do VITRA"></nav></aside><main class="vitra-main"><div class="vitra-kpis" id="vitraKpis"></div><div class="panel" id="panel"><section class="vitra-home" id="vitraHome"><div class="home-welcome"><h2>Qualidade em sua essência.</h2></div></section></div></main></div>
 <script>
 const vitraAreaLastAppliedEvent=33;
@@ -1236,8 +1259,8 @@ function formatarNotaTecnicaEstoque(original){
  }
  return texto;
 }
-// A sinalização de pré-limpeza só aparece quando a avaliação a indica expressamente.
-// Uma referência ao procedimento, por si só, não é uma recomendação.
+// A sinalização de pré-limpeza segue a regra prioritária de quantidade confirmada.
+// Orientações do laudo são preservadas, mas não substituem o critério operacional.
 // ALERTA OPERACIONAL DE LIMPEZA
 // O texto de cada laudo continua intacto: o alerta é uma avaliação para o
 // planejamento da colheita, nunca uma reclassificação do PDF.
@@ -1252,65 +1275,114 @@ function cachosTranslucidosEmGrandeQuantidade(original){
   return /(?:cachos?\s+transl[uú]cidos?\s*(?:em\s+)?(?:grande\s+quantidade|quantidade\s+elevada|alta\s+(?:quantidade|incid[eê]ncia))|(?:grande\s+quantidade|quantidade\s+elevada|alta\s+(?:quantidade|incid[eê]ncia))\s+de\s+cachos?\s+transl[uú]cidos?)/i.test(t);
  });
 }
-// Regra operacional de triagem. Examina apenas ocorrências positivamente registradas.
-// Nunca altera diagnóstico, severidade, percentuais, laudo, previsão ou classificação.
+// Regra prioritária VITRA (22/12/2026): apenas ocorrência confirmada em
+// grande quantidade ou quantidade moderada de dano que exige limpeza.
+// Quantidade de cachos afetados não é gravidade do dano. O laudo não é alterado.
 const vitraCleaningDefects=[
  ["Podridão",/\b(?:podrid[aã]o|podres?|bagas?\s+apodrecidas?)\b/gi],
- ["Mosca-da-fruta",/\bmosca(?:s)?(?:[-\s]+d(?:a|as|e)[-\s]+frutas?)?\b/gi],
+ ["Mosca-da-fruta",/\bmoscas?[-\s]+d(?:a|as|e)[-\s]+frutas?\b/gi],
  ["Bagas duras",/\bbagas?\s+duras?\b/gi],
+ ["Glomerela",/\b(?:glomerela|glom[eé]rella)\b/gi],
  ["Toquinhos",/\btoquinhos?\b/gi],
  ["Bagas rachadas",/\b(?:rachadas?|rachaduras?)\b/gi],
- ["Bagas rompidas",/\bbagas?\s+(?:rompidas?|estouradas?|perfuradas?|furadas?)\b/gi],
- ["Bagas aguadas",/\bbagas?\s+aguadas?\b/gi]
+ ["Bagas rompidas",/\b(?:rompidas?|estouradas?|perfuradas?|furadas?)\b/gi],
+ ["Bagas aguadas",/\b(?:aguadas?)\b/gi]
 ];
 function vitraTextoConfirmado(text){
  return String(text||"").split(/[;.\n]/).map(t=>t.trim()).filter(Boolean).flatMap(t=>t.split(/\b(?:por[eé]m|contudo|entretanto|mas|enquanto|j[aá])\b/i));
 }
-function vitraDanosLimpeza(original){
- const found=new Set();
- for(const sentence of vitraTextoConfirmado(original)){
-  // Negação ou dúvida em uma enumeração não prova a existência dos defeitos.
-  for(const [label,pattern] of vitraCleaningDefects){
-   pattern.lastIndex=0;
-   for(const match of sentence.matchAll(pattern)){
-    const before=sentence.slice(0,match.index);
-    const after=sentence.slice(match.index+match[0].length);
-    const uncertain=/(?:\bsem\b|\baus[eê]ncia\s+de\b|\bn[aã]o\s+(?:foi|foram|houve|h[aá]|apresenta|apresentou|observad[ao]s?|identificad[ao]s?)\b|\b(?:suspeita|ind[ií]cio|possibilidade)\s+de\b|\bposs[ií]ve[li]s?\b|\bmonitorar\b|\bverificar\b)/i;
-    const deniedAfter=/^\s*(?:n[aã]o\s+(?:observad[ao]s?|identificad[ao]s?|confirmad[ao]s?|encontrad[ao]s?|detectad[ao]s?)|ausentes?|a\s+confirmar|suspeit[ao]s?)/i;
-    if(!uncertain.test(before)&&!deniedAfter.test(after)){found.add(label);break;}
+const vitraQuantidadeCampo=[
+ ["grande","Grande quantidade","grande\\s+quantidade|quantidade\\s+(?:grande|elevada|alta)|(?:alta|elevada)\\s+quantidade"],
+ ["moderada","Quantidade moderada","quantidade\\s+moderada|moderada\\s+quantidade"],
+ ["pequena","Pequena quantidade","pequena\\s+quantidade|quantidade\\s+pequena"],
+ ["minima","Quantidade mínima","quantidade\\s+m[ií]nima|m[ií]nima\\s+quantidade"],
+ ["menor","Menor quantidade","menor\\s+quantidade|quantidade\\s+menor"],
+ ["baixo","Baixo volume","baixo\\s+volume|volume\\s+baixo"]
+];
+const vitraQtdPattern="(?:"+vitraQuantidadeCampo.map(x=>x[2]).join("|")+")";
+const vitraCampoIncerto=/(?:\bsem\b|\baus[eê]ncia\b|\bn[aã]o\s+(?:foi|foram|houve|h[aá]|apresenta|apresentou|observad[ao]s?|identificad[ao]s?|confirmad[ao]s?|encontrad[ao]s?)\b|\b(?:suspeita|ind[ií]cio|possibilidade)\s+de\b|\bposs[ií]ve(?:l|is)\b|\bmonitorar\b|\bverificar\b|\ba\s+confirmar\b|\bausentes?\b)/i;
+const vitraCampoImpacto=/(?:\bpod(?:e|em|endo|eria|eriam)\s+(?:dificultar|atrapalhar|prejudicar|comprometer|alterar|variar|aumentar|diminuir|mudar|reduzir|interferir)|\b(?:dificultam?|atrapalham?|prejudicam?|comprometem?|reduzem?|impactam?)\s+(?:a |o |os |as )?(?:colheita|produ[cç][aã]o|rendimento|potencial|percentua|ritmo)|^(?:os percentuais?|o percentual|o potencial|a estimativa|recomenda-se|predominam)\b|\bpossibilidade de mist(?:ura|ar)\b)/i;
+const vitraCampoOrientacao=/^(?:pr[eé][- ]limpeza\s+(?:necess[aá]ria|dispensada|n[aã]o\s+necess[aá]ria|recomendada|indicada)|sem necessidade de pr[eé][- ]limpeza|n[aã]o precisa de pr[eé][- ]limpeza|recomenda(?:-se)? (?:a )?pr[eé][- ]limpeza|exige(?:m)? pr[eé][- ]limpeza|necessidade de pr[eé][- ]limpeza)\b/i;
+function vitraClassificarOcorrencias(original){
+ const groups=Object.fromEntries(vitraQuantidadeCampo.map(x=>[x[0],[]])),other=[],impacts=[],orientations=[];
+ const add=(arr,s)=>{s=s.trim().replace(/[.;]$/,"");if(s)arr.push(s)};
+ const parse=(value)=>{
+  const s=value.trim().replace(/[.;]$/,"").trim();if(!s)return;
+  if(vitraCampoOrientacao.test(s)){add(orientations,s);return;}
+  // Multiple explicitly scoped quantities: split only at a conjunction or comma
+  // immediately after a quantity. Never apply the final quantity to both clauses.
+  const q=[...s.matchAll(new RegExp(vitraQtdPattern,"gi"))];
+  if(q.length>1&&!vitraCampoImpacto.test(s)){
+   for(const first of q.slice(0,-1)){
+    const end=first.index+first[0].length,separator=s.slice(end).match(/^(?:,\s*|\s+e\s+)/i);
+    if(separator){parse(s.slice(0,end));parse(s.slice(end+separator[0].length));return;}
    }
+   add(other,s);return;
   }
- }
- return [...found];
+  // Inline documented impact belongs below the occurrences, retaining its subject.
+  const inline=s.match(/^(.*?),\s*(podendo\s+(?:dificultar|atrapalhar|prejudicar|comprometer|alterar|reduzir).*)$/i);
+  if(inline&&new RegExp(vitraQtdPattern,"i").test(inline[1])){
+   parse(inline[1]);
+   const subject=inline[1].replace(new RegExp("\\s+(?:em\\s+)?"+vitraQtdPattern+"$","i"),"").trim();
+   // O contexto da quantidade já aparece na linha correspondente.
+   if(/^cachos\b/i.test(subject))add(impacts,subject+" podem "+inline[2].replace(/^podendo\s+/i,""));
+   else add(impacts,inline[1]+", "+inline[2]);
+   return;
+  }
+  if(vitraCampoImpacto.test(s)){add(impacts,s);return;}
+  if(vitraCampoIncerto.test(s)){add(other,s);return;}
+  // One explicit quantity can scope a full enumeration before or after it.
+  const suffix=s.match(new RegExp("^(.+?)\\s*,?\\s+(?:em\\s+)?("+vitraQtdPattern+")((?:,\\s*com\\s+.+)?)$","i"));
+  const prefix=s.match(new RegExp("^(?:(?:foi\\s+observad[ao]|foram\\s+observad[ao]s|foi\\s+identificad[ao]|foram\\s+identificad[ao]s|observou-se|identificou-se|h[aá]|presen[cç]a\\s+de)\\s+)?(?:uma\\s+)?("+vitraQtdPattern+")\\s+de\\s+(.+)$","i"));
+  const quantity=suffix?suffix[2]:prefix?prefix[1]:null;
+  if(quantity){
+   const key=vitraQuantidadeCampo.find(x=>new RegExp("^(?:"+x[2]+")$","i").test(quantity))?.[0];
+   const detail=suffix?suffix[1]+suffix[3]:prefix[2];
+   if(key&&detail.trim()){add(groups[key],detail);return;}
+  }
+  add(other,s);
+ };
+ for(const sentence of String(original||"").split(/;|\.(?=\s|$)|\n/))parse(sentence);
+ return {groups,other,impacts,orientations};
 }
-function vitraOrientacaoLimpeza(original){
- const t=String(original||"");
- const dispensa=/(?:pr[eé][- ]limpeza dispensada|sem necessidade de pr[eé][- ]limpeza|pr[eé][- ]limpeza n[aã]o necess[aá]ria|n[aã]o precisa de pr[eé][- ]limpeza)/i.test(t);
- const necessity=!dispensa&&/(?:pr[eé][- ]limpeza necess[aá]ria|necessidade de pr[eé][- ]limpeza|exige(?:m)? pr[eé][- ]limpeza)/i.test(t);
- const recommended=/(?:pr[eé][- ]limpeza recomendada|recomenda(?:-se)? (?:a )?pr[eé][- ]limpeza|pr[eé][- ]limpeza indicada)/i.test(t);
- const defects=vitraDanosLimpeza(t);
- const status=dispensa?"dispensada":necessity?"necessária":recommended?"recomendada":defects.length?"indicada":"";
- return {status,defects,explicit:dispensa||necessity||recommended,conflict:dispensa&&defects.length>0,selection:cachosTranslucidosEmGrandeQuantidade(t)};
+function vitraDanosLimpeza(original,parsed=null){
+ const {groups}=parsed||vitraClassificarOcorrencias(original);
+ const confirmed=[...groups.grande,...groups.moderada];
+ return vitraCleaningDefects.filter(([,pattern])=>confirmed.some(s=>{
+  pattern.lastIndex=0;
+  return !vitraCampoIncerto.test(s)&&pattern.test(s);
+ })).map(([label])=>label);
+}
+function vitraOrientacaoLimpeza(original,parsed=null){
+ const p=parsed||vitraClassificarOcorrencias(original);
+ const text=p.orientations.join("; ");
+ const dispensa=/(?:pr[eé][- ]limpeza dispensada|sem necessidade de pr[eé][- ]limpeza|pr[eé][- ]limpeza n[aã]o necess[aá]ria|n[aã]o precisa de pr[eé][- ]limpeza)/i.test(text);
+ const defects=vitraDanosLimpeza(original,p),status=defects.length?"necessária":"";
+ return {status,defects,explicit:p.orientations.length>0,conflict:p.orientations.length>0&&(dispensa?!!status:!status),dispensa,selection:cachosTranslucidosEmGrandeQuantidade(original)};
 }
 function indicacaoPreLimpeza(status){
- if(!status)return "";
- const cls=status==="necessária"?"needed":status==="dispensada"?"not-needed":"recommended";
- return '<div class="field-preclean-indication '+cls+'" role="note"><strong>Pré-limpeza '+status+'</strong></div>';
+ return status==="necessária"?'<div class="field-preclean-indication needed" role="note"><strong>Pré-limpeza necessária</strong></div>':"";
 }
-
 function renderDamagePanel(original,area=null,indice=null,origem="campo"){
- const texto=String(original||"").trim(),o=vitraOrientacaoLimpeza(texto);
- let resumo=normalizarDescricaoDanos(texto,area,indice,origem);
- // O destaque operacional não substitui a descrição integral do relatório.
- if(origem==="campo"){
-  const status=o.status==="indicada"?"recomendada":o.status;
-  if(status)resumo=resumo.replace(/\s*(?:Pré[- ]limpeza (?:necessária|dispensada|não necessária|recomendada|indicada)|Sem necessidade de pré[- ]limpeza|Não precisa de pré[- ]limpeza)\.?\s*$/i,"").trim();
-  const conferencia=o.conflict?'<div class="field-preclean-indication recommended" role="note"><strong>Conferir pré-limpeza registrada</strong></div>':"";
-  return '<div class="prob campodanos"><b>⚠️ DANOS E PROBLEMAS IDENTIFICADOS</b><div><p class="field-damages-summary">'+esc(resumo||"Não informado.")+'</p>'+indicacaoPreLimpeza(status)+conferencia+'</div></div>';
+ const texto=String(original||"").trim();
+ if(origem!=="campo"){
+  const resumo=normalizarDescricaoDanos(texto,area,indice,origem);
+  return '<div class="prob campodanos"><b>⚠️ DANOS E OBSERVAÇÕES</b><div>'+esc(resumo||"Não informado.")+'</div></div>';
  }
- return '<div class="prob campodanos"><b>⚠️ DANOS E OBSERVAÇÕES</b><div>'+esc(resumo||"Não informado.")+'</div></div>';
+ const p=vitraClassificarOcorrencias(texto),o=vitraOrientacaoLimpeza(texto,p);
+ const sentence=s=>s.charAt(0).toUpperCase()+s.slice(1);
+ const join=arr=>esc(sentence(arr.join("; ")))+".";
+ const rows=vitraQuantidadeCampo.filter(([key])=>p.groups[key].length).map(([key,label])=>
+  '<section class="field-damage-row" data-occurrence="'+key+'"><h5>'+label+'</h5><p>'+join(p.groups[key])+'</p></section>').join("");
+ const other=p.other.length?'<section class="field-damage-row" data-occurrence="outra"><h5>Outras ocorrências</h5><p>'+join(p.other)+'</p></section>':"";
+ const impact=p.impacts.length?'<section class="field-damage-impact"><h5>Impactos e observações</h5><p>'+esc(p.impacts.map(s=>sentence(s)+".").join(" "))+'</p></section>':"";
+ // An old instruction remains accessible, but cannot override the priority rule.
+ const originalNote=p.orientations.length&&(!o.status||o.conflict||!p.orientations.every(s=>/^pr[eé][- ]limpeza necess[aá]ria$/i.test(s)))?
+  '<details class="field-damage-source"><summary>'+(o.conflict?"Conferir orientação do laudo":"Orientação do laudo")+'</summary><p>'+join(p.orientations)+'</p></details>':"";
+ return '<div class="prob campodanos" data-field-damage-panel><div class="field-damage-heading"><h4>Danos observados</h4><p>Quantidade de cachos afetados por cada problema</p></div>'+
+  (rows||other||impact||originalNote?rows+other+impact+indicacaoPreLimpeza(o.status)+originalNote:'<p>Não informado.</p>')+'</div>';
 }
-// Compatibilidade de chamada; nenhum alerta é dado só por presença de um termo superficial.
+// Compatibilidade: só um dano elegível com quantidade confirmada ativa o aviso.
 function revisarLimpezaPorDanos(resumo){return vitraDanosLimpeza(resumo).length>0}
 function renderDanosCampo(original,pdfConferido=null,area=null,indice=null){return renderDamagePanel(original,area,indice,"campo")}
 function indicacaoTranslucidosRecepcao(original){return ""}
