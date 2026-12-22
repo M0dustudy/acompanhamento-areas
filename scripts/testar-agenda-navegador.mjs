@@ -207,8 +207,9 @@ try{
  assert.equal(await damagePanel.locator('[data-occurrence="grande"],[data-occurrence="minima"]').count(),0);
  assert.equal(await page.locator(".field-column .field-preclean-indication strong").innerText(),"Pré-limpeza necessária");
  assert.equal(await damagePanel.locator('[data-occurrence="outra"]').count(),0);
- assert.match(await damagePanel.locator(".field-harvest-impact").innerText(),/Ritmo da colheita[\s\S]*podridão[\s\S]*cachos enganchados/i);
- assert.equal(await damagePanel.locator(".field-harvest-impact").innerText().then(s=>/mosca-da-fruta|cigarrinha|cicatrizes/i.test(s)),false,"Danos de ocorrência pequena ou fora da regra não viram motivo operacional");
+ assert.equal(await damagePanel.locator(".field-harvest-explanation,.field-harvest-label,.field-damage-impact").count(),0,"Sem seções redundantes no caso operacional");
+ assert.match(await damagePanel.locator(".field-harvest-impact").innerText(),/Problemas que dificultam a colheita[\s\S]*podridão[\s\S]*cachos enganchados/i);
+ assert.equal(await damagePanel.locator(".field-harvest-reasons").innerText().then(s=>/mosca-da-fruta|cigarrinha|cicatrizes/i.test(s)),false,"Danos de ocorrência pequena ou fora da regra não viram motivo operacional");
  assert.match(await page.locator(".reception-column .prob.campodanos").innerText(),/cicatrizes.*mosca.*desuniformidade.*lagarta.*cigarrinha.*manchas foliares.*queima solar/is);
  assert.equal(await page.locator(".reception-column .field-preclean-indication,.vq-defect-tags,.vq-damage-action").count(),0);
  for(const width of [320,360,412,768,1366]){
