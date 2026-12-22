@@ -311,12 +311,22 @@ try{
    }
    // Verifica as classes e o marcador de atraso em todos os botões do acompanhamento.
    ps("acomp");
-   const palette={"brix-sem":"rgb(243, 246, 244)","brix-branca-baixo":"rgb(199, 234, 210)","brix-branca-alto":"rgb(244, 213, 138)","brix-cor-baixo":"rgb(244, 203, 214)","brix-cor-alto":"rgb(119, 42, 72)"};
+   const palette={"brix-sem":"rgb(243, 246, 244)","brix-branca-baixo":"rgb(199, 234, 210)","brix-branca-alto":"rgb(244, 213, 138)","brix-cor-baixo":"rgb(244, 214, 220)","brix-cor-alto":"rgb(217, 208, 238)"};
+   // Ambas as cores de uva tinta são suaves, diferentes e compartilham a paleta da legenda.
+   const luminance=rgb=>{const vals=rgb.match(/\d+(?:\.\d+)?/g).slice(0,3).map(n=>{const k=Number(n)/255;return k<=0.04045?k/12.92:Math.pow((k+0.055)/1.055,2.4)});return .2126*vals[0]+.7152*vals[1]+.0722*vals[2]};
+   for(const cls of ["brix-cor-baixo","brix-cor-alto"]){
+    const swatch=document.querySelector(".brix-legend .brix-dot."+cls);
+    const sample=document.createElement("button");sample.className="vitra-area-mini "+cls;sample.innerHTML="<strong>304B</strong>";
+    document.querySelector(".vitra-area-overview").appendChild(sample);
+    const bg=getComputedStyle(sample).backgroundColor,ink=getComputedStyle(sample.firstElementChild).getPropertyValue("-webkit-text-fill-color")||getComputedStyle(sample.firstElementChild).color;
+    if(!swatch||getComputedStyle(swatch).backgroundColor!==palette[cls]||bg!==palette[cls]||ink!=="rgb(32, 40, 32)"||(luminance(bg)+.05)/(luminance(ink)+.05)<4.5)failures.push("Paleta ou contraste de "+cls);
+    sample.remove();
+   }
    for(const code of groups.acomp){
     const button=document.querySelector('[data-preview-area="'+code+'"]'),brix=areaBrixPreview(code),late=Boolean(atrasoParaStatus(A[code],"acomp"));
     if(!button||!button.classList.contains(brix.cls)||button.classList.contains("overdue-forecast")!==late||getComputedStyle(button).backgroundColor!==palette[brix.cls])failures.push(code+" indicador de cor ou atraso incorreto");
     if(button&&late&&getComputedStyle(button,"::after").backgroundColor!=="rgb(182, 109, 21)")failures.push(code+" marcador laranja incorreto");
-    if(code==="304B"&&brix.data==="21/12/2026"&&brix.cls!=="brix-cor-alto")failures.push("304B: as duas condições acima de 16 exigem cor bordô");
+    if(code==="304B"&&brix.data==="21/12/2026"&&A[code].t.some(t=>t[0]==="21/12/2026"&&t[1].includes("Negra: Brix 17,80")&&t[1].includes("Vermelha: Brix 16,40"))&&brix.cls!=="brix-cor-alto")failures.push("304B: as duas condições acima de 16 exigem cor lilás");
    }
    for(const [status,codes] of Object.entries(groups)){
     ps(status);
