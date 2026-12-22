@@ -226,7 +226,8 @@ try{
  });
  const clearPanel=page.locator(".field-column [data-field-damage-panel]");
  assert.match(await clearPanel.locator('[data-occurrence="grande"]').innerText(),/Cachos afetados por cigarrinha e lagartas/);
- assert.match(await clearPanel.locator(".field-harvest-notes").innerText(),/possíveis danos por cigarrinha e lagartas nos cachos, além de manchas da Arra/);
+ assert.equal(await clearPanel.locator(".field-harvest-text").innerText(),"Bagas duras, podridão e cachos enganchados podem dificultar a colheita, e os percentuais podem variar até lá em razão dos dois primeiros problemas e de possíveis danos por cigarrinha e lagartas nos cachos, além de manchas da Arra.");
+ assert.equal(await clearPanel.locator(".field-harvest-impact p").count(),1,"Um único parágrafo sem separação entre os efeitos");
  assert.equal(await clearPanel.locator(".field-harvest-impact").count(),1,"Manter síntese operacional única");
  console.log("FIELD_CLARITY_104A_360 "+(await clearPanel.screenshot({type:"jpeg",quality:70})).toString("base64"));
  await page.evaluate(()=>showHome());assert.equal(await page.locator(".home-welcome").isVisible(),true);
