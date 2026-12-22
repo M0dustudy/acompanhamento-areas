@@ -335,10 +335,11 @@ try{
      const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
      if(!info||info.clientWidth<card.clientWidth-4)failures.push(code+" largura");
      if(innerWidth>=901&&info){const nodes=[...info.querySelectorAll(':scope > .field-column,:scope > .tit-column,:scope > .reception-column')].filter(x=>x.getClientRects().length);const boxes=nodes.map(x=>x.getBoundingClientRect());if(boxes.some((b,i)=>i>0&&(boxes[i-1].bottom>b.top+2||Math.abs(boxes[i-1].left-b.left)>2)))failures.push(code+" seções desktop");}
-     const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.vq-classification,.prob.campodanos,[data-field-damage-panel] .field-damage-row,[data-field-damage-panel] .field-damage-impact,.vtp-period,.vtp-fruit-metrics";
+     const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.vq-classification,.prob.campodanos,[data-field-damage-panel] .field-damage-row,[data-field-damage-panel] .field-damage-impact,[data-field-damage-panel] .field-harvest-impact,.vtp-period,.vtp-fruit-metrics";
      for(const damage of card.querySelectorAll("[data-field-damage-panel]")){
       if(!damage.textContent.includes("Quantidade de cachos afetados por cada problema"))failures.push(code+" unidade de ocorrência ausente");
       if(damage.closest(".reception-column"))failures.push(code+" agrupamento de campo na recepção");
+      if(damage.querySelector('[data-occurrence="outra"]'))failures.push(code+" ocorrência sem quantidade exibida");
       for(const group of damage.querySelectorAll(".field-damage-row"))if(!group.querySelector("p")?.textContent.trim())failures.push(code+" grupo de danos vazio");
      }
      check(code,info,selectors);
