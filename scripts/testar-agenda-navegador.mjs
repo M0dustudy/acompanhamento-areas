@@ -206,11 +206,14 @@ try{
  assert.match(await damagePanel.locator('[data-occurrence="pequena"]').innerText(),/Pequena quantidade[\s\S]*mosca.*cigarrinha.*translúcida/i);
  assert.equal(await damagePanel.locator('[data-occurrence="grande"],[data-occurrence="minima"]').count(),0);
  assert.equal(await page.locator(".field-column .field-preclean-indication strong").innerText(),"Pré-limpeza necessária");
+ assert.equal(await damagePanel.locator('[data-occurrence="outra"]').count(),0);
+ assert.match(await damagePanel.locator(".field-harvest-impact").innerText(),/Ritmo da colheita[\s\S]*podridão[\s\S]*cachos enganchados/i);
+ assert.equal(await damagePanel.locator(".field-harvest-impact").innerText().then(s=>/mosca-da-fruta|cigarrinha|cicatrizes/i.test(s)),false,"Danos de ocorrência pequena ou fora da regra não viram motivo operacional");
  assert.match(await page.locator(".reception-column .prob.campodanos").innerText(),/cicatrizes.*mosca.*desuniformidade.*lagarta.*cigarrinha.*manchas foliares.*queima solar/is);
  assert.equal(await page.locator(".reception-column .field-preclean-indication,.vq-defect-tags,.vq-damage-action").count(),0);
  for(const width of [320,360,412,768,1366]){
   await page.setViewportSize({width,height:900});
-  const bad=await page.locator("#panel").evaluate(root=>{const b=root.getBoundingClientRect();return [...root.querySelectorAll(".vq-classification,.prob.campodanos,.vq-class-line,.field-preclean-indication,.field-damage-row,.field-damage-impact")].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+3}).map(e=>e.className)});
+  const bad=await page.locator("#panel").evaluate(root=>{const b=root.getBoundingClientRect();return [...root.querySelectorAll(".vq-classification,.prob.campodanos,.vq-class-line,.field-preclean-indication,.field-damage-row,.field-damage-impact,.field-harvest-impact")].filter(e=>{const r=e.getBoundingClientRect();return r.left<b.left-2||r.right>b.right+2||e.scrollWidth>e.clientWidth+3}).map(e=>e.className)});
   assert.deepEqual(bad,[],"Overflow classificação e danos "+width);
   if(width===360){const jpg=await page.locator("#panel").screenshot({type:"jpeg",quality:50});console.log("QUALITY_VISUAL_360 "+jpg.toString("base64"));}
  }

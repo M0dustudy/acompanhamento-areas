@@ -56,15 +56,19 @@ function audit(){
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 01/12/2026"],["07 dias · 04/12/2026"]]}).extra[0].reavaliacao,"Nova avaliação após etapa de 07 dias na mesma semana");
 
  // Pré-limpeza: quantidade de cachos afetados, não gravidade do defeito.
- for(const damage of ["Podridão","Bagas duras","Mosca-da-fruta","Glomerela","Glomerella","Toquinhos","Bagas rachadas","Bagas rompidas","Bagas aguadas"]){
+ for(const damage of ["Podridão","Bagas duras","Mosca-da-fruta","Glomerela","Glomerella","Cachos enganchados","Cachos compactos"]){
   for(const quantity of ["em grande quantidade","em quantidade elevada","em quantidade moderada"])assert(vitraOrientacaoLimpeza(damage+" "+quantity+".").status==="necessária",damage+" "+quantity);
   for(const quantity of ["em pequena quantidade","em quantidade mínima","em menor quantidade","", "em quantidade representativa"])assert(!vitraOrientacaoLimpeza(damage+" "+quantity+".").status,"Não ativar sem quantidade suficiente: "+damage+" "+quantity);
  }
- assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos em grande quantidade.").length===4,"Enumeração de danos confirmados");
- assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas em quantidade moderada.").length===2,"Enumeração de bagas com dano");
+ assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos em grande quantidade.").length===3,"Somente danos elegíveis da enumeração");
+ assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas em quantidade moderada.").length===1,"Enumeração de bagas com dano elegível");
  assert(vitraDanosLimpeza("Sem podridão, mosca-da-fruta e bagas duras em grande quantidade.").length===0,"Não sinalizar danos negados");
  assert(vitraDanosLimpeza("Suspeita de mosca-da-fruta em grande quantidade. Bagas duras não observadas.").length===0,"Não sinalizar hipótese/ausência");
- assert(!vitraOrientacaoLimpeza("Desuniformidade de tamanho e cor em grande quantidade; cigarrinha, cicatrizes, cachos ralos e enganchados.").status,"Não sinalizar dano visual");
+ assert(!vitraOrientacaoLimpeza("Desuniformidade de tamanho e cor em grande quantidade; cigarrinha, cicatrizes, cachos ralos e enganchados.").status,"Não sinalizar dano visual ou cachos enganchados sem quantidade");
+ for(const damage of ["Toquinhos","Bagas mocadas","Bagas rachadas","Bagas rompidas","Bagas aguadas","Cigarrinha","Cicatrizes","Cachos ralos"]){assert(!vitraOrientacaoLimpeza(damage+" em grande quantidade.").status,"Não acionar por dano fora da regra: "+damage);}
+ assert(vitraDanosLimpeza("Cachos ralos, compactos e enganchados em grande quantidade.").length===2,"Reconhecer compactação e enganchados em enumeração");
+ assert(vitraDanosLimpeza("Cachos enganchados e compactos em quantidade moderada, podendo dificultar a colheita.").length===2,"Impacto registrado e duas ocorrências elegíveis");
+ assert(!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade mínima.").length,"Não acionar por quantidade mínima");
  assert(!vitraOrientacaoLimpeza("Cicatrizes em grande quantidade; mosca-da-fruta em quantidade mínima.").status,"Quantidade não transborda entre grupos");
  assert(!vitraOrientacaoLimpeza("Cicatrizes em grande quantidade e podridão em pequena quantidade.").status,"Separar quantidades por conjunção");
  assert(!vitraOrientacaoLimpeza("Cicatrizes em quantidade moderada, presença de bagas mocadas e podridão em pequena quantidade.").status,"Separar quantidades por vírgula");
@@ -85,6 +89,15 @@ function audit(){
  assert(!fieldDamage.includes('data-occurrence="grande"')&&!fieldDamage.includes('data-occurrence="minima"'),"Ocultar grupos vazios");
  assert(receptionDamage.includes(allDamage)&&!receptionDamage.includes("field-preclean-indication"),"Recepção descreve danos sem alerta de pré-colheita");
  assert(!fieldDamage.includes("vq-defect-tags")&&!fieldDamage.includes("Separar bagas afetadas"),"Não duplicar danos ou instruções");
+ const presented=renderDamagePanel("Bagas duras em grande quantidade; mosca-da-fruta, cigarrinha, podridão, cicatrizes, cachos ralos e enganchados em quantidade moderada; lagartas e oídio em pequena quantidade. Presença de bagas mocadas e toquinhos. Os percentuais podem variar devido às bagas duras, mocadas, cigarrinha e mosca-da-fruta. Pré-limpeza necessária.");
+ assert(!presented.includes("Outras ocorrências")&&!presented.includes("Presença de bagas mocadas e toquinhos")&&!presented.includes('data-occurrence="outra"'),"Não exibir grupo sem quantidade explícita");
+ const operational=presented.split('class="field-harvest-impact"')[1].split("</section>")[0];
+ assert(operational.includes("Bagas duras")&&operational.includes("podridão")&&operational.includes("mosca-da-fruta")&&operational.includes("cachos enganchados")&&!/mocadas|toquinhos|cigarrinha|lagartas|oídio/i.test(operational),"Motivos operacionais restritos aos danos previstos");
+ assert(presented.includes("Observação do laudo")&&presented.includes("Os percentuais podem variar"),"Preservar observação documental sem confundir com impacto na colheita");
+ assert(renderDamagePanel("Toquinhos e bagas mocadas em quantidade moderada.").includes("Toquinhos e bagas mocadas")&&!renderDamagePanel("Toquinhos e bagas mocadas em quantidade moderada.").includes("field-harvest-impact"),"Danos quantificados permanecem visíveis, sem alerta indevido");
+ assert(!renderDamagePanel("Cachos compactos em pequena quantidade.").includes("field-harvest-impact"),"Quantidade pequena não aciona card operacional");
+ assert(renderDamagePanel("Cachos ralos e enganchados em quantidade moderada; cachos compactos em grande quantidade.").includes("cachos compactos"),"Motivos operacionais contemplam compactos e enganchados");
+
  const oldNote=renderDamagePanel("Podridão em quantidade mínima. Pré-limpeza necessária.");
  assert(!oldNote.includes("field-preclean-indication")&&oldNote.includes("Conferir orientação do laudo")&&oldNote.includes("Pré-limpeza necessária"),"Preservar orientação original sem acionamento");
  const total={areas:0,campo:0,titulacao:0,recepcao:0,estoque:0,externa:0,medicoesPorRua:0,pendencias:[]};
