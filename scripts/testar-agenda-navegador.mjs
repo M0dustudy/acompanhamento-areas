@@ -203,7 +203,7 @@ try{
  const damagePanel=page.locator(".field-column [data-field-damage-panel]");
  assert.equal(await damagePanel.count(),1);
  assert.match(await damagePanel.locator('[data-occurrence="moderada"]').innerText(),/Quantidade moderada[\s\S]*Podridão.*cicatrizes.*cachos ralos/i);
- assert.match(await damagePanel.locator('[data-occurrence="pequena"]').innerText(),/Pequena quantidade[\s\S]*mosca.*cigarrinha.*translúcida/i);
+ assert.match(await damagePanel.locator('[data-occurrence="pequena"]').innerText(),/Pequena quantidade[\s\S]*cachos afetados por mosca-da-fruta e cigarrinha[\s\S]*bagas translúcidas/i);
  assert.equal(await damagePanel.locator('[data-occurrence="grande"],[data-occurrence="minima"]').count(),0);
  assert.equal(await page.locator(".field-column .field-preclean-indication strong").innerText(),"Pré-limpeza necessária");
  assert.equal(await damagePanel.locator('[data-occurrence="outra"]').count(),0);
@@ -218,6 +218,17 @@ try{
   assert.deepEqual(bad,[],"Overflow classificação e danos "+width);
   if(width===360){const jpg=await page.locator("#panel").screenshot({type:"jpeg",quality:50});console.log("QUALITY_VISUAL_360 "+jpg.toString("base64"));}
  }
+ await page.setViewportSize({width:360,height:900});
+ await page.evaluate(()=>{
+  const code="104A",section=Object.keys(groups).find(k=>groups[k].includes(code));
+  if(!section)throw Error("Área real 104A ausente");
+  ps(section);ar=code;latest();areaSelection(code).c=3;render();
+ });
+ const clearPanel=page.locator(".field-column [data-field-damage-panel]");
+ assert.match(await clearPanel.locator('[data-occurrence="grande"]').innerText(),/Cachos afetados por cigarrinha e lagartas/);
+ assert.match(await clearPanel.locator(".field-harvest-notes").innerText(),/possíveis danos por cigarrinha e lagartas nos cachos, além de manchas da Arra/);
+ assert.equal(await clearPanel.locator(".field-harvest-impact").count(),1,"Manter síntese operacional única");
+ console.log("FIELD_CLARITY_104A_360 "+(await clearPanel.screenshot({type:"jpeg",quality:70})).toString("base64"));
  await page.evaluate(()=>showHome());assert.equal(await page.locator(".home-welcome").isVisible(),true);
  await page.locator(".vag-kpi").click();await page.locator(".vag-row").first().waitFor();
  await checkDashboard(page,412,{active:true,snapshot:true});

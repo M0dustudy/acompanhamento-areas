@@ -1378,6 +1378,51 @@ function vitraOrientacaoLimpeza(original,parsed=null){
 function vitraListaDanos(items){
  return items.length>1?items.slice(0,-1).join(", ")+" e "+items.at(-1):items[0]||"";
 }
+// Redação técnica de apresentação: o nome de uma praga isolado não é
+// descrição do dano. Distinguir ocorrência/presença de lesão confirmada.
+// Nunca alterar A.c, quantidade registrada, laudo ou critério operacional.
+function vitraTermoPragaCampo(value){
+ const s=String(value||"").trim().replace(/[‐‑–—]/g,"-");
+ const match=s.match(/^(?:(cachos?\s+com\s+presen[cç]a\s+de|presen[cç]a\s+de|ocorr[eê]ncia\s+de|danos?\s+(?:causad[oa]s?\s+por|de|por))\s+)?(lagartas?|cigarrinhas?|moscas?(?:[-\s]+d(?:a|as|e)[-\s]+frutas?)|cochonilhas?|[aá]caros?|lasiothyris)(?:\s+nos?\s+cachos?)?$/i);
+ if(!match)return null;
+ const prefix=match[1]||"",name=match[2].toLowerCase();
+ const pest=/^lagarta/.test(name)?"lagartas":/^cigarrinha/.test(name)?"cigarrinha":/^mosca/.test(name)?"mosca-da-fruta":/^cochonilha/.test(name)?"cochonilha":/^[aá]caro/.test(name)?"ácaros":"lasiothyris";
+ return {pest,kind:/^danos?/i.test(prefix)?"dano":prefix?"presenca":"ocorrencia"};
+}
+function vitraDescricaoDanosCampo(value){
+ const s=String(value||"").trim();
+ const parts=s.split(/\s*,\s*|\s+e\s+/i),groups=new Map(),others=[];
+ for(const part of parts){
+  const info=vitraTermoPragaCampo(part);
+  if(!info){others.push(part);continue;}
+  if(!groups.has(info.kind))groups.set(info.kind,[]);
+  if(!groups.get(info.kind).includes(info.pest))groups.get(info.kind).push(info.pest);
+ }
+ if(!groups.size)return s;
+ const described=[...groups].map(([kind,pests])=>{
+  const label=kind==="dano"?"danos por ":kind==="presenca"?"cachos com presença de ":"cachos afetados por ";
+  return label+vitraListaDanos(pests);
+ });
+ if(others.length)described.push(vitraListaDanos(others.map((v,i)=>i===0?v.charAt(0).toLowerCase()+v.slice(1):v)));
+ return described.join("; ");
+}
+function vitraCausasVariacaoCampo(causes){
+ const confirmed=[],potential=[],other=[];
+ for(const cause of causes){
+  const info=vitraTermoPragaCampo(cause);
+  if(!info){other.push(cause);continue;}
+  const list=info.kind==="dano"?confirmed:potential;
+  if(!list.includes(info.pest))list.push(info.pest);
+ }
+ // Se a mesma praga tem dano explícito, não apresentá-la também como hipótese.
+ const possible=potential.filter(p=>!confirmed.includes(p));
+ const hasPest=confirmed.length>0||possible.length>0;
+ let pestText="";
+ if(confirmed.length&&possible.length)pestText="danos por "+vitraListaDanos(confirmed)+" e possíveis danos por "+vitraListaDanos(possible)+" nos cachos";
+ else if(confirmed.length)pestText="danos por "+vitraListaDanos(confirmed)+" nos cachos";
+ else if(possible.length)pestText="possíveis danos por "+vitraListaDanos(possible)+" nos cachos";
+ return {text:pestText?(pestText+(other.length?", além de "+vitraListaDanos(other):"")):vitraListaDanos(other),hasPest};
+}
 function vitraObservacoesColheita(impacts,defects){
  const sentence=s=>s.charAt(0).toUpperCase()+s.slice(1);
  const lower=s=>s.charAt(0).toLowerCase()+s.slice(1);
@@ -1394,7 +1439,7 @@ function vitraObservacoesColheita(impacts,defects){
   // A indicação de dificuldade vem somente dos critérios de quantidade confirmada.
   if(difficulty.test(source))continue;
   const m=source.match(variation);
-  if(!m||!defects.length){notes.push(sentence(source));continue;}
+  if(!m){notes.push(sentence(source));continue;}
   const subject=lower(m[1]).startsWith("os percentuais")?"os percentuais":"o potencial de exportação";
   const until=m[2]||"";
   const causes=m[3].split(/\s*,\s*|\s+e\s+/i).map(s=>s.trim().replace(/^(?:às|à|aos|ao|as|os|a|o)\s+/i,""));
@@ -1404,15 +1449,17 @@ function vitraObservacoesColheita(impacts,defects){
    if(/^(?:mocadas?|podres?|rachadas?|duras?|aguadas?)$/i.test(cause)&&/\bbagas?\s/i.test(previous))cause="bagas "+cause;
    previous=cause;
    const key=canonical(cause.replace(/^(?:quantidade|presen[cç]a|danos?)\s+de\s+/i,""));
-   const label=names[key];
+   const praga=vitraTermoPragaCampo(cause);
+   const label=praga?.pest==="mosca-da-fruta"?"Mosca-da-fruta":names[key];
    if(label&&annotations.has(label)){
     overlap.push(label);
     const effect=subject+until;
     if(!annotations.get(label).includes(effect))annotations.get(label).push(effect);
    }else remaining.push(cause);
   }
-  if(!overlap.length){notes.push(sentence(source));continue;}
-  if(remaining.length)notes.push(sentence(m[1])+" também em razão de "+vitraListaDanos(remaining));
+  const remainingText=vitraCausasVariacaoCampo(remaining);
+  if(!overlap.length){notes.push(remainingText.hasPest?sentence(m[1])+until+" em razão de "+remainingText.text:sentence(source));continue;}
+  if(remaining.length)notes.push(sentence(m[1]).replace(/\b(podem?|pode) variar$/i,"também $1 variar")+" em razão de "+remainingText.text);
  }
  const groups=new Map();
  for(const label of defects){
@@ -1422,9 +1469,9 @@ function vitraObservacoesColheita(impacts,defects){
  }
  // Razões compartilhadas e não compartilhadas, sem repetir nomes.
  const reasonText=[...groups.values()].map(({labels,effects})=>{
-  const reason=vitraListaDanos(labels.map(lower));
+  const reason=vitraListaDanos(labels.map(label=>label==="Mosca-da-fruta"?"cachos afetados por mosca-da-fruta":lower(label)));
   if(!effects.length)return reason;
-  const plural=labels.length>1||/^(?:bagas|cachos)\b/i.test(labels[0]);
+  const plural=labels.length>1||labels[0]==="Mosca-da-fruta"||/^(?:bagas|cachos)\b/i.test(labels[0]);
   return reason+" (também pode"+(plural?"m":"")+" alterar "+vitraListaDanos(effects)+")";
  }).join("; ");
  return {reasons:sentence(reasonText),notes:[...new Set(notes)]};
@@ -1444,7 +1491,7 @@ function renderDamagePanel(original,area=null,indice=null,origem="campo"){
  const sentence=s=>s.charAt(0).toUpperCase()+s.slice(1);
  const join=arr=>esc(sentence(arr.join("; ")))+".";
  const rows=vitraQuantidadeCampo.filter(([key])=>p.groups[key].length).map(([key,label])=>
-  '<section class="field-damage-row" data-occurrence="'+key+'"><div class="field-quantity-accent" aria-hidden="true"></div><div class="field-damage-copy"><h5>'+label+'</h5><p>'+join(p.groups[key])+'</p></div></section>').join("");
+  '<section class="field-damage-row" data-occurrence="'+key+'"><div class="field-quantity-accent" aria-hidden="true"></div><div class="field-damage-copy"><h5>'+label+'</h5><p>'+join(p.groups[key].map(vitraDescricaoDanosCampo))+'</p></div></section>').join("");
  // Sem quantidade definida: registro e PDF preservados; não criar grupo no cartão.
  const summary=vitraObservacoesColheita(p.impacts,o.defects);
  const operational=indicacaoPreLimpeza(o.status,summary);

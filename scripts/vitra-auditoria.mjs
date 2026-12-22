@@ -85,7 +85,7 @@ function audit(){
  assert(renderQualityPercentages([{label:"Extra",value:"33,5%"}],"teste").includes("33,5%"),"Preservar percentual original");
  const allDamage="Podridão, cicatrizes, desuniformidade, danos de cigarrinha, cachos ralos, toquinhos em quantidade moderada.";
  const fieldDamage=renderDamagePanel(allDamage,null,null,"campo"),receptionDamage=renderDamagePanel(allDamage,null,null,"recepcao");
- assert(fieldDamage.includes('class="prob campodanos"')&&fieldDamage.includes("Quantidade de cachos afetados por cada problema")&&fieldDamage.includes("Podridão, cicatrizes, desuniformidade, danos de cigarrinha, cachos ralos, toquinhos")&&fieldDamage.includes("Pré-limpeza necessária"),"Danos integrais, quantidade e alerta compacto de campo");
+ assert(fieldDamage.includes('class="prob campodanos"')&&fieldDamage.includes("Quantidade de cachos afetados por cada problema")&&/danos por cigarrinha/i.test(fieldDamage)&&["podridão","cicatrizes","desuniformidade","cachos ralos","toquinhos"].every(x=>fieldDamage.toLowerCase().includes(x))&&fieldDamage.includes("Pré-limpeza necessária"),"Danos integrais, quantidade e alerta compacto de campo");
  assert(!fieldDamage.includes('data-occurrence="grande"')&&!fieldDamage.includes('data-occurrence="minima"'),"Ocultar grupos vazios");
  assert(receptionDamage.includes(allDamage)&&!receptionDamage.includes("field-preclean-indication"),"Recepção descreve danos sem alerta de pré-colheita");
  assert(!fieldDamage.includes("vq-defect-tags")&&!fieldDamage.includes("Separar bagas afetadas"),"Não duplicar danos ou instruções");
@@ -95,13 +95,24 @@ function audit(){
  const reasons=operational.split('class="field-harvest-reasons"')[1].split("</p>")[0];
  assert(/bagas duras/i.test(reasons)&&/podridão/i.test(reasons)&&/mosca-da-fruta/i.test(reasons)&&/cachos enganchados/i.test(reasons)&&!/mocadas|toquinhos|cigarrinha|lagartas|oídio/i.test(reasons),"Motivos operacionais restritos aos danos previstos");
  assert(operational.includes("Problemas que dificultam a colheita")&&!presented.includes("Observação do laudo")&&!presented.includes("Ritmo da colheita")&&!presented.includes("antes do contentor"),"Usar título do formulário e eliminar texto redundante");
- assert(operational.includes("Os percentuais podem variar também em razão de bagas mocadas e cigarrinha"),"Preservar as outras causas explícitas da variação");
+ assert(operational.includes("Os percentuais também podem variar em razão de possíveis danos por cigarrinha nos cachos, além de bagas mocadas"),"Preservar as outras causas explícitas da variação");
  assert((operational.match(/bagas duras/gi)||[]).length===1&&(operational.match(/mosca-da-fruta/gi)||[]).length===1,"Cada motivo compartilhado aparece uma vez na síntese");
  assert(!presented.includes('class="field-damage-impact"'),"Não duplicar seção de observações");
  const example=renderDamagePanel("Cigarrinha, podridão, bagas duras, lagartas, manchas da Arra e cicatrizes em grande quantidade; cachos ralos e enganchados em quantidade moderada; mosca-da-fruta em quantidade mínima. Os cachos enganchados podem dificultar a colheita. Os percentuais podem variar até a colheita devido à cigarrinha, à podridão, às bagas duras, às lagartas e às manchas da Arra. Pré-limpeza necessária.");
  const exampleOp=example.split('class="field-harvest-impact"')[1].split("</section>")[0];
- assert(exampleOp.includes("Bagas duras e podridão (também podem alterar os percentuais até a colheita); cachos enganchados")&&exampleOp.includes("cigarrinha, lagartas e manchas da Arra"),"Conferência do caso real 104A: efeitos distintos sem repetir danos");
+ assert(exampleOp.includes("Bagas duras e podridão (também podem alterar os percentuais até a colheita); cachos enganchados")&&exampleOp.includes("possíveis danos por cigarrinha e lagartas nos cachos, além de manchas da Arra"),"Conferência do caso real 104A: efeitos distintos sem repetir danos");
  assert((exampleOp.match(/podridão/gi)||[]).length===1&&(exampleOp.match(/bagas duras/gi)||[]).length===1&&!exampleOp.includes("mosca-da-fruta"),"Não repetir causas compartilhadas nem sinalizar quantidade mínima");
+ assert(example.includes("Cachos afetados por cigarrinha e lagartas")&&example.includes("Cachos afetados por mosca-da-fruta"),"Quantidades são de cachos afetados, não de insetos isolados");
+ assert(vitraDescricaoDanosCampo("Presença de lagartas")==="cachos com presença de lagartas","Presença explícita não se converte em dano comprovado");
+ assert(vitraDescricaoDanosCampo("Danos de lagartas")==="danos por lagartas","Dano confirmado deve ser explicado");
+ assert(vitraDescricaoDanosCampo("Danos por lagartas nos cachos")==="danos por lagartas","Evitar duplicação da expressão");
+ assert(vitraDescricaoDanosCampo("Bagas duras e mocadas")==="Bagas duras e mocadas","Não reescrever defeitos que já estão claros");
+ const noteOnly=renderDamagePanel("Danos por lagartas e cigarrinha em grande quantidade. Os percentuais podem variar devido aos danos de lagartas e à cigarrinha.");
+ assert(!noteOnly.includes("field-harvest-impact")&&noteOnly.includes("danos por lagartas e possíveis danos por cigarrinha nos cachos"),"Distinguir lesão comprovada e risco de dano; não acionar pré-limpeza");
+ const explicitMosca=renderDamagePanel("Danos por mosca-da-fruta em quantidade moderada. Os percentuais podem variar devido aos danos por mosca-da-fruta.");
+ const em=explicitMosca.split('class="field-harvest-impact"')[1].split("</section>")[0];
+ assert((em.match(/mosca-da-fruta/gi)||[]).length===1&&/cachos afetados por mosca-da-fruta/i.test(em),"Danos de mosca não se repetem no resumo");
+
  const oi=renderDamagePanel("Bagas duras em grande quantidade; podridão em quantidade moderada. O potencial de exportação pode variar devido às bagas duras.");
  const oiOp=oi.split('class="field-harvest-impact"')[1].split("</section>")[0];
  assert(oiOp.includes("Bagas duras (também podem alterar o potencial de exportação); podridão")&&!oiOp.includes("field-harvest-notes"),"Uma causa de variação não atribuída indevidamente às outras");
