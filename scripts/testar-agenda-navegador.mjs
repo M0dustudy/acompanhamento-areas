@@ -226,10 +226,16 @@ try{
  });
  const clearPanel=page.locator(".field-column [data-field-damage-panel]");
  assert.match(await clearPanel.locator('[data-occurrence="grande"]').innerText(),/Cachos afetados por cigarrinha e lagartas/);
- assert.equal(await clearPanel.locator(".field-harvest-text").innerText(),"Bagas duras, podridão e cachos enganchados podem dificultar a colheita, e os percentuais podem variar até lá em razão dos dois primeiros problemas e de possíveis danos por cigarrinha e lagartas nos cachos, além de manchas da Arra.");
+ assert.equal(await clearPanel.locator(".field-harvest-text").innerText(),"Bagas duras, podridão e cachos enganchados podem dificultar o processo. Até a data da colheita, os percentuais de classificação podem variar devido aos danos observados.");
  assert.equal(await clearPanel.locator(".field-harvest-impact p").count(),1,"Um único parágrafo sem separação entre os efeitos");
  assert.equal(await clearPanel.locator(".field-harvest-impact").count(),1,"Manter síntese operacional única");
- console.log("FIELD_CLARITY_104A_360 "+(await clearPanel.screenshot({type:"jpeg",quality:70})).toString("base64"));
+ for(const width of [320,360,412,768,1366]){
+  await page.setViewportSize({width,height:900});
+  const layout=await clearPanel.locator(".field-harvest-text").evaluate(p=>({align:getComputedStyle(p).textAlign,last:getComputedStyle(p).textAlignLast,whiteSpace:getComputedStyle(p).whiteSpace,breaks:p.querySelectorAll("br").length,overflow:p.scrollWidth>p.clientWidth+2,manual:/[\r\n]/.test(p.textContent)}));
+  assert.deepEqual(layout,{align:"justify",last:"start",whiteSpace:"normal",breaks:0,overflow:false,manual:false},"Texto justificado, sem quebra manual ou overflow: "+width);
+  if(width===360||width===1366)console.log("FIELD_STANDARD_104A_"+width+" "+(await clearPanel.screenshot({type:"jpeg",quality:70})).toString("base64"));
+ }
+ await page.setViewportSize({width:360,height:900});
  await page.evaluate(()=>showHome());assert.equal(await page.locator(".home-welcome").isVisible(),true);
  await page.locator(".vag-kpi").click();await page.locator(".vag-row").first().waitFor();
  await checkDashboard(page,412,{active:true,snapshot:true});
