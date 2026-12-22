@@ -64,6 +64,28 @@ try{
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),0);
  assert.equal(pdfRequests,0,'Nenhum PDF deve ser pré-baixado');
 
+ // Valida a geometria do painel inicial em todas as larguras antes da auditoria mais demorada.
+ const homeIconFailures=[];
+ for(const width of [320,360,390,412,768,1024,1280,1366,1920]){
+  await page.setViewportSize({width,height:900});
+  const failures=await page.evaluate(()=>{
+   // Os oito símbolos têm o mesmo tamanho e recuo de cada botão, independentemente do título.
+   const failures=[];
+   const tiles=[...document.querySelectorAll('#vitraKpis > .vitra-kpi:not([hidden])')].filter(el=>el.getClientRects().length);
+   const symbolBoxes=tiles.map(tile=>{const icon=tile.querySelector('.kpi-icon'),label=tile.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label'),box=tile.getBoundingClientRect(),glyph=icon?.getBoundingClientRect(),title=label?.getBoundingClientRect();return {key:tile.dataset.section,offset:glyph?glyph.left-box.left:NaN,width:glyph?.width,height:glyph?.height,overlap:!glyph||!title||title.left<glyph.right-1,labelWidth:label?.clientWidth,labelScroll:label?.scrollWidth,clipped:!label||label.scrollWidth>label.clientWidth+2||title.right>box.right+1};});
+   if(symbolBoxes.length!==8)failures.push('Início: oito botões esperados para conta mestre');
+   const ref=symbolBoxes[0];
+   for(const b of symbolBoxes){if(!Number.isFinite(b.offset)||Math.abs(b.offset-ref.offset)>1||Math.abs(b.width-ref.width)>1||Math.abs(b.height-ref.height)>1||Math.abs(b.width-b.height)>1||b.overlap||b.clipped)failures.push('Início: ícone/rótulo desalinhado '+b.key+' '+JSON.stringify(b));}
+
+   return failures;
+  });
+  homeIconFailures.push(...failures.map(x=>`${width}px: ${x}`));
+ }
+ assert.deepEqual(homeIconFailures,[],'Ícones do início: alinhamento e legibilidade em nove larguras');
+ console.log('PASSOU: recuo, tamanho e legibilidade dos oito ícones em nove larguras.');
+ await page.setViewportSize({width:412,height:850});
+
+
  // Auditoria responsiva da titulação premium, usando os registros reais e sem mutar dados.
  const premiumSource=readFileSync('vitra-areas.js','utf8').includes('VITRA_TITULACAO_PREMIUM_BEGIN');
  if(premiumSource){
@@ -287,6 +309,25 @@ try{
     const surface=getComputedStyle(signature);
     if(signatureText.textContent.trim()!=="Qualidade em sua essência."||surface.backgroundImage!=="none"||surface.backgroundColor!=="rgba(0, 0, 0, 0)")failures.push("Assinatura incorreta ou destacada");
    }
+   // Verifica as classes e o marcador de atraso em todos os botões do acompanhamento.
+   ps("acomp");
+   const palette={"brix-sem":"rgb(243, 246, 244)","brix-branca-baixo":"rgb(199, 234, 210)","brix-branca-alto":"rgb(244, 213, 138)","brix-cor-baixo":"rgb(244, 214, 220)","brix-cor-alto":"rgb(217, 208, 238)"};
+   // Ambas as cores de uva tinta são suaves, diferentes e compartilham a paleta da legenda.
+   const luminance=rgb=>{const vals=rgb.match(/\d+(?:\.\d+)?/g).slice(0,3).map(n=>{const k=Number(n)/255;return k<=0.04045?k/12.92:Math.pow((k+0.055)/1.055,2.4)});return .2126*vals[0]+.7152*vals[1]+.0722*vals[2]};
+   for(const cls of ["brix-cor-baixo","brix-cor-alto"]){
+    const swatch=document.querySelector(".brix-legend .brix-dot."+cls);
+    const sample=document.createElement("button");sample.className="vitra-area-mini "+cls;sample.innerHTML="<strong>304B</strong>";
+    document.querySelector(".vitra-area-overview").appendChild(sample);
+    const bg=getComputedStyle(sample).backgroundColor,ink=getComputedStyle(sample.firstElementChild).getPropertyValue("-webkit-text-fill-color")||getComputedStyle(sample.firstElementChild).color;
+    if(!swatch||getComputedStyle(swatch).backgroundColor!==palette[cls]||bg!==palette[cls]||ink!=="rgb(32, 40, 32)"||(luminance(bg)+.05)/(luminance(ink)+.05)<4.5)failures.push("Paleta ou contraste de "+cls);
+    sample.remove();
+   }
+   for(const code of groups.acomp){
+    const button=document.querySelector('[data-preview-area="'+code+'"]'),brix=areaBrixPreview(code),late=Boolean(atrasoParaStatus(A[code],"acomp"));
+    if(!button||!button.classList.contains(brix.cls)||button.classList.contains("overdue-forecast")!==late||getComputedStyle(button).backgroundColor!==palette[brix.cls])failures.push(code+" indicador de cor ou atraso incorreto");
+    if(button&&late&&getComputedStyle(button,"::after").backgroundColor!=="rgb(182, 109, 21)")failures.push(code+" marcador laranja incorreto");
+    if(code==="304B"&&brix.data==="21/12/2026"&&A[code].t.some(t=>t[0]==="21/12/2026"&&t[1].includes("Negra: Brix 17,80")&&t[1].includes("Vermelha: Brix 16,40"))&&brix.cls!=="brix-cor-alto")failures.push("304B: as duas condições acima de 16 exigem cor lilás");
+   }
    for(const [status,codes] of Object.entries(groups)){
     ps(status);
     for(const code of codes){
@@ -359,6 +400,11 @@ try{
  assert.equal(await page.evaluate(()=>!!localStorage.getItem("vitra_access_device_session_v1")),true,"Sessão persistente ausente após fechar o aplicativo");
  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('va-locked')),false);
  assert.equal(await page.evaluate(code=>groups.colh.includes(code)&&!groups.acomp.includes(code),moveCode),true,"Movimentação sincronizada deve ser restaurada offline");
+ await page.locator('.vip-kpi').tap();await page.locator('.vip-card').waitFor();
+ await page.locator('[data-perf-period=day]').click();await page.locator('.vip-card input[type=date]').fill('2026-12-18');
+ assert.equal(await page.locator('[data-vip-total]').innerText(),'33');assert((await page.locator('.vip-heading p').innerText()).includes('offline'));
+ await page.locator('.vip-details>summary').click();assert.equal(await page.locator('.vip-approved strong').innerText(),'16');
+ await page.locator('.vip-back').tap();assert.equal(pdfRequests,1,"Índices não devem baixar PDFs");
  await page.locator('.vag-kpi').tap();await page.locator('.vag-snapshot').waitFor({timeout:7000});
  assert.equal(await page.locator('.vag-stage-21 .vag-task:disabled[aria-checked=true]').count(),1);
  assert.equal(await page.locator('.vag-perm-toggle,.vag-task:enabled').count(),0);

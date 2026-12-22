@@ -14,11 +14,47 @@ const result=new Function("document","window","requestAnimationFrame",source+"\n
 console.log(JSON.stringify(result,null,2));
 function audit(){
  const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+ // A cor do Brix não depende da data de colheita; sem predominância, só quando todas as condições concordam.
+ const high="Negra: Brix 17,80 · Acidez 0,564|Vermelha: Brix 16,40 · Acidez 0,634";
+ const checkBrix=(variedade,resumo,obs,expected,msg,campo)=>assert(vitraClassificarBrix(variedade,resumo,obs,campo).cls===expected,msg);
+ checkBrix("BRS Vitória",high,"Quantidade mediana de cachos com desuniformidade na coloração.","brix-cor-alto","304B: ambas as colorações ≥16 sem predominância explícita");
+ checkBrix("BRS Vitória","Negra: Brix 18|Vermelha: Brix 15,99","","brix-sem","Sem predominância e valores separados pelo limite: neutro");
+ checkBrix("BRS Vitória","Negra: Brix 15,99|Vermelha: Brix 15,20","","brix-cor-baixo","Ambas abaixo de 16: rosa");
+ checkBrix("BRS Vitória","Negra: Brix 16|Vermelha: Brix 16","","brix-cor-alto","Limite 16 inclusivo");
+ checkBrix("BRS Vitória","Negra: Brix 18|Vermelha: Brix 15|Predominância: cachos vermelhos.","","brix-cor-baixo","Predominância explícita supera a outra coloração");
+ checkBrix("BRS Vitória","Negra: Brix 16|Vermelha: Brix 15","Predominância de cachos negros.","brix-cor-alto","Predominância registrada na fonte");
+ checkBrix("Arra 15","Madura: Brix 19|Verde: Brix 14,99|Predominância: cachos verdes.","","brix-branca-baixo","Branca: predominante abaixo de 15 sem usar a média madura");
+ checkBrix("Arra 15","Madura: Brix 15|Verde: Brix 15","","brix-branca-alto","Branca: limite 15 inclusivo em todas as condições");
+ checkBrix("Sugar Crisp","Âmbar: Brix 15,10|Verde: Brix 14|Predominância: âmbar.","","brix-branca-alto","Reconhecer âmbar, sem trocar pela condição verde");
+ checkBrix("Arra 15","Madura: Brix 19|Predominância: verde.","","brix-sem","Não substituir medição predominante ausente");
+ checkBrix("BRS Vitória","Negra: Brix 18","","brix-sem","Uma condição sem predominância não representa todas");
+ checkBrix("BRS Vitória","Negra: Brix 18|Vermelha: Brix 17|Ruas em colheita: Brix 14","","brix-sem","Não ignorar Brix de grupo desconhecido para aprovar");
+ checkBrix("BRS Vitória","Negra: Brix 17|Negra: Brix 15|Vermelha: Brix 18","","brix-sem","Não classificar medidas conflitantes");
+ checkBrix("Variedade desconhecida",high,"","brix-sem","Não presumir referência de variedade");
+ checkBrix("BRS Vitória","","","brix-cor-baixo","Cobertura de campo usa o limite da variedade",[[1,"", "16"],[2,"","15,99"]]);
+ assert(atrasoParaStatus({originalHarvestDate:"21/12/2026"},"acomp",new Date(2026,11,22))?.dias===1,"Atraso de um dia independente da classe de Brix");
+ assert(!atrasoParaStatus({originalHarvestDate:"21/12/2026"},"acomp",new Date(2026,11,21)),"Sem atraso no próprio dia previsto");
+ for(const code of Object.keys(A)){
+  const q=areaBrixPreview(code),ultima=titulacoesOrdenadas(A[code]).find(x=>dataTitulacao(x[0])>=0);
+  assert(q.data===ultima?.[0],code+" indicador deve usar a última titulação do ciclo ativo");
+  assert(["brix-sem","brix-branca-baixo","brix-branca-alto","brix-cor-baixo","brix-cor-alto"].includes(q.cls),code+" classe de Brix inválida");
+  if(!ultima)assert(q.cls==="brix-sem",code+" sem titulação não pode receber cor");
+ }
+
  assert(campoPrazoCalendario("19/11/2026","07/12/2026")===21,"Calendário 21 dias");
  assert(campoPrazoCalendario("24/11/2026","07/12/2026")===14,"Calendário 14 dias");
  assert(campoPrazoCalendario("01/12/2026","07/12/2026")===7,"Calendário 07 dias");
  assert(campoPlano({c:[["21 dias"],["07 dias"]]}).slots[1].index===-14,"Lacuna de 14 dias");
  assert(campoPlano({c:[["21 dias"],["21 dias"]]}).extra.length===1,"Duplicidade visível de etapa");
+ const revisit={originalHarvestDate:"07/12/2026",f:"28/12/2026",c:[["07 dias · 04/12/2026"],["07 dias · 09/12/2026"],["14 dias · 16/12/2026"]]};
+ const rp=campoPlano(revisit);
+ assert(rp.slots[0].index===-21&&rp.slots[1].index===-14&&rp.slots[2].index===0,"Primeira avaliação real de 07 dias sem etapas fictícias");
+ assert(rp.extra.length===2&&rp.extra.every(x=>x.reavaliacao),"Após 07 dias, reavaliação mesmo com nova previsão");
+ assert(campoTabs("TESTE",revisit,2).includes("Reavaliação · 09/12/2026")&&campoTabs("TESTE",revisit,2).includes("Reavaliação · 16/12/2026"),"Rótulo e data da reavaliação");
+ assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["Reavaliação · 24/11/2026"]]}).extra[0].reavaliacao,"Reavaliação explícita preservada");
+ assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 09/12/2026"]]}).extra[0].reavaliacao,"Primeira avaliação após janela original de 07 dias");
+ assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 01/12/2026"],["07 dias · 04/12/2026"]]}).extra[0].reavaliacao,"Nova avaliação após etapa de 07 dias na mesma semana");
+
  // Pré-limpeza: exige ocorrência positiva de defeito estrutural/removível, não mera estética.
  assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos.").length===4,"Danos de limpeza confirmados");
  assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas.").length===2,"Enumeração de bagas com dano");
@@ -59,6 +95,7 @@ function audit(){
    assert(count===(slot.index>=0?1:0),code+" etapa fictícia, omitida ou repetida: "+slot.stage);
    if(slot.index>=0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="'+slot.index+'"'),code+" etapa vinculada ao índice incorreto");
   }
+  for(const x of plan.extra.filter(x=>x.reavaliacao))assert(markup.includes('data-field-reevaluation="'+x.index+'"'),code+" reavaliação não está visível");
   assert(!/Aguardando substituição|Avaliação retirada para correção|Avaliação prevista para a semana correspondente/i.test(markup),code+" aviso de etapa ausente indevidamente exibido");
 
   assert(!/class="vitra-cycle-header"/.test(markup),code+" cabeçalho de ciclo não pode deslocar os painéis");

@@ -95,7 +95,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  await page.waitForFunction(()=>{const brand=document.querySelector(".sidebar-logo"),account=document.querySelector(".va-account");const host=document.querySelector(innerWidth>900?".vitra-desktop-header":".vitra-sidebar");return !!host&&brand?.parentNode===host&&account?.parentNode===host});
  const result=await page.locator("#vitraKpis").evaluate(root=>{
   const b=root.getBoundingClientRect(),visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
-  const items=visible.filter(el=>!el.classList.contains("vag-kpi"));
+  const items=visible.filter(el=>!el.classList.contains("vag-kpi")&&!el.classList.contains("vip-kpi"));
   const tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span");
   const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
   const css=e=>getComputedStyle(e);
@@ -105,9 +105,10 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   const geometry=items.map(e=>{
    const name=e.querySelector("small"),icon=e.querySelector(".kpi-icon"),value=e.querySelector("strong"),unit=value.nextElementSibling;
    const [n,i,v,u]=[name,icon,value,unit].map(rect);
-   return {id:e.dataset.section,h:box(e).height,headerDelta:Math.abs(center(e)-(i.left+n.right)/2),metricDelta:Math.abs(center(e)-(v.left+u.right)/2),
-     inline:i.right<=n.left&&i.bottom>=n.top&&i.top<=n.bottom,vBelow:Math.max(i.bottom,n.bottom)<=v.top+1&&v.right<=u.left,
-     labelFits:name.scrollWidth<=name.clientWidth+1&&n.right<=box(e).right-1&&i.left>=box(e).left+1,color:css(name).webkitTextFillColor,unit:unit.textContent,count:value.textContent};
+   return {id:e.dataset.section,h:box(e).height,headerDelta:Math.abs(center(e)-(i.left+n.right)/2),metricDelta:Math.max(Math.abs(center(name)-center(value)),Math.abs(center(name)-center(unit))),
+     top:box(e).top,iconInset:i.left-box(e).left,iconY:(i.top+i.bottom)/2,nameY:(n.top+n.bottom)/2,valueY:(v.top+v.bottom)/2,unitY:(u.top+u.bottom)/2,
+     inline:i.right<=n.left&&i.bottom>=n.top&&i.top<=n.bottom,vBelow:Math.max(i.bottom,n.bottom)<=v.top+1&&v.bottom<=u.top+1,
+     labelFits:[name,value,unit].every(x=>x.scrollWidth<=x.clientWidth+1&&box(x).left>=box(e).left+1&&box(x).right<=box(e).right-1)&&u.bottom<=box(e).bottom-1&&i.left>=box(e).left+1,color:css(name).webkitTextFillColor,unit:unit.textContent,count:value.textContent};
   });
   const bg=css(innerWidth<=900?sidebar:header).backgroundImage;
   const open=!!welcome;
@@ -127,12 +128,13 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  assert(cards.every(({count,unit})=>Number(count)===1?(unit==="área"||unit==="avaliação"):(unit==="áreas"||unit==="avaliações")),"Concordância dos indicadores");
  assert(Math.max(...heights)-Math.min(...heights)<2,"Altura irregular "+info);
  assert(cards.every(c=>c.headerDelta<2&&c.metricDelta<2&&c.inline&&c.vBelow&&c.labelFits),"Geometria dos cartões "+info);
+ assert(cards.every(c=>Math.abs(c.iconInset-cards[0].iconInset)<1&&cards.filter(k=>Math.abs(k.top-c.top)<1).every(k=>["iconY","nameY","valueY","unitY"].every(key=>Math.abs(k[key]-c[key])<2))),"Eixos entre cartões da mesma linha "+info);
  assert(result.tileDelta<2&&result.tileSubDelta<2&&result.fullWidth&&result.tileHeight<=75,"Calendário compacto "+info);
  assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(cards.every(c=>c.color==="rgb(49, 86, 71)"),"Contraste dos rótulos");
  assert(result.header&&result.desktopIdentity&&result.mobileIdentity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e fundo "+info);
  if(!active){
   assert(result.welcome>=44&&result.welcome<=58&&result.welcomeFits,"Faixa inferior "+info);
-  assert.equal(result.welcomeText,"Qualidade em cada etapa");
+  assert.equal(result.welcomeText,"Qualidade em sua essência.");
  }
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
  if(snapshot){const jpg=active?await page.locator("#vitraKpis").screenshot({type:"jpeg",quality:45}):await page.screenshot({clip:{x:0,y:0,width,height:width>900?780:620},type:"jpeg",quality:68});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
@@ -312,6 +314,11 @@ try{
  // A WebView reabre o HTML montado do próprio armazenamento, com o navegador sem rede.
  await handset.ctx.route(origin+"/native-snapshot",r=>r.fulfill({contentType:"text/html; charset=utf-8",body:assemble(nativeFiles)}));
  await device.reload();
+ await device.locator(".vip-kpi").tap({timeout:8000});await device.locator(".vip-card").waitFor();
+ await device.locator("[data-perf-period=day]").click();await device.locator(".vip-card input[type=date]").fill("2026-12-18");
+ assert.equal(await device.locator("[data-vip-total]").innerText(),"33");
+ assert((await device.locator(".vip-heading p").innerText()).includes("offline"));
+ await device.locator(".vip-back").tap();
  await device.locator(".vag-kpi").tap({timeout:8000});
  await device.locator(".vag-snapshot").waitFor({timeout:8000});
  assert.equal(await device.locator("#vag-week").inputValue(),base);
@@ -359,7 +366,7 @@ try{
  await expired.page.clock.setFixedTime(new Date("2026-12-25T10:10:01Z"));
  await expired.page.evaluate(()=>window.dispatchEvent(new Event("focus")));
  await expired.page.waitForFunction(()=>document.documentElement.classList.contains("va-locked"));
- assert.equal(await expired.page.locator(".vag-kpi,.vag-row").count(),0);
+ assert.equal(await expired.page.locator(".vag-kpi,.vag-row,.vip-kpi,.vip-card,.vip-nav").count(),0);
  assert.deepEqual(expired.errors,[]);await expired.ctx.close();
  console.log("PASSOU: consulta offline no HTML do APK, reabertura, virada de segunda no Recife, reconexão, falha 503, saída, revogação e validade.");
 }finally{await browser.close();server.close();}

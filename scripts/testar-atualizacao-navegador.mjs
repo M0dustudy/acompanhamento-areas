@@ -35,4 +35,5 @@ try{
  console.log("PASSOU: HTML antigo na primeira abertura, atualização manual, falha de rede sem perda de dados.");
 }finally{await browser.close();server.close()}
 
+await import('./testar-desempenho-navegador.mjs');
 await import('./testar-agenda-navegador.mjs');
