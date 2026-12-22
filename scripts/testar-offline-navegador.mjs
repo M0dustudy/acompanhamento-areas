@@ -309,6 +309,15 @@ try{
     const surface=getComputedStyle(signature);
     if(signatureText.textContent.trim()!=="Qualidade em sua essência."||surface.backgroundImage!=="none"||surface.backgroundColor!=="rgba(0, 0, 0, 0)")failures.push("Assinatura incorreta ou destacada");
    }
+   // Verifica as classes e o marcador de atraso em todos os botões do acompanhamento.
+   ps("acomp");
+   const palette={"brix-sem":"rgb(243, 246, 244)","brix-branca-baixo":"rgb(199, 234, 210)","brix-branca-alto":"rgb(244, 213, 138)","brix-cor-baixo":"rgb(244, 203, 214)","brix-cor-alto":"rgb(119, 42, 72)"};
+   for(const code of groups.acomp){
+    const button=document.querySelector('[data-preview-area="'+code+'"]'),brix=areaBrixPreview(code),late=Boolean(atrasoParaStatus(A[code],"acomp"));
+    if(!button||!button.classList.contains(brix.cls)||button.classList.contains("overdue-forecast")!==late||getComputedStyle(button).backgroundColor!==palette[brix.cls])failures.push(code+" indicador de cor ou atraso incorreto");
+    if(button&&late&&getComputedStyle(button,"::after").backgroundColor!=="rgb(182, 109, 21)")failures.push(code+" marcador laranja incorreto");
+    if(code==="304B"&&brix.data==="21/12/2026"&&brix.cls!=="brix-cor-alto")failures.push("304B: as duas condições acima de 16 exigem cor bordô");
+   }
    for(const [status,codes] of Object.entries(groups)){
     ps(status);
     for(const code of codes){
