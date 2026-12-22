@@ -55,25 +55,38 @@ function audit(){
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 09/12/2026"]]}).extra[0].reavaliacao,"Primeira avaliação após janela original de 07 dias");
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 01/12/2026"],["07 dias · 04/12/2026"]]}).extra[0].reavaliacao,"Nova avaliação após etapa de 07 dias na mesma semana");
 
- // Pré-limpeza: exige ocorrência positiva de defeito estrutural/removível, não mera estética.
- assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos.").length===4,"Danos de limpeza confirmados");
- assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas.").length===2,"Enumeração de bagas com dano");
- assert(vitraDanosLimpeza("Sem podridão, mosca-da-fruta e bagas duras.").length===0,"Não sinalizar danos negados");
- assert(vitraDanosLimpeza("Suspeita de mosca-da-fruta. Bagas duras não observadas.").length===0,"Não sinalizar hipótese/ausência");
+ // Pré-limpeza: quantidade de cachos afetados, não gravidade do defeito.
+ for(const damage of ["Podridão","Bagas duras","Mosca-da-fruta","Glomerela","Glomerella","Toquinhos","Bagas rachadas","Bagas rompidas","Bagas aguadas"]){
+  for(const quantity of ["em grande quantidade","em quantidade elevada","em quantidade moderada"])assert(vitraOrientacaoLimpeza(damage+" "+quantity+".").status==="necessária",damage+" "+quantity);
+  for(const quantity of ["em pequena quantidade","em quantidade mínima","em menor quantidade","", "em quantidade representativa"])assert(!vitraOrientacaoLimpeza(damage+" "+quantity+".").status,"Não ativar sem quantidade suficiente: "+damage+" "+quantity);
+ }
+ assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos em grande quantidade.").length===4,"Enumeração de danos confirmados");
+ assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas em quantidade moderada.").length===2,"Enumeração de bagas com dano");
+ assert(vitraDanosLimpeza("Sem podridão, mosca-da-fruta e bagas duras em grande quantidade.").length===0,"Não sinalizar danos negados");
+ assert(vitraDanosLimpeza("Suspeita de mosca-da-fruta em grande quantidade. Bagas duras não observadas.").length===0,"Não sinalizar hipótese/ausência");
  assert(!vitraOrientacaoLimpeza("Desuniformidade de tamanho e cor em grande quantidade; cigarrinha, cicatrizes, cachos ralos e enganchados.").status,"Não sinalizar dano visual");
+ assert(!vitraOrientacaoLimpeza("Cicatrizes em grande quantidade; mosca-da-fruta em quantidade mínima.").status,"Quantidade não transborda entre grupos");
+ assert(!vitraOrientacaoLimpeza("Cicatrizes em grande quantidade e podridão em pequena quantidade.").status,"Separar quantidades por conjunção");
+ assert(!vitraOrientacaoLimpeza("Cicatrizes em quantidade moderada, presença de bagas mocadas e podridão em pequena quantidade.").status,"Separar quantidades por vírgula");
+ assert(vitraOrientacaoLimpeza("Foi observada uma quantidade moderada de cachos com danos por glomerela.").status==="necessária","Quantidade antes da ocorrência");
+ assert(!vitraOrientacaoLimpeza("Os percentuais podem variar devido à podridão em grande quantidade.").status,"Observação de impacto não é contagem observada");
  assert(!vitraOrientacaoLimpeza("Cachos translúcidos em quantidade moderada.").status,"Translucidez isolada não é pré-limpeza");
  assert(vitraOrientacaoLimpeza("Cachos translúcidos em grande quantidade.").selection&&!vitraOrientacaoLimpeza("Cachos translúcidos em grande quantidade.").status,"Separar seleção por translucidez");
- assert(vitraOrientacaoLimpeza("Podridão em pequena quantidade.").status==="indicada","Remoção localizada de podridão");
- assert(vitraOrientacaoLimpeza("Podridão. Pré-limpeza dispensada.").conflict,"Preservar orientação registrada e divergência");
- assert(vitraOrientacaoLimpeza("Pré-limpeza necessária.").status==="necessária","Preservar orientação explícita");
+ assert(vitraOrientacaoLimpeza("Podridão em quantidade moderada. Pré-limpeza dispensada.").conflict,"Critério atual prevalece; preservar divergência do laudo");
+ assert(!vitraOrientacaoLimpeza("Pré-limpeza necessária.").status&&vitraOrientacaoLimpeza("Pré-limpeza necessária.").conflict,"Orientação antiga não autoriza alerta automático");
+ const pDamage=vitraClassificarOcorrencias("Cigarrinha, podridão e bagas duras em grande quantidade; cachos enganchados em quantidade moderada, podendo dificultar a colheita; mosca-da-fruta em quantidade mínima. Os percentuais podem variar. Pré-limpeza necessária.");
+ assert(pDamage.groups.grande[0]==="Cigarrinha, podridão e bagas duras"&&pDamage.groups.moderada[0]==="cachos enganchados"&&pDamage.groups.minima[0]==="mosca-da-fruta"&&pDamage.impacts.length===2,"Agrupamento explícito sem perder observações");
  assert(campoFmt("Campesita 60% · Extra A 25% · Extra 15% · Potencial Geral de Exportação 70% (60% Campesita + 10% Extra A)").includes('class="vq-classification"'),"Campo visual unificado");
  assert(renderRecepcaoClassificacao("Extra A 50% · Extra 50%","").includes('class="vq-classification"'),"Recepção visual unificada");
  assert(renderQualityPercentages([{label:"Extra",value:"33,5%"}],"teste").includes("33,5%"),"Preservar percentual original");
- const allDamage="Podridão, cicatrizes, desuniformidade, danos de cigarrinha, cachos ralos, toquinhos.";
+ const allDamage="Podridão, cicatrizes, desuniformidade, danos de cigarrinha, cachos ralos, toquinhos em quantidade moderada.";
  const fieldDamage=renderDamagePanel(allDamage,null,null,"campo"),receptionDamage=renderDamagePanel(allDamage,null,null,"recepcao");
- assert(fieldDamage.includes('class="prob campodanos"')&&fieldDamage.includes(allDamage)&&fieldDamage.includes("Pré-limpeza recomendada"),"Danos integrais e alerta compacto de campo");
+ assert(fieldDamage.includes('class="prob campodanos"')&&fieldDamage.includes("Quantidade de cachos afetados por cada problema")&&fieldDamage.includes("Podridão, cicatrizes, desuniformidade, danos de cigarrinha, cachos ralos, toquinhos")&&fieldDamage.includes("Pré-limpeza necessária"),"Danos integrais, quantidade e alerta compacto de campo");
+ assert(!fieldDamage.includes('data-occurrence="grande"')&&!fieldDamage.includes('data-occurrence="minima"'),"Ocultar grupos vazios");
  assert(receptionDamage.includes(allDamage)&&!receptionDamage.includes("field-preclean-indication"),"Recepção descreve danos sem alerta de pré-colheita");
  assert(!fieldDamage.includes("vq-defect-tags")&&!fieldDamage.includes("Separar bagas afetadas"),"Não duplicar danos ou instruções");
+ const oldNote=renderDamagePanel("Podridão em quantidade mínima. Pré-limpeza necessária.");
+ assert(!oldNote.includes("field-preclean-indication")&&oldNote.includes("Conferir orientação do laudo")&&oldNote.includes("Pré-limpeza necessária"),"Preservar orientação original sem acionamento");
  const total={areas:0,campo:0,titulacao:0,recepcao:0,estoque:0,externa:0,medicoesPorRua:0,pendencias:[]};
  const assigned=Object.values(groups).flat();
  assert(assigned.length===new Set(assigned).size,"Área duplicada nos blocos");
