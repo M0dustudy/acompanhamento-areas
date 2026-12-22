@@ -46,6 +46,15 @@ function audit(){
  assert(campoPrazoCalendario("01/12/2026","07/12/2026")===7,"Calendário 07 dias");
  assert(campoPlano({c:[["21 dias"],["07 dias"]]}).slots[1].index===-14,"Lacuna de 14 dias");
  assert(campoPlano({c:[["21 dias"],["21 dias"]]}).extra.length===1,"Duplicidade visível de etapa");
+ const revisit={originalHarvestDate:"07/12/2026",f:"28/12/2026",c:[["07 dias · 04/12/2026"],["07 dias · 09/12/2026"],["14 dias · 16/12/2026"]]};
+ const rp=campoPlano(revisit);
+ assert(rp.slots[0].index===-21&&rp.slots[1].index===-14&&rp.slots[2].index===0,"Primeira avaliação real de 07 dias sem etapas fictícias");
+ assert(rp.extra.length===2&&rp.extra.every(x=>x.reavaliacao),"Após 07 dias, reavaliação mesmo com nova previsão");
+ assert(campoTabs("TESTE",revisit,2).includes("Reavaliação · 09/12/2026")&&campoTabs("TESTE",revisit,2).includes("Reavaliação · 16/12/2026"),"Rótulo e data da reavaliação");
+ assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["Reavaliação · 24/11/2026"]]}).extra[0].reavaliacao,"Reavaliação explícita preservada");
+ assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 09/12/2026"]]}).extra[0].reavaliacao,"Primeira avaliação após janela original de 07 dias");
+ assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 01/12/2026"],["07 dias · 04/12/2026"]]}).extra[0].reavaliacao,"Nova avaliação após etapa de 07 dias na mesma semana");
+
  // Pré-limpeza: exige ocorrência positiva de defeito estrutural/removível, não mera estética.
  assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos.").length===4,"Danos de limpeza confirmados");
  assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas.").length===2,"Enumeração de bagas com dano");
@@ -86,6 +95,7 @@ function audit(){
    assert(count===(slot.index>=0?1:0),code+" etapa fictícia, omitida ou repetida: "+slot.stage);
    if(slot.index>=0)assert(markup.includes('data-field-stage="'+slot.stage+'" data-field-index="'+slot.index+'"'),code+" etapa vinculada ao índice incorreto");
   }
+  for(const x of plan.extra.filter(x=>x.reavaliacao))assert(markup.includes('data-field-reevaluation="'+x.index+'"'),code+" reavaliação não está visível");
   assert(!/Aguardando substituição|Avaliação retirada para correção|Avaliação prevista para a semana correspondente/i.test(markup),code+" aviso de etapa ausente indevidamente exibido");
 
   assert(!/class="vitra-cycle-header"/.test(markup),code+" cabeçalho de ciclo não pode deslocar os painéis");
