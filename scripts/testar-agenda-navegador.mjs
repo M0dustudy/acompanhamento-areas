@@ -154,7 +154,7 @@ try{
  assert(await page.locator("#panel .vag-module").isVisible(),"Calendário acessível pela lateral");
  await page.evaluate(()=>showHome());
  await page.keyboard.press("Escape");
- await page.evaluate(()=>{ps("colh");ar="207B";latest();render();});
+ await page.evaluate(()=>{const code="207B",section=Object.keys(groups).find(k=>groups[k].includes(code));if(!section)throw Error("Área 207B ausente");ps(section);pa(code);});
  assert.equal(await page.locator("#vitraKpis").isVisible(),false);
  const cards=await page.locator("#selectedArea .area-information").evaluate(info=>{
   const box=k=>info.querySelector(k).getBoundingClientRect();
