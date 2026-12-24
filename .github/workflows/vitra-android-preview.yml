@@ -84,14 +84,16 @@ jobs:
         run: |
           node prepare.mjs
           npx cap sync android
+          cp native/*.java android/app/src/main/java/br/com/vitra/qualidade/teste/
           node icon.mjs
 
       - name: Definir código de versão para atualização do aplicativo existente
         working-directory: android-app
         run: |
           grep -q "versionCode 1" android/app/build.gradle || { echo "Código Android inesperado"; exit 1; }
-          sed -i 's/versionCode 1/versionCode 5/' android/app/build.gradle
-          grep "versionCode 5" android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 6/' android/app/build.gradle
+          grep "versionCode 6" android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "6.0"/' android/app/build.gradle
 
       - name: Testar APK webview em navegador
         working-directory: android-app
