@@ -40,11 +40,11 @@ try{
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'entry.png'});
  await dialog.locator('[data-act=next]').click();assert.match(await dialog.locator('.vf-result').innerText(),/2,00%/);assert.equal(await dialog.locator('.vf-summary-line').count(),2);
  assert.equal((await dialog.innerText()).split('Cumbuca 500 g').length-1,1);
- assert.match(await dialog.innerText(),/Extra A/);
+ assert.match(await dialog.innerText(),/Extra A/);assert.equal((await dialog.innerText()).split('Campesita').length-1,1);assert.match(await dialog.innerText(),/Padrão:/);
  assert.equal(await dialog.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);assert.doesNotMatch(await dialog.innerText(),/Linha 2/);
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report.png'});
  await dialog.locator('[data-act=copy]').click();assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Linha 3/);assert.doesNotMatch(await page.evaluate(()=>navigator.clipboard.readText()),/Linha 2/);
- const copied=await page.evaluate(()=>navigator.clipboard.readText());assert.equal(copied.split('Cumbuca 500 g').length-1,1);assert.match(copied,/Extra A/);assert.match(copied,/Média de degrana: 2,00%/);
+ const copied=await page.evaluate(()=>navigator.clipboard.readText());assert.equal(copied.split('Cumbuca 500 g').length-1,1);assert.match(copied,/Extra A/);assert.equal(copied.split('Campesita').length-1,1);assert.match(copied,/Padrão:/);assert.match(copied,/Média de degrana: 2,00%/);
  const [download]=await Promise.all([page.waitForEvent('download'),dialog.locator('[data-act=pdf]').click()]);await download.saveAs('teste-degrana.pdf');
  await page.setViewportSize({width:1366,height:900});await dialog.waitFor({state:'detached'});assert.equal(await page.locator('#va-mobile-forms').isVisible(),false);
  await c.close();
