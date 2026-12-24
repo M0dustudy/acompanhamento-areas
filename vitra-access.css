@@ -1309,6 +1309,130 @@ html.va-no-reception .reception-column{display:none!important}
 #va-management-modal.vf-dialog .vf-history-backup p{font-size:12px;color:#62796a;margin:8px 0!important}
 #va-management-modal.vf-dialog .vf-history-backup textarea{display:block;width:100%;min-height:90px;margin:9px 0!important;padding:10px!important;border:1px solid #cbd9ca;border-radius:9px;background:#f6f8f2;font-size:13px;line-height:1.4;color:#244e35}
 
+
+/* Formulários · refinamento compacto (isolado, sem alterar PDF). */
+#va-management-modal.vf-dialog{--vf-ink:#183d30;--vf-muted:#566e61;--vf-border:#d9e3db;--vf-paper:#fff;--vf-bg:#f2f5f0;background:var(--vf-bg)!important;font-size:14px!important}
+#va-management-modal.vf-dialog .vf-head{padding:8px 12px!important;grid-template-columns:40px minmax(0,1fr)!important;gap:10px!important;border-bottom:1px solid #9ab39c!important;background:#123e30!important}
+#va-management-modal.vf-dialog .vf-head-title{gap:1px}
+#va-management-modal.vf-dialog .vf-head-title>span{font-size:9px!important;letter-spacing:.9px!important}
+#va-management-modal.vf-dialog .vf-head h2{font-size:19px!important;line-height:1.15!important;font-weight:700!important}
+#va-management-modal.vf-dialog .vf-back{height:40px!important;width:40px!important;border-radius:9px!important}
+#va-management-modal.vf-dialog .vf-steps{padding:7px 12px 6px!important;gap:8px!important}
+#va-management-modal.vf-dialog .vf-step{gap:3px!important;font-size:10px!important;line-height:1.25}
+#va-management-modal.vf-dialog .vf-step i{height:2px!important}
+#va-management-modal.vf-dialog .vf-body{padding:12px!important;gap:8px!important}
+#va-management-modal.vf-dialog .vf-intro{padding:2px 1px 4px!important}
+#va-management-modal.vf-dialog .vf-intro h3{font-size:17px!important;line-height:1.25!important;margin-bottom:3px!important}
+#va-management-modal.vf-dialog .vf-intro p{font-size:12px!important;line-height:1.4!important}
+#va-management-modal.vf-dialog .vf-block{border-radius:11px!important;padding:10px!important;box-shadow:none!important}
+#va-management-modal.vf-dialog h3{font-size:14px!important;line-height:1.25!important;margin-bottom:8px!important}
+#va-management-modal.vf-dialog .vf-section-head{margin-bottom:8px!important;gap:6px!important}
+#va-management-modal.vf-dialog .vf-section-head h3{margin:0!important}
+#va-management-modal.vf-dialog .vf-section-head>span{font-size:10px!important}
+#va-management-modal.vf-dialog .vf-landing .vf-kicker{font-size:10px!important;letter-spacing:.9px!important;color:#527661!important}
+#va-management-modal.vf-dialog .vf-landing h3{font-size:20px!important;line-height:1.2!important;margin-top:2px!important}
+#va-management-modal.vf-dialog .vf-landing-models{grid-template-columns:1fr!important;gap:7px!important}
+#va-management-modal.vf-dialog .vf-landing-models .vf-model{display:grid!important;grid-template-columns:36px minmax(0,1fr) 16px!important;grid-template-rows:auto auto auto!important;align-content:center!important;align-items:center!important;column-gap:11px!important;row-gap:2px!important;min-height:78px!important;padding:10px 12px!important;border:1px solid #d0ddd3!important;border-left:1px solid #d0ddd3!important;border-radius:11px!important;box-shadow:0 2px 5px #163b2510!important}
+#va-management-modal.vf-dialog .vf-model::before{content:"";grid-column:1;grid-row:1/4;width:36px;height:36px;border:1px solid #bed3c1;border-radius:9px;background:#e8f0e6 center/22px no-repeat;align-self:center}
+#va-management-modal.vf-dialog .vf-model[data-open-mode="box"]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23326149' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M7.5 5l9 4'/%3E%3C/svg%3E")}
+#va-management-modal.vf-dialog .vf-model[data-open-mode="contentor"]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23326149' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7h18l-2 13H5zM2 7h20M8 10v6m4-6v6m4-6v6M5 4h14'/%3E%3C/svg%3E")}
+#va-management-modal.vf-dialog .vf-history-model::before{background-color:#f1ede1;border-color:#d9cdb0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23795e33' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11a9 9 0 1 1 2.6 6.4M3 4v7h7M12 7v5l4 2'/%3E%3C/svg%3E")}
+#va-management-modal.vf-dialog .vf-landing-models .vf-model-tag{grid-column:2;grid-row:1;font-size:9px!important;letter-spacing:.55px!important;line-height:1.25!important}
+#va-management-modal.vf-dialog .vf-landing-models .vf-model strong{grid-column:2;grid-row:2;font-size:15px!important;line-height:1.25!important}
+#va-management-modal.vf-dialog .vf-landing-models .vf-model small{grid-column:2;grid-row:3;font-size:11px!important;line-height:1.3!important}
+#va-management-modal.vf-dialog .vf-landing-models .vf-model i{position:static!important;grid-column:3;grid-row:1/4;transform:none!important;justify-self:end;font-size:23px!important}
+#va-management-modal.vf-dialog .vf-field{font-size:11px!important;gap:4px!important}
+#va-management-modal.vf-dialog .vf-field :is(select,input){height:42px!important;font-size:14px!important;border-radius:8px!important}
+#va-management-modal.vf-dialog .vf-grid{gap:8px!important}
+#va-management-modal.vf-dialog .vf-pick-list{gap:6px!important}
+#va-management-modal.vf-dialog .vf-pick-button{min-height:50px!important;padding:8px 10px!important;border-radius:9px!important;gap:7px!important}
+#va-management-modal.vf-dialog .vf-pick-button>span:first-child{gap:3px!important}
+#va-management-modal.vf-dialog .vf-pick-button strong{font-size:13px!important}
+#va-management-modal.vf-dialog .vf-pick-button small{font-size:11px!important;line-height:1.3!important}
+#va-management-modal.vf-dialog .vf-pick-button>b{font-size:14px!important;padding:6px 8px!important;border-radius:7px!important}
+#va-management-modal.vf-dialog .vf-picker-list{display:grid!important;grid-template-columns:1fr!important;gap:6px!important}
+#va-management-modal.vf-dialog .vf-picker-list .vf-pick-option{min-height:44px!important;padding:8px 10px!important;border-radius:8px!important;font-size:13px!important}
+#va-management-modal.vf-dialog .vf-matrix{gap:7px!important}
+#va-management-modal.vf-dialog .vf-matrix-line h4{font-size:12px!important;padding:7px 9px!important}
+#va-management-modal.vf-dialog .vf-matrix-row{padding:3px 8px!important}
+#va-management-modal.vf-dialog .vf-matrix-row .vf-count{grid-template-columns:34px 38px 34px!important;width:108px!important;height:36px!important}
+#va-management-modal.vf-dialog .vf-matrix-row .vf-count button{width:34px!important;height:34px!important}
+#va-management-modal.vf-dialog .vf-matrix-row .vf-count input{width:38px!important;height:34px!important;font-size:15px!important}
+#va-management-modal.vf-dialog .vf-measurements{padding:0!important}
+#va-management-modal.vf-dialog .vf-entry-row{min-height:48px!important;padding:4px 10px!important;gap:6px!important;grid-template-columns:minmax(0,1fr) minmax(86px,112px) 40px!important}
+#va-management-modal.vf-dialog .vf-measure-title{padding:7px 10px!important;gap:6px!important;grid-template-columns:minmax(0,1fr) minmax(86px,112px) 40px!important}
+#va-management-modal.vf-dialog .vf-entry-heading{padding:6px 10px!important}
+#va-management-modal.vf-dialog .vf-entry-heading>strong{font-size:12px!important}
+#va-management-modal.vf-dialog .vf-contentor-entry{padding:9px 10px!important}
+#va-management-modal.vf-dialog .vf-contentor-head{margin-bottom:6px!important}
+#va-management-modal.vf-dialog .vf-contentor-head>strong{font-size:17px!important}
+#va-management-modal.vf-dialog .vf-weight-grid{gap:5px!important}
+#va-management-modal.vf-dialog .vf-weight-grid input{font-size:14px!important;height:40px!important}
+#va-management-modal.vf-dialog .vf-footer{gap:6px!important;padding:8px 12px max(8px,env(safe-area-inset-bottom))!important;box-shadow:0 -2px 8px #133b2510!important}
+#va-management-modal.vf-dialog :is(.vf-primary,.vf-secondary){min-height:44px!important;font-size:13px!important;padding:8px 10px!important;border-radius:9px!important;gap:6px!important}
+#va-management-modal.vf-dialog .vf-footer .vf-primary[data-act="pdf"]{min-height:44px!important}
+#va-management-modal.vf-dialog .vf-new{font-size:12px!important;min-height:34px!important;padding:4px 8px!important}
+#va-management-modal.vf-dialog .vf-total strong{font-size:20px!important}
+#va-management-modal.vf-dialog .vf-notice{font-size:11px!important;line-height:1.3!important}
+#va-management-modal.vf-dialog .vf-result{border-radius:11px!important;box-shadow:none!important}
+#va-management-modal.vf-dialog .vf-result-main{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-rows:auto auto!important;text-align:left!important;align-items:center!important;gap:3px 8px!important;padding:12px!important}
+#va-management-modal.vf-dialog .vf-result-main>span{font-size:12px!important;grid-column:1;grid-row:1}
+#va-management-modal.vf-dialog .vf-result-main>strong{grid-column:2;grid-row:1/3;font-size:31px!important;line-height:1.12!important;margin:0!important;white-space:nowrap}
+#va-management-modal.vf-dialog .vf-result-main>div{grid-column:1;grid-row:2;font-size:11px!important}
+#va-management-modal.vf-dialog .vf-range>div{padding:7px 11px!important}
+#va-management-modal.vf-dialog .vf-range b{font-size:13px!important}
+#va-management-modal.vf-dialog .vf-range span{font-size:11px!important}
+#va-management-modal.vf-dialog .vf-summary{padding:10px!important}
+#va-management-modal.vf-dialog .vf-summary-meta{padding-bottom:5px!important;font-size:11px!important}
+#va-management-modal.vf-dialog .vf-summary-line{gap:6px!important;border-radius:6px!important;padding:6px 8px!important;margin-top:6px!important;font-size:12px!important}
+#va-management-modal.vf-dialog .vf-summary-line>b{font-size:13px!important}
+#va-management-modal.vf-dialog .vf-summary-box{padding:5px 8px!important;font-size:12px!important}
+#va-management-modal.vf-dialog .vf-summary-box strong{font-size:13px!important}
+#va-management-modal.vf-dialog .vf-summary-weights{padding:6px 8px!important;gap:4px 8px!important}
+#va-management-modal.vf-dialog .vf-summary-weights span{display:grid!important;gap:1px!important;font-size:10px!important}
+#va-management-modal.vf-dialog .vf-summary-weights b{font-size:12px!important}
+#va-management-modal.vf-dialog .vf-class-results{gap:4px!important}
+#va-management-modal.vf-dialog .vf-class-result{padding:6px 8px!important;gap:6px!important;font-size:12px!important}
+#va-management-modal.vf-dialog .vf-class-result b{font-size:14px!important}
+#va-management-modal.vf-dialog :is(.vf-visual-preview,.vf-whatsapp-preview){padding:8px 10px!important}
+#va-management-modal.vf-dialog :is(.vf-visual-preview,.vf-whatsapp-preview) summary{min-height:30px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;padding:4px 0!important;font-size:12px!important;list-style:none!important}
+#va-management-modal.vf-dialog :is(.vf-visual-preview,.vf-whatsapp-preview) summary::after{content:"";width:7px;height:7px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-right:3px}
+#va-management-modal.vf-dialog :is(.vf-visual-preview,.vf-whatsapp-preview)[open] summary::after{transform:rotate(225deg)}
+#va-management-modal.vf-dialog .vf-history-list{gap:6px!important}
+#va-management-modal.vf-dialog .vf-history-row{padding:10px!important;border-radius:10px!important;gap:4px!important;grid-template-columns:minmax(0,1fr) auto!important}
+#va-management-modal.vf-dialog .vf-history-top{grid-column:1/-1!important}
+#va-management-modal.vf-dialog .vf-history-top>div{gap:2px!important}
+#va-management-modal.vf-dialog .vf-history-top>div>span{font-size:9px!important;letter-spacing:.3px!important}
+#va-management-modal.vf-dialog .vf-history-top strong{font-size:14px!important;line-height:1.3!important}
+#va-management-modal.vf-dialog .vf-history-top>b{font-size:19px!important}
+#va-management-modal.vf-dialog .vf-history-row>small{align-self:center!important;font-size:11px!important}
+#va-management-modal.vf-dialog .vf-history-row .vf-actions{grid-template-columns:auto auto!important;gap:5px!important}
+#va-management-modal.vf-dialog .vf-history-row .vf-actions button{min-width:66px!important;min-height:40px!important;width:auto!important;font-size:12px!important;padding:5px 8px!important}
+#va-management-modal.vf-dialog .vf-history-row .vf-actions button[aria-pressed="true"]{background:#deeddf!important;border-color:#8bb69b!important}
+#va-management-modal.vf-dialog .vf-compare-grid>div{padding:8px!important;gap:2px!important}
+#va-management-modal.vf-dialog .vf-compare-grid strong{font-size:18px!important}
+#va-management-modal.vf-dialog .vf-delta{padding:6px 8px!important;margin-top:6px!important}
+#va-management-modal.vf-dialog .vf-history-comparison p{font-size:11px!important;margin-top:5px!important}
+#va-management-modal.vf-dialog .vf-history-backup summary{min-height:32px;display:flex;align-items:center}
+#va-management-modal.vf-dialog .vf-history-backup textarea{min-height:76px!important}
+#va-management-modal.vf-dialog[data-step="0"] .vf-footer:has(.vf-notice:empty){display:none!important}
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer{display:grid!important;grid-template-columns:1fr 1fr!important;align-items:center}
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer :is(.vf-notice,.vf-pdf-link){grid-column:1/-1}
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer .vf-actions{display:contents!important}
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer .vf-new{min-height:40px!important}
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer .vf-secondary[data-act="copy"]{white-space:normal!important}
+#va-management-modal.vf-dialog.vf-keyboard .vf-footer{display:none!important}
+@media(min-width:901px){#va-management-modal.vf-dialog .vf-body{padding:15px 18px!important}#va-management-modal.vf-dialog .vf-landing-models{grid-template-columns:1fr 1fr!important}#va-management-modal.vf-dialog .vf-history-model{grid-column:1/-1!important}#va-management-modal.vf-dialog .vf-summary-weights span{display:flex!important;justify-content:space-between!important}}
+
+
+
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer .vf-notice{order:-2}
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer .vf-pdf-link{order:-1}
+#va-management-modal.vf-dialog[data-step="3"] .vf-footer:has([data-act="pdf-picker"]) .vf-new{grid-column:1/-1}
+#va-management-modal.vf-dialog .vf-history-backup summary{justify-content:space-between;list-style:none!important;font-size:12px!important}
+#va-management-modal.vf-dialog .vf-history-backup summary::after{content:"";height:7px;width:7px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-right:3px}
+#va-management-modal.vf-dialog .vf-history-backup[open] summary::after{transform:rotate(225deg)}
+
 /* VITRA | agenda isolada e responsiva. */
 .vag-nav-icon,.vag-symbol{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .vag-nav-icon{margin-right:8px;vertical-align:middle}

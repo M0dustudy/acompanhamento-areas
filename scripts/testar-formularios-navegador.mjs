@@ -28,7 +28,7 @@ async function identify(d){await d.locator('[data-meta=variety]').selectOption('
 try{
  const {c,page}=await setup(profile);
  await page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
- const d=await open(page,'box');
+ const d=await open(page);if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'forms-menu.png'});await d.locator('[data-open-mode=box]').click();
  assert.equal(await d.locator('[data-act=next]').isDisabled(),true);await identify(d);
  await pick(d,'classes',['Campesita','Extra']);await pick(d,'lines',['1','3','5']);
  assert.equal(await d.locator('.vf-matrix-line').count(),3);assert.equal(await d.locator('[data-count]').count(),6);
@@ -46,7 +46,7 @@ try{
  assert.match(await d.locator('.vf-notice').innerText(),/salva no histórico/);
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report.png'});
  await d.locator('[data-act=copy]').click();await page.waitForFunction(()=>document.querySelector('.vf-notice')?.textContent.includes('copiado'));const txt=await page.evaluate(()=>navigator.clipboard.readText());assert.match(txt,/Média de degrana: 3,00%/);assert.match(txt,/MÉDIAS POR CLASSIFICAÇÃO/);assert.doesNotMatch(txt,/avaliador|Linha 1 · Extra/i);
- const [download]=await Promise.all([page.waitForEvent('download'),d.locator('[data-act=pdf]').click()]);await download.saveAs('teste-degrana.pdf');assert.equal(readFileSync('teste-degrana.pdf').subarray(0,8).toString(),'%PDF-1.4');assert.equal(await d.locator('a[download]').count(),1);
+ const [download]=await Promise.all([page.waitForEvent('download'),d.locator('[data-act=pdf]').click()]);await download.saveAs('teste-degrana.pdf');assert.equal(readFileSync('teste-degrana.pdf').subarray(0,8).toString(),'%PDF-1.4');assert.match(readFileSync('teste-degrana.pdf').toString('latin1'),/\/MediaBox \[0 0 595 842\]/);assert.equal(await d.locator('a[download]').count(),1);
  await page.evaluate(()=>{window.Capacitor={Plugins:{VitraPdfExport:{savePdf:async data=>{window.vfNativePdf=data;return {saved:true}}}}};});
  await d.locator('[data-act=pdf]').click();await page.waitForFunction(()=>window.vfNativePdf?.base64&&document.querySelector('.vf-notice')?.textContent.includes('Downloads/VITRA'));assert.match(await d.locator('.vf-notice').innerText(),/Downloads\/VITRA/);assert.match(await page.evaluate(()=>atob(window.vfNativePdf.base64).slice(0,8)),/%PDF-1.4/);await page.evaluate(()=>{window.Capacitor={PluginHeaders:[{name:"VitraPdfExport",methods:[{name:"savePdf",rtype:"promise"}]}],nativePromise:async (name,method,args)=>{window.vfNativePdf={name,method,...args};return {saved:true}}};});await d.locator('[data-act=pdf]').click();await page.waitForFunction(()=>window.vfNativePdf?.name==='VitraPdfExport'&&document.querySelector('[data-act=pdf]')?.disabled===false);assert.equal(await page.evaluate(()=>window.vfNativePdf.name),'VitraPdfExport');assert.match(await d.locator('.vf-notice').innerText(),/Downloads\/VITRA/);await page.evaluate(()=>{delete window.Capacitor;});
  // New evaluation must not destroy the first. Compare and reopen history.
@@ -60,7 +60,7 @@ try{
  await d.locator('[data-weight="1:1:loose"]').fill('21000');assert.equal(await d.locator('[data-act=next]').isDisabled(),true);await d.locator('[data-weight="1:1:loose"]').fill('1000');
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-contentor-entry.png'});
  await d.locator('[data-act=next]').click();assert.match(await d.locator('.vf-result').innerText(),/6,67%/);assert.doesNotMatch(await d.innerText(),/Linha [0-9]/);await d.locator('[data-act=copy]').click();assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Peso total da uva: 30,000 kg/);
- const [pdf2]=await Promise.all([page.waitForEvent('download'),d.locator('[data-act=pdf]').click()]);await pdf2.saveAs('teste-contentor.pdf');assert.equal(readFileSync('teste-contentor.pdf').subarray(0,8).toString(),'%PDF-1.4');
+ const [pdf2]=await Promise.all([page.waitForEvent('download'),d.locator('[data-act=pdf]').click()]);await pdf2.saveAs('teste-contentor.pdf');assert.equal(readFileSync('teste-contentor.pdf').subarray(0,8).toString(),'%PDF-1.4');assert.match(readFileSync('teste-contentor.pdf').toString('latin1'),/\/MediaBox \[0 0 595 842\]/);
  await d.locator('.vf-visual-preview summary').click();await d.locator('.vf-preview-images img').first().waitFor({state:'visible'});assert.ok(await d.locator('.vf-preview-images img').count()>0);
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-contentor.png'});
  await d.locator('[data-act=history]').click();assert.equal(await d.locator('.vf-history-row').count(),3);

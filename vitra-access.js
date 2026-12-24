@@ -749,7 +749,7 @@
   const vfPct=n=>n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";
   const vfKg=n=>n.toLocaleString("pt-BR",{minimumFractionDigits:3,maximumFractionDigits:3})+" kg";
   const vfAvg=rs=>rs.reduce((s,r)=>s+vfNum(r.value),0)/rs.length;
-  const vfDate=()=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",dateStyle:"short"}).format(new Date());
+  const vfDate=()=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const vfContainer=d=>d.mode==="contentor";
   const vfGroupLabel=(d,l)=>vfContainer(d)?"Contentores":d.mode==="box"?"Linha "+l.lineNo+" · "+l.cls:d.mode==="class"?vfClasses[l.line-1]:"Linha "+l.line;
   const vfId=(b,i)=>String(b.boxNumber??i+1).padStart(2,"0");
@@ -801,18 +801,33 @@
   }
   // Exportação visual local, sem enviar a avaliação para serviços externos.
   function vfVisualPages(d,r){
-    const W=720,margin=32,inner=W-2*margin,scale=1.5,C={bg:"#f0f3ed",paper:"#ffffff",dark:"#113a2c",green:"#1f6045",ink:"#173f2f",muted:"#64796b",gold:"#c9a86b",line:"#e0e7dc",tint:"#eaf2e7"};
+    // A4 virtual page: fixed 720 × 1018; the same drawing primitives generate both preview and vector PDF.
+    const W=720,H=1018,margin=34,inner=W-2*margin,scale=1.5,bodyTop=245,bodyEnd=945;
+    const C={paper:"#ffffff",dark:"#163e31",green:"#24583e",ink:"#1c352b",muted:"#50665a",gold:"#a88b53",line:"#dbe4dc",tint:"#e9f1e9",alt:"#f7f9f6"};
     const shared=vfShared(r),context=vfContext(shared),sections=[];
-    if(r.contentor){for(let i=0;i<r.rows.length;i+=5)sections.push(r.rows.slice(i,i+5).map(row=>({kind:"contentor",row,height:126})));}
-    else{
-      const classMeans=vfClassMeans(r);let p=[],height=0;
-      if(classMeans.length>1){const h=39+Math.ceil(classMeans.length/2)*49;p.push({kind:"classSummary",means:classMeans,height:h});height=h;}
-      for(const g of r.groups){let first=true;for(const b of g.rows){const rowHeight=vfSpecific(b,shared)?61:47;if(!p.length||height+rowHeight+(first?65:0)>650){if(p.length)sections.push(p);p=[];height=0;first=true;}
-        if(first){p.push({kind:"group",g,height:63});height+=63;first=false;}p.push({kind:"box",row:b,height:rowHeight});height+=rowHeight;
-      }height+=8;p.push({kind:"gap",height:8});}if(p.length)sections.push(p);
+    let items=[],used=0;
+    const flush=()=>{if(items.length)sections.push(items);items=[];used=0;};
+    const fits=h=>used+h<=bodyEnd-bodyTop;
+    const add=item=>{items.push(item);used+=item.height;};
+    if(r.contentor){
+      const newTable=()=>add({kind:"contentorHead",height:37});
+      newTable();for(const row of r.rows){if(!fits(30)){flush();newTable();}add({kind:"contentor",row,height:30});}
+    }else{
+      const means=vfClassMeans(r);
+      if(means.length>1)add({kind:"classSummary",means,height:30+Math.ceil(means.length/2)*29});
+      for(const g of r.groups){
+        let started=false;
+        for(const row of g.rows){
+          const rowHeight=30,headHeight=52;
+          if(!fits(rowHeight+(started?0:headHeight))){flush();started=false;}
+          if(!started){add({kind:"group",g,height:headHeight});started=true;}
+          add({kind:"box",row,height:rowHeight});
+        }
+      }
     }
-    return sections.map((items,pageIndex)=>{
-      const headerH=322,bodyH=items.reduce((n,b)=>n+b.height,0),H=headerH+bodyH+64;
+    flush();if(!sections.length)sections.push([]);
+    const units=(n,contentor)=>n+" "+(contentor?(n===1?"contentor":"contentores"):(n===1?"caixa":"caixas"));
+    return sections.map((page,pageIndex)=>{
       const canvas=document.createElement("canvas");canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);const x=canvas.getContext("2d");x.scale(scale,scale);let pdf="";
       const f=n=>Number(n).toFixed(3),rgb=c=>[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(" "),win=v=>String(v).replace(/[\u2013\u2014]/g,"-").replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/[\\()]/g,"\\$&");
       const rect=(l,t,w,h,fill,radius=0)=>{
@@ -827,41 +842,68 @@
         pdf+=rgb(color)+' rg BT /'+(weight>=650?'F2':'F1')+' '+f(size)+' Tf '+f(tz)+' Tz '+f(tx)+' '+f(H-t-size*.34)+' Td ('+win(v)+') Tj ET\n';
       };
       const rule=(l,t,w)=>rect(l,t,w,1,C.line);
-      rect(0,0,W,H,C.bg);rect(0,0,W,144,C.dark);rect(0,140,W,4,C.gold);
-      rect(margin,24,48,48,"#315443",11);text("V",margin+24,49,30,"#ffffff",600,"center");
-      text("V I T R A",margin+62,35,22,"#ffffff",750);text("CONTROLE DE QUALIDADE",margin+62,59,11,"#bad0bd",650);
-      text(d.date,W-margin,38,14,"#dbe8d8",600,"right");
-      text(r.contentor?"Degrana por contentor":"Degrana por caixa",margin,108,32,"#ffffff",750);
-      const meta=[d.variety,d.area?"Área "+d.area:""].filter(Boolean).join("  ·  ");
-      rect(margin,161,inner,52,C.paper,12);
-      text(meta||"Amostra avaliada",margin+15,177,17,C.ink,700,"left",inner-30);
-      text(context?(shared.hasExceptions?"Padrão: ":"")+context:r.contentor?"Avaliação de contentores":r.mode==="box"?"Resultados por linha e classificação":r.mode==="class"?"Resultados por classificação":"Resultados por linha",margin+15,197,13,C.muted,500,"left",inner-30);
-      rect(margin,225,inner,85,C.green,14);
-      text(r.contentor?"PERCENTUAL GERAL":"MÉDIA GERAL",margin+18,244,12,"#dceddf",700);text(vfPct(r.mean),margin+18,276,37,"#ffffff",750);
-      const right=W-margin-15;const units=r.rows.length+(r.contentor?(r.rows.length===1?" contentor":" contentores"):(r.rows.length===1?" caixa":" caixas"));
-      text(units+(r.contentor?(r.rows.length===1?" avaliado":" avaliados"):(r.rows.length===1?" avaliada":" avaliadas")),right,244,15,"#ffffff",700,"right");
-      text(r.contentor?"Uva  "+vfKg(r.net):"Menor  "+vfPct(r.min),right,268,13,"#e0eee0",500,"right");
-      text(r.contentor?"Degrana  "+vfKg(r.loose):"Maior  "+vfPct(r.max),right,289,13,"#e0eee0",500,"right");
-      let y=headerH;
-      for(const item of items){
-        if(item.kind==="gap"){y+=item.height;continue;}
-        if(item.kind==="classSummary"){rect(margin,y,inner,item.height-8,C.paper,12);text("MÉDIAS POR CLASSIFICAÇÃO",margin+16,y+18,12,C.muted,700);const w=(inner-36)/2;item.means.forEach((item,i)=>{const l=margin+12+(i%2)*(w+12),t=y+32+Math.floor(i/2)*49;rect(l,t,w,39,C.tint,8);text(item.cls,l+9,t+12,13,C.ink,700,"left",w-80);text(item.count+(item.count===1?" caixa":" caixas"),l+9,t+27,10,C.muted,500);text(vfPct(item.mean),l+w-10,t+20,18,C.green,730,"right");});y+=item.height;continue;}
 
-        if(item.kind==="group"){const g=item.g;rect(margin,y,inner,54,C.dark,11);text(g.label,margin+16,y+27,19,"#ffffff",720,"left",inner-170);text(g.rows.length+(g.rows.length===1?" caixa":" caixas"),W-margin-139,y+27,13,"#d1e3d2",500,"right");text("MÉDIA",W-margin-15,y+13,10,"#d1e3d2",600,"right");text(vfPct(vfAvg(g.rows)),W-margin-15,y+34,22,"#ffffff",730,"right");y+=item.height;continue;}
+      const right=W-margin,mid=margin+inner/2,meta=[d.variety,d.area?"Área "+d.area:""].filter(Boolean).join("  ·  ");
+      rect(0,0,W,H,C.paper);
+      // Small brand, generous print margins, restrained use of green.
+      rect(margin,26,43,43,C.dark,8);text("V",margin+21.5,48,28,"#ffffff",700,"center");
+      text("V I T R A",margin+56,40,19,C.dark,750);text("CONTROLE DE QUALIDADE",margin+56,58,10,C.muted,650);
+      text("RELATÓRIO TÉCNICO",right,39,11,C.muted,700,"right");text(d.date,right,59,14,C.ink,650,"right");
+      rect(margin,82,inner,1,C.line);rect(margin,82,70,2,C.gold);
+      text(r.contentor?"Degrana por contentor":"Degrana por caixa",margin,105,28,C.dark,750);
+      text(meta||"Amostra avaliada",margin,133,15,C.ink,650,"left",inner);
+      text(context?(shared.hasExceptions?"Padrão: ":"")+context:r.contentor?"Avaliação de contentores":r.mode==="box"?"Resultados por linha e classificação":r.mode==="class"?"Resultados por classificação":"Resultados por linha",margin,150,12,C.muted,500,"left",inner);
+      // Four independently legible summary cells; the primary metric uses Vitra green.
+      const heroTop=165,heroH=64,heroW=194,otherW=(inner-heroW)/3;
+      rect(margin,heroTop,inner,heroH,C.tint,8);
+      rect(margin,heroTop,heroW,heroH,C.dark,8);
+      rect(margin+heroW-10,heroTop,10,heroH,C.dark);
+      text(r.contentor?"PERCENTUAL GERAL":"MÉDIA GERAL",margin+13,180,11,"#d9e8da",700);
+      text(vfPct(r.mean),margin+13,210,29,"#ffffff",750);
+      const metrics=r.contentor?[["AMOSTRA",units(r.rows.length,true)],["PESO DA UVA",vfKg(r.net)],["DEGRANA",vfKg(r.loose)]]:[["AMOSTRA",units(r.rows.length,false)],["MENOR",vfPct(r.min)],["MAIOR",vfPct(r.max)]];
+      metrics.forEach(([label,value],i)=>{const left=margin+heroW+i*otherW;if(i)rect(left,heroTop+12,1,heroH-24,"#cddcce");text(label,left+otherW/2,183,11,C.muted,700,"center");text(value,left+otherW/2,208,17,C.ink,700,"center",otherW-16);});
+      // Table coordinates, suited to numeric reading and printing.
+      const cols=r.contentor?[margin+12,margin+244,margin+352,margin+460,margin+568,right-12]:[margin+12,margin+158,right-12];
+      let y=bodyTop,rowNo=0;
+      for(const item of page){
+        if(item.kind==="classSummary"){
+          text("MÉDIAS POR CLASSIFICAÇÃO",margin,y+9,12,C.dark,700);
+          const cellW=(inner-10)/2;
+          item.means.forEach((m,i)=>{const l=margin+(i%2)*(cellW+10),t=y+21+Math.floor(i/2)*29;
+            rect(l,t,cellW,25,C.alt,3);text(m.cls,l+7,t+12,13,C.ink,650,"left",cellW-135);
+            text(units(m.count,false),l+cellW-67,t+12,11,C.muted,500,"right");text(vfPct(m.mean),l+cellW-7,t+12,14,C.green,700,"right");
+          });y+=item.height;continue;
+        }
+        if(item.kind==="contentorHead"){
+          text(units(r.rows.length,true)+(r.rows.length===1?" avaliado":" avaliados"),margin,y+8,12,C.dark,650);rect(margin,y+17,inner,20,C.dark,3);
+          const headers=["Contentor","Cheio (kg)","Vazio (kg)","Uva (kg)","Degrana (kg)","%"];
+          headers.forEach((v,i)=>text(v,cols[i],y+27,12,"#ffffff",700,i?"right":"left"));
+          rowNo=0;y+=item.height;continue;
+        }
+        if(item.kind==="group"){
+          const g=item.g,y0=y+5;
+          rect(margin,y0,inner,25,C.tint,4);rect(margin,y0,3,25,C.green,1);
+          text(g.label,margin+10,y0+12.5,14,C.dark,700,"left",inner-220);
+          text(units(g.rows.length,false),right-112,y0+12.5,11,C.muted,550,"right");
+          text("Média "+vfPct(vfAvg(g.rows)),right-10,y0+12.5,14,C.green,750,"right");
+          text("Caixa",cols[0],y0+35,11,C.muted,700);if(g.rows.some(b=>vfSpecific(b,shared)))text("Identificação complementar",cols[1],y0+35,11,C.muted,700);text("Degrana (%)",cols[2],y0+35,11,C.muted,700,"right");
+          rule(margin,y0+45,inner);rowNo=0;y+=item.height;continue;
+        }
         const b=item.row;
-        if(item.kind==="box"){
-          rect(margin,y,inner,item.height-3,C.paper,8);text("Caixa "+b.index,margin+17,y+18,17,C.ink,650);const info=vfSpecific(b,shared);if(info)text(info,margin+17,y+40,13,C.muted,500,"left",inner-150);
-          text(vfPct(vfNum(b.value)),W-margin-17,y+19,20,C.green,730,"right");
+        if(rowNo++%2===0)rect(margin,y,inner,item.height,C.alt);
+        if(item.kind==="contentor"){
+          text(String(b.index),cols[0],y+15,14,C.ink,700);
+          [b.full,b.empty,b.net,b.loose].forEach((v,i)=>text(vfKg(v).replace(/\s*kg$/i,""),cols[i+1],y+15,14,C.ink,500,"right",100));
+          text(vfPct(b.value),cols[5],y+15,14,C.green,750,"right");
         }else{
-          rect(margin,y,inner,116,C.paper,12);
-          text("Contentor "+b.index,margin+16,y+23,19,C.ink,720);
-          rect(W-margin-126,y+8,110,31,C.tint,9);text(vfPct(b.value),W-margin-71,y+24,19,C.green,730,"center");
-          rule(margin+16,y+47,inner-32);
-          const cols=[["CHEIO",b.full],["VAZIO",b.empty],["PESO DA UVA",b.net],["DEGRANA",b.loose]];
-          const colW=(inner-32)/4;cols.forEach(([label,num],i)=>{const l=margin+16+colW*i;text(label,l,y+67,11,C.muted,700);text(vfKg(num),l,y+89,17,C.ink,700,"left",colW-5);});
-        }y+=item.height;
+          text(String(b.index),cols[0],y+15,14,C.ink,700);
+          const info=vfSpecific(b,shared);if(info)text(info,cols[1],y+15,12,C.muted,500,"left",cols[2]-cols[1]-83);
+          text(vfPct(vfNum(b.value)),cols[2],y+15,15,C.green,750,"right");
+        }
+        rule(margin,y+item.height-1,inner);y+=item.height;
       }
-      rule(margin,H-48,inner);text("VITRA · RELATÓRIO DE QUALIDADE",margin,H-25,11,C.muted,650);text((pageIndex+1)+" / "+sections.length,W-margin,H-25,12,C.muted,600,"right");
+      text(r.contentor?"Cálculo: degrana total ÷ peso total da uva × 100.":"Cálculo: média aritmética dos percentuais das caixas avaliadas.",margin,H-62,11,C.muted,500,"left",inner);rule(margin,H-47,inner);text("VITRA · RELATÓRIO DE QUALIDADE",margin,H-27,10,C.muted,650);
+      text("Página "+(pageIndex+1)+" de "+sections.length,right,H-27,11,C.muted,600,"right");
       canvas.vfVector={pdf,width:W,height:H};return canvas;
     });
   }
@@ -982,8 +1024,9 @@
           (byClass?'<section class="vf-block vf-class-results"><h3>Médias por classificação</h3>'+byClass+'</section>':"")+
           '<section class="vf-block vf-summary"><div class="vf-section-head"><h3>'+(contentor?"Por contentor":r.mode==="box"?"Por linha e classificação":"Resultado")+'</h3><span>'+safe(d.date)+'</span></div><div class="vf-summary-meta">'+(meta?'<strong>'+safe(meta)+'</strong>':'')+(viewing?'<span>Registro salvo</span>':'')+(common?'<span>'+safe((shared.hasExceptions?"Padrão: ":"")+common)+'</span>':'')+'</div>'+detail+'</section>'+
           '<details class="vf-visual-preview vf-block"><summary>Ver prévia do PDF</summary><div class="vf-preview-images"></div></details><details class="vf-whatsapp-preview vf-block"><summary>Ver texto para WhatsApp</summary><pre class="vf-copy-preview" tabindex="0">'+safe(vfText(d,r)).replace(/\*([^*\n]+)\*/g,'<strong>$1</strong>').replace(/_([^_\n]+)_/g,'<em>$1</em>')+'</pre><textarea class="vf-copy-source" readonly hidden aria-label="Texto para copiar manualmente">'+safe(vfText(d,r))+'</textarea></details>';
-        footer='<button class="vf-primary" data-act="pdf" type="button">'+icon("file")+'Baixar PDF</button>'+(url?'<a class="vf-pdf-link" href="'+safe(url)+'" download="'+safe(filename)+'">Se necessário, toque aqui para salvar o PDF</a>':'')+'<div class="vf-actions"><button class="vf-secondary" data-act="copy" type="button">'+icon("copy")+'Copiar para WhatsApp</button><button class="vf-secondary" data-act="history" type="button">Histórico</button></div><button class="vf-new" data-act="new" type="button">Nova avaliação</button>';
+        footer='<button class="vf-primary" data-act="pdf" type="button">'+icon("file")+'Baixar PDF</button>'+((window.parent?.VitraNative||window.Capacitor?.isNativePlatform?.())?'<button class="vf-secondary" data-act="pdf-picker" type="button">Salvar em…</button>':'')+(url?'<a class="vf-pdf-link" href="'+safe(url)+'" download="'+safe(filename)+'">Toque aqui para baixar o arquivo PDF</a>':'')+'<div class="vf-actions"><button class="vf-secondary" data-act="copy" type="button">'+icon("copy")+'Copiar para WhatsApp</button><button class="vf-secondary" data-act="history" type="button">Histórico</button></div><button class="vf-new" data-act="new" type="button">Nova avaliação</button>';
       }
+      dialog.dataset.step=String(step);
       dialog.innerHTML=header+'<div class="vf-body">'+body+'</div><div class="vf-footer"><div class="vf-notice" role="status">'+safe(notice)+'</div>'+footer+'</div>';
       q(".vf-body",dialog).scrollTop=scroll;viewport();if(step===2)live();
       q(".vf-visual-preview",dialog)?.addEventListener("toggle",e=>{if(!e.target.open||!permitted())return;const host=q(".vf-preview-images",e.target);if(host.childElementCount)return;try{for(const canvas of vfVisualPages(d,report())){const img=document.createElement("img");img.alt="Relatório visual VITRA";img.src=canvas.toDataURL("image/png");host.append(img);}}catch{host.textContent="Não foi possível renderizar a prévia.";}});
@@ -1046,23 +1089,51 @@
         if(!ok&&permitted()){const t=document.createElement("textarea");t.value=v;t.setAttribute("readonly","");t.style.cssText="position:absolute;left:0;top:0;opacity:0;width:1px;height:1px";dialog.append(t);try{t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=!!document.execCommand("copy");}catch{}finally{t.remove();}}
         if(!permitted())return;exported=ok||exported;notice=ok?"Relatório copiado. Cole na conversa do WhatsApp.":"Não foi possível copiar automaticamente. Selecione o texto na prévia.";render();if(!ok){const preview=q(".vf-whatsapp-preview",dialog);preview.open=true;preview.scrollIntoView({block:"nearest"});const manual=q(".vf-copy-source",dialog);manual.hidden=false;manual.focus();manual.select();manual.setSelectionRange(0,manual.value.length);}return;
       }
-      if(act==="pdf"){
-        b.disabled=true;try{
-          const blob=vfPdf(d,report());resetPdf();filename="VITRA-degrana-"+(vfContainer(d)?"contentor-":"caixa-")+d.date.split("/").reverse().join("-")+".pdf";
-          const cap=window.Capacitor?.Plugins?.VitraPdfExport||window.Capacitor?.PluginHeaders?.some?.(p=>p.name==="VitraPdfExport")?window.Capacitor:window.parent?.Capacitor;
-          const bridge=cap?.Plugins?.VitraPdfExport,header=cap?.PluginHeaders?.find?.(h=>h.name==="VitraPdfExport"&&h.methods?.some(m=>m.name==="savePdf"));
-          const nativeSave=typeof bridge?.savePdf==="function"?args=>bridge.savePdf(args):header&&typeof cap.nativePromise==="function"?args=>cap.nativePromise("VitraPdfExport","savePdf",args):null;
+      if(act==="pdf"||act==="pdf-picker"){
+        const pick=act==="pdf-picker",status=m=>{notice=m;const n=q(".vf-notice",dialog);if(n)n.textContent=m;};
+        const controls=[...dialog.querySelectorAll('[data-act="pdf"],[data-act="pdf-picker"]')];
+        controls.forEach(x=>x.disabled=true);
+        let blob;
+        resetPdf();status("Preparando PDF…");
+        try{
+          blob=vfPdf(d,report());
+          if(!blob||blob.size<10||blob.type!=="application/pdf")throw Error("Documento vazio ou inválido.");
+          const [day,month,rawYear]=String(d.date||vfDate()).replace(/[^0-9/]/g,"").split("/");const year=rawYear?.length===2?"20"+rawYear:rawYear;
+          if(!/^\d{1,2}$/.test(day)||!/^\d{1,2}$/.test(month)||!/^\d{4}$/.test(year))throw Error("Data inválida.");
+          filename="VITRA-degrana-"+(vfContainer(d)?"contentor-":"caixa-")+year+"-"+month.padStart(2,"0")+"-"+day.padStart(2,"0")+".pdf";
+        }catch(err){
+          status("Falha ao gerar PDF: "+String(err?.message||"erro na composição").replace(/[\r\n]+/g," ").slice(0,140)+". A avaliação continua no histórico.");
+          if(permitted())render();return;
+        }
+        try{
+          const host=window.parent?.VitraNative,cap=window.Capacitor?.Plugins?.VitraPdfExport||window.Capacitor?.PluginHeaders?.some?.(p=>p.name==="VitraPdfExport")?window.Capacitor:window.parent?.Capacitor;
+          const bridge=cap?.Plugins?.VitraPdfExport,method=pick?"savePdfAs":"savePdf",header=cap?.PluginHeaders?.find?.(h=>h.name==="VitraPdfExport"&&h.methods?.some(m=>m.name===method));
+          const fallback=typeof bridge?.[method]==="function"?args=>bridge[method](args):header&&typeof cap.nativePromise==="function"?args=>cap.nativePromise("VitraPdfExport",method,args):null;
+          const nativeSave=host?.hasPdfChannel?.()&&typeof host.savePdf==="function"?args=>host.savePdf(args,pick):fallback;
           if(nativeSave){
-            const bytes=new Uint8Array(await blob.arrayBuffer());let bin="";for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
-            const result=await nativeSave({filename,base64:btoa(bin)});if(result?.saved===true){exported=true;notice="PDF salvo em Downloads/VITRA.";}else notice="Salvamento cancelado.";
-          }else if(window.parent?.VitraNative){notice="Este APK ainda não tem salvamento nativo. Use a versão atualizada do Android; a avaliação permanece no histórico.";}
-          else if(typeof window.showSaveFilePicker==="function"&&window.top===window){
-            try{const handle=await window.showSaveFilePicker({suggestedName:filename,types:[{description:"Documento PDF",accept:{"application/pdf":[".pdf"]}}]});const stream=await handle.createWritable();await stream.write(blob);await stream.close();exported=true;notice="PDF salvo no dispositivo.";}
-            catch(err){if(err?.name==="AbortError"){notice="Salvamento cancelado.";}else{url=URL.createObjectURL(blob);notice="Toque no link abaixo para salvar o PDF.";}}
+            status(pick?"Escolha a pasta e confirme o salvamento.":"Gravando PDF em Downloads/VITRA…");
+            const bytes=new Uint8Array(await blob.arrayBuffer());if(bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70||bytes[4]!==45)throw Error("PDF inválido.");
+            let bin="";for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+            let timer;let result;
+            try{result=await Promise.race([Promise.resolve(nativeSave({filename,base64:btoa(bin)})),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("O Android não respondeu ao pedido.")),pick?180000:22000);})]);}
+            finally{clearTimeout(timer);}
+            if(result?.saved===true){exported=true;status(pick?"PDF salvo: "+(result.filename||filename):"PDF salvo em Downloads/VITRA: "+(result.filename||filename));}
+            else if(result?.cancelled===true){status("Salvamento cancelado. A avaliação permanece no histórico.");}
+            else{status(String(result?.message||"Android não confirmou o salvamento.").slice(0,180)+(pick?" Tente outra pasta.":" Use Salvar em…"));}
+          }else if(host||window.Capacitor?.isNativePlatform?.()){
+            status("Canal de salvamento indisponível nesta versão do app. A avaliação permanece no histórico. Abra o Vitra atualizado ou o site no Chrome.");
+          }else if(typeof window.showSaveFilePicker==="function"&&window.top===window){
+            try{const handle=await window.showSaveFilePicker({suggestedName:filename,types:[{description:"Documento PDF",accept:{"application/pdf":[".pdf"]}}]});const stream=await handle.createWritable();await stream.write(blob);await stream.close();exported=true;status("PDF salvo: "+filename);}
+            catch(err){if(err?.name==="AbortError"){status("Salvamento cancelado.");}else{url=URL.createObjectURL(blob);status("Arquivo preparado. Toque no link abaixo para salvar o PDF.");}}
           }else{
-            url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;dialog.append(a);a.click();a.remove();notice="Download solicitado. Confira os arquivos ou toque no link abaixo.";
+            url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;dialog.append(a);a.click();a.remove();status("PDF preparado. Confira os Downloads ou toque no link abaixo.");
           }
-        }catch(err){notice="Não foi possível salvar o PDF. A avaliação continua disponível no histórico.";}if(permitted())render();return;
+        }catch(err){
+          const msg=String(err?.message||"O dispositivo não confirmou o salvamento.").replace(/[\r\n]+/g," ").slice(0,150);
+          if(window.parent?.VitraNative||window.Capacitor?.isNativePlatform?.()){status("Falha ao salvar PDF: "+msg+(pick?" Tente outra pasta.":" Use Salvar em…"));}
+          else{url=URL.createObjectURL(blob);status("Falha no download: "+msg+" Toque no link abaixo para salvar.");}
+        }
+        if(permitted())render();return;
       }
     });
     render(true);
