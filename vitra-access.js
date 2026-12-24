@@ -739,10 +739,10 @@
   }
   desktopLayout.addEventListener("change",placeDesktopHeader);
   // VITRA — piloto local: formulários, sem gravar dados operacionais.
-  const vfMobile=window.matchMedia("(max-width:900px) and (pointer:coarse)");
   const vfCarlos=p=>p?.enabled===true&&p.role==="master"&&[p.display_name,p.username].some(v=>/^carlos(?:\b|[._-])/i.test(String(v||"").trim()));
-  const vfAllowed=()=>vfMobile.matches&&!offlineMode&&!!session?.access_token&&vfCarlos(me)&&navigator.onLine;
+  const vfAllowed=()=>!offlineMode&&!!session?.access_token&&vfCarlos(me)&&navigator.onLine;
   const vfClasses=["Campesita","Exportação","Extra A","Extra"];
+  const vfVarieties=["Arra 15","Arra Cherry","Autumn Crisp","BRS Ísis","BRS Núbia","BRS Vitória","Itum 9","Melodia","Sugar Crisp","Sweet Globe","Timpson"];
   const vfPacks=["Cumbuca 500 g","Cumbuca 250 g","Caixa 8 kg","Caixa 4,5 kg","Outra"];
   const vfNum=v=>typeof v==="number"?v:/^\d{1,3}(?:[.,]\d{1,4})?$/.test(String(v).trim())?Number(String(v).replace(",",".")):NaN;
   const vfValid=v=>Number.isFinite(vfNum(v))&&vfNum(v)>=0&&vfNum(v)<=100;
@@ -751,7 +751,7 @@
   const vfAvg=rs=>rs.reduce((s,r)=>s+vfNum(r.value),0)/rs.length;
   const vfDate=()=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",dateStyle:"short"}).format(new Date());
   const vfContainer=d=>d.mode==="contentor";
-  const vfGroupLabel=(d,l)=>vfContainer(d)?"Contentores":d.mode==="class"?vfClasses[l.line-1]:"Linha "+l.line;
+  const vfGroupLabel=(d,l)=>vfContainer(d)?"Contentores":d.mode==="box"?"Linha "+l.lineNo+" · "+l.cls:d.mode==="class"?vfClasses[l.line-1]:"Linha "+l.line;
   const vfId=(b,i)=>String(b.boxNumber??i+1).padStart(2,"0");
   const vfIdValid=(l,b,i)=>/^\d{1,3}$/.test(vfId(b,i))&&+vfId(b,i)>0&&l.boxes.every((x,j)=>j===i||+vfId(x,j)!==+vfId(b,i));
   function vfWeight(b){
@@ -761,29 +761,31 @@
   }
   function vfRow(d,l,b,i){
     const weight=vfContainer(d)?vfWeight(b):null;
-    return {...b,...(weight||{}),line:l.line,index:vfId(b,i),cls:d.mode==="class"?vfGroupLabel(d,l):b.cls||d.cls,pack:b.pack||d.pack,valid:vfIdValid(l,b,i)&&(weight?weight.valid:vfValid(b.value))};
+    return {...b,...(weight||{}),line:l.line,index:vfId(b,i),cls:d.mode==="box"?l.cls:d.mode==="class"?vfGroupLabel(d,l):b.cls||d.cls,pack:b.pack||d.pack,valid:vfIdValid(l,b,i)&&(weight?weight.valid:vfValid(b.value))};
   }
   function vfReport(d){
-    const rows=d.lines.flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i)));
-    const groups=d.lines.map(l=>({line:l.line,label:vfGroupLabel(d,l),rows:rows.filter(r=>r.line===l.line)}));
+    const active=d.lines.filter(l=>l.count>0);
+    const rows=active.flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i)));
+    const groups=active.map(l=>({line:l.line,lineNo:l.lineNo,cls:l.cls,label:vfGroupLabel(d,l),rows:rows.filter(r=>r.line===l.line)}));
     const contentor=vfContainer(d),net=contentor?rows.reduce((t,b)=>t+b.net,0):0,loose=contentor?rows.reduce((t,b)=>t+b.loose,0):0;
     return {mode:d.mode,contentor,rows,groups,net,loose,mean:contentor?100*loose/net:vfAvg(rows),max:Math.max(...rows.map(r=>vfNum(r.value))),min:Math.min(...rows.map(r=>vfNum(r.value)))};
   }
   function vfShared(r){
-    const shared={byClass:r.mode==="class",cls:"",pack:""};if(r.contentor)return shared;
+    const shared={byClass:r.mode==="class"||r.mode==="box",cls:"",pack:""};if(r.contentor)return shared;
     for(const k of ["cls","pack"]){if(k==="cls"&&shared.byClass)continue;const counts=new Map();for(const b of r.rows)counts.set(b[k],(counts.get(b[k])||0)+1);const top=[...counts].sort((a,b)=>b[1]-a[1])[0];shared[k]=top&&top[1]>r.rows.length/2?top[0]:"";}
     shared.hasExceptions=r.rows.some(b=>(shared.cls&&b.cls!==shared.cls)||(shared.pack&&b.pack!==shared.pack));
     return shared;
   }
   const vfSpecific=(b,shared)=>[!shared.byClass&&b.cls!==shared.cls?b.cls:"",b.pack!==shared.pack?b.pack:""].filter(Boolean).join(" · ");
   const vfContext=shared=>[shared.cls,shared.pack].filter(Boolean).join(" · ");
+  const vfClassMeans=r=>r.mode==="box"?[...new Set(r.rows.map(b=>b.cls))].map(cls=>{const rows=r.rows.filter(b=>b.cls===cls);return {cls,count:rows.length,mean:vfAvg(rows)};}):[];
   function vfText(d,r){
     const shared=vfShared(r),context=vfContext(shared);
     const label=v=>String(v||"").replace(/[\r\n\t]+/g," ").trim();
     const meta=[label(d.variety),d.area?"Área "+label(d.area):""].filter(Boolean).join(" · ");
     const header=["*VITRA | DEGRANA POR "+(r.contentor?"CONTENTOR":"CAIXA")+"*",d.date,...(meta?[meta]:[]),...(context?[(shared.hasExceptions?"Padrão: ":"")+context]:[]),""];
     if(r.contentor)return [...header,...r.rows.flatMap(b=>["*Contentor "+b.index+" | "+vfPct(b.value)+"*","Cheio: "+vfKg(b.full)+" · Vazio: "+vfKg(b.empty),"Peso da uva: "+vfKg(b.net),"Degrana: "+vfKg(b.loose),""]),"*RESULTADO GERAL*","Contentores avaliados: "+r.rows.length,"Peso total da uva: "+vfKg(r.net),"Degrana total: "+vfKg(r.loose),"*Percentual geral: "+vfPct(r.mean)+"*"].join("\n");
-    return [...header,...r.groups.flatMap(g=>["*"+(r.mode==="class"?g.label.toUpperCase():g.label)+"* · "+g.rows.length+(g.rows.length===1?" caixa":" caixas"),...g.rows.map(b=>"Caixa "+b.index+" — "+vfPct(b.value===undefined?NaN:vfNum(b.value))+(vfSpecific(b,shared)?" ("+vfSpecific(b,shared)+")":"")),...(g.rows.length>1?["_Média"+(r.mode==="line"?" da linha":"")+": "+vfPct(vfAvg(g.rows))+"_"]:[]),""]),"*RESULTADO GERAL*","Caixas avaliadas: "+r.rows.length,"*Média de degrana: "+vfPct(r.mean)+"*"].join("\n");
+    return [...header,...r.groups.flatMap(g=>["*"+(r.mode==="class"?g.label.toUpperCase():g.label)+"* · "+g.rows.length+(g.rows.length===1?" caixa":" caixas"),...g.rows.map(b=>"Caixa "+b.index+" — "+vfPct(b.value===undefined?NaN:vfNum(b.value))+(vfSpecific(b,shared)?" ("+vfSpecific(b,shared)+")":"")),...(g.rows.length>1?["_Média"+(r.mode==="line"?" da linha":"")+": "+vfPct(vfAvg(g.rows))+"_"]:[]),""]),...(vfClassMeans(r).length>1?["*MÉDIAS POR CLASSIFICAÇÃO*",...vfClassMeans(r).map(c=>c.cls+": "+vfPct(c.mean)+" ("+c.count+(c.count===1?" caixa)":" caixas)")),""]:[]),"*RESULTADO GERAL*","Caixas avaliadas: "+r.rows.length,"*Média de degrana: "+vfPct(r.mean)+"*"].join("\n");
   }
   // PDF vetorial e pesquisável, com a mesma composição visual da imagem.
   function vfPdf(d,r){
@@ -803,7 +805,8 @@
     const shared=vfShared(r),context=vfContext(shared),sections=[];
     if(r.contentor){for(let i=0;i<r.rows.length;i+=5)sections.push(r.rows.slice(i,i+5).map(row=>({kind:"contentor",row,height:126})));}
     else{
-      let p=[],height=0;
+      const classMeans=vfClassMeans(r);let p=[],height=0;
+      if(classMeans.length>1){const h=39+Math.ceil(classMeans.length/2)*49;p.push({kind:"classSummary",means:classMeans,height:h});height=h;}
       for(const g of r.groups){let first=true;for(const b of g.rows){const rowHeight=vfSpecific(b,shared)?61:47;if(!p.length||height+rowHeight+(first?65:0)>650){if(p.length)sections.push(p);p=[];height=0;first=true;}
         if(first){p.push({kind:"group",g,height:63});height+=63;first=false;}p.push({kind:"box",row:b,height:rowHeight});height+=rowHeight;
       }height+=8;p.push({kind:"gap",height:8});}if(p.length)sections.push(p);
@@ -832,7 +835,7 @@
       const meta=[d.variety,d.area?"Área "+d.area:""].filter(Boolean).join("  ·  ");
       rect(margin,161,inner,52,C.paper,12);
       text(meta||"Amostra avaliada",margin+15,177,17,C.ink,700,"left",inner-30);
-      text(context?(shared.hasExceptions?"Padrão: ":"")+context:r.contentor?"Avaliação de contentores":r.mode==="class"?"Resultados por classificação":"Resultados por linha",margin+15,197,13,C.muted,500,"left",inner-30);
+      text(context?(shared.hasExceptions?"Padrão: ":"")+context:r.contentor?"Avaliação de contentores":r.mode==="box"?"Resultados por linha e classificação":r.mode==="class"?"Resultados por classificação":"Resultados por linha",margin+15,197,13,C.muted,500,"left",inner-30);
       rect(margin,225,inner,85,C.green,14);
       text(r.contentor?"PERCENTUAL GERAL":"MÉDIA GERAL",margin+18,244,12,"#dceddf",700);text(vfPct(r.mean),margin+18,276,37,"#ffffff",750);
       const right=W-margin-15;const units=r.rows.length+(r.contentor?(r.rows.length===1?" contentor":" contentores"):(r.rows.length===1?" caixa":" caixas"));
@@ -842,7 +845,9 @@
       let y=headerH;
       for(const item of items){
         if(item.kind==="gap"){y+=item.height;continue;}
-        if(item.kind==="group"){const g=item.g;rect(margin,y,inner,54,C.dark,11);text(g.label,margin+16,y+27,20,"#ffffff",720);text(g.rows.length+(g.rows.length===1?" caixa":" caixas"),W-margin-139,y+27,13,"#d1e3d2",500,"right");text("MÉDIA",W-margin-15,y+13,10,"#d1e3d2",600,"right");text(vfPct(vfAvg(g.rows)),W-margin-15,y+34,22,"#ffffff",730,"right");y+=item.height;continue;}
+        if(item.kind==="classSummary"){rect(margin,y,inner,item.height-8,C.paper,12);text("MÉDIAS POR CLASSIFICAÇÃO",margin+16,y+18,12,C.muted,700);const w=(inner-36)/2;item.means.forEach((item,i)=>{const l=margin+12+(i%2)*(w+12),t=y+32+Math.floor(i/2)*49;rect(l,t,w,39,C.tint,8);text(item.cls,l+9,t+12,13,C.ink,700,"left",w-80);text(item.count+(item.count===1?" caixa":" caixas"),l+9,t+27,10,C.muted,500);text(vfPct(item.mean),l+w-10,t+20,18,C.green,730,"right");});y+=item.height;continue;}
+
+        if(item.kind==="group"){const g=item.g;rect(margin,y,inner,54,C.dark,11);text(g.label,margin+16,y+27,19,"#ffffff",720,"left",inner-170);text(g.rows.length+(g.rows.length===1?" caixa":" caixas"),W-margin-139,y+27,13,"#d1e3d2",500,"right");text("MÉDIA",W-margin-15,y+13,10,"#d1e3d2",600,"right");text(vfPct(vfAvg(g.rows)),W-margin-15,y+34,22,"#ffffff",730,"right");y+=item.height;continue;}
         const b=item.row;
         if(item.kind==="box"){
           rect(margin,y,inner,item.height-3,C.paper,8);text("Caixa "+b.index,margin+17,y+18,17,C.ink,650);const info=vfSpecific(b,shared);if(info)text(info,margin+17,y+40,13,C.muted,500,"left",inner-150);
@@ -860,152 +865,204 @@
       canvas.vfVector={pdf,width:W,height:H};return canvas;
     });
   }
-  function vfVisualFiles(d,r){
-    return vfVisualPages(d,r).map((canvas,i)=>{const data=canvas.toDataURL("image/png").split(",")[1],bytes=Uint8Array.from(atob(data),v=>v.charCodeAt(0));return new File([bytes],"VITRA-degrana-"+(r.contentor?"contentor":"caixa")+"-"+d.date.split("/").reverse().join("-")+"-"+(i+1)+".png",{type:"image/png"});});
+  // Mobile decimal keypad: type raw centesimal percentages or gram weights.
+  function vfMask(input,places,event){
+    const raw=String(input.value||"").trim();if(!raw){input.value="";return "";}
+    let digits;
+    const explicit=(event?.inputType==="insertFromPaste"||String(event?.data||"").length>1||!event?.inputType)&&/^\d+[.,]\d{1,4}$/.test(raw);
+    if(explicit){const n=Number(raw.replace(",","."));digits=String(Math.round(n*10**places));}
+    else digits=raw.replace(/\D/g,"").replace(/^0+(?=\d)/,"");
+    if(!digits||(/^0+$/.test(digits)&&event?.inputType?.startsWith("delete"))){input.value="";return "";}
+    digits=digits.padStart(places+1,"0");
+    const value=digits.slice(0,-places)+","+digits.slice(-places);
+    input.value=value;try{input.setSelectionRange(value.length,value.length);}catch{}return value;
+  }
+  const vfHistoryPrefix=owner=>{if(!owner?.username&&!owner?.id)throw Error("Conta não identificada");return "vitra:degrana:v1:"+encodeURIComponent(JSON.stringify([owner.username||"",owner.id||null]))+":";};
+  const vfHistoryTime=h=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",hour:"2-digit",minute:"2-digit"}).format(new Date(h.at));
+  const vfHistoryId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+  const vfClone=x=>JSON.parse(JSON.stringify(x));
+  function vfHistoryRead(owner,storage=localStorage){
+    const prefix=vfHistoryPrefix(owner),items=[];
+    for(let i=0;i<storage.length;i++){const k=storage.key(i);if(!k?.startsWith(prefix))continue;try{const v=JSON.parse(storage.getItem(k));if(v?.version===1&&v.id===k.slice(prefix.length)&&Array.isArray(v.d?.lines)&&Array.isArray(v.report?.rows)&&v.report.rows.length&&Array.isArray(v.report.groups)&&Number.isFinite(v.report.mean)&&Number.isFinite(v.at))items.push(v);}catch{}}
+    return items.sort((a,b)=>b.at-a.at||b.id.localeCompare(a.id));
+  }
+  function vfHistorySave(owner,id,d,r,storage=localStorage){
+    if(!d?.lines||!r?.rows?.length||!Number.isFinite(r.mean)||r.rows.some(b=>b.valid===false))throw Error("Avaliação incompleta");
+    const key=vfHistoryPrefix(owner)+id,old=storage.getItem(key);let at=Date.now();if(old){const prev=JSON.parse(old);if(prev?.version!==1||prev.id!==id)throw Error("Registro anterior inválido");at=prev.at;}
+    const val={version:1,id,at,updatedAt:Date.now(),d:vfClone(d),report:vfClone(r)};storage.setItem(key,JSON.stringify(val));return val;
   }
   async function openFormsPilot(){
     if(!vfAllowed()||q("#va-management-modal"))return;
     const owner=me;
     try{const info=await call("me");if(!vfAllowed()||!sameAccount(owner,me)||!sameAccount(owner,info.profile)||!vfCarlos(info.profile))return;}catch{return;}
     if(q("#va-management-modal"))return;
-    const d={date:vfDate(),mode:'class',area:"",variety:"",cls:"",pack:"",lines:[]};
-    let step=0,notice="",url=null,closed=false,optional=false,exported=false;
-    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Formulários - Análise de degrana");
+    const fresh=mode=>({date:vfDate(),mode,area:"",variety:"",pack:"",cls:"",selectedClasses:[],selectedLines:[],lines:mode==="contentor"?[{line:1,count:1,boxes:[]}]:[]});
+    let d=fresh("box"),step=0,notice="",url=null,filename="",closed=false,exported=false,draftId=null,viewing=null,historySelected=[],picker=null,pickValues=[];
+    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Formulários VITRA");
     document.body.append(dialog);dialog.showModal();
     const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
+    const report=()=>viewing?.report||vfReport(d);
+    const resetPdf=()=>{if(url){const old=url;setTimeout(()=>URL.revokeObjectURL(old),60000);}url=null;filename="";};
+    const saveCurrent=()=>{if(!permitted()||viewing)return false;try{draftId ||= vfHistoryId();vfHistorySave(owner,draftId,d,report());exported=true;notice="Avaliação salva no histórico deste aparelho.";return true;}catch{notice="Não foi possível salvar no histórico. Baixe o PDF ou copie o texto antes de sair.";return false;}};
     let fullHeight=Math.max(window.innerHeight,window.visualViewport?.height||0);
-    const viewport=()=>{if(closed)return;const height=window.visualViewport?.height||window.innerHeight;const editing=dialog.contains(document.activeElement)&&document.activeElement.matches("input:not([readonly])");if(!editing)fullHeight=Math.max(window.innerHeight,height,fullHeight);const keyboard=editing&&fullHeight-height>120;dialog.classList.toggle("vf-keyboard",keyboard);dialog.style.setProperty("--vf-height",height+"px");if(keyboard)document.activeElement.scrollIntoView({block:"nearest",inline:"nearest"});};
-    function close(){if(closed)return;closed=true;if(url){const old=url;setTimeout(()=>URL.revokeObjectURL(old),60000);}dialog.close();dialog.remove();vfMobile.removeEventListener("change",onResize);window.removeEventListener("vitra:logout",close);window.removeEventListener("offline",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
-    const onResize=()=>{if(!vfMobile.matches)close()};
-    vfMobile.addEventListener("change",onResize);window.addEventListener("vitra:logout",close);window.addEventListener("offline",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
-    const hasValues=()=>d.lines.some(l=>l.boxes?.some(b=>[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!=="")));
-    const askClose=()=>{if(!hasValues()||exported||confirm("Descartar esta avaliação ainda não exportada?"))close();};
-    dialog.addEventListener("cancel",e=>{e.preventDefault();askClose();});
+    const viewport=()=>{if(closed)return;const height=window.visualViewport?.height||window.innerHeight;const editing=dialog.contains(document.activeElement)&&document.activeElement.matches("input:not([readonly]):not([type=checkbox])");if(!editing)fullHeight=Math.max(window.innerHeight,height,fullHeight);const keyboard=editing&&fullHeight-height>120;dialog.classList.toggle("vf-keyboard",keyboard);dialog.style.setProperty("--vf-height",height+"px");if(keyboard)document.activeElement.scrollIntoView({block:"nearest",inline:"nearest"});};
+    function close(){if(closed)return;closed=true;resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:logout",close);window.removeEventListener("offline",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
+    window.addEventListener("vitra:logout",close);window.addEventListener("offline",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
+    const hasMeasurement=b=>[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!=="");
+    const hasValues=()=>d.lines.some(l=>l.boxes?.some(hasMeasurement));
+    const askClose=()=>{if(!hasValues()||exported||confirm("Descartar esta avaliação ainda não salva?"))close();};
+    dialog.addEventListener("cancel",e=>{e.preventDefault();if(step===5){picker=null;step=1;render(true);}else askClose();});
     const field=(label,options,value,attr)=>'<label class="vf-field"><span>'+label+'</span><select '+attr+'><option value="">Selecione</option>'+options.map(v=>'<option '+(v===value?'selected ':'')+'value="'+safe(v)+'">'+safe(v)+'</option>').join("")+'</select></label>';
     const count=()=>d.lines.reduce((n,l)=>n+l.count,0);
     const sorted=()=>d.lines.sort((a,b)=>a.line-b.line);
-    const validRows=()=>d.lines.flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i))).filter(b=>b.valid);
+    const active=()=>sorted().filter(l=>l.count>0);
+    const validRows=()=>active().flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i))).filter(b=>b.valid);
     const plural=(n,sg,pl)=>n+" "+(n===1?sg:pl);
-    const ready=()=>step===1?(d.mode!=="line"||!!d.cls)&&count()>0&&count()<=100:step===2?count()>0&&validRows().length===count():true;
-    const currentLabels=()=>[d.mode==="line"?d.cls:"",d.pack].filter(Boolean).map(safe).join(" · ");
+    const ready=()=>step===1?count()>0&&count()<=100&&(vfContainer(d)||!!d.selectedClasses.length&&!!d.selectedLines.length):step===2?count()>0&&validRows().length===count():true;
+    const currentLabels=()=>[d.variety,d.area?"Área "+d.area:"",d.pack].filter(Boolean).map(safe).join(" · ");
     const icon=(kind)=>'<span class="vf-icon vf-icon-'+kind+'" aria-hidden="true"></span>';
     const primary=(label,action,disabled=false)=>'<button type="button" class="vf-primary" data-act="'+action+'" '+(disabled?'disabled':'')+'>'+label+(action==="next"?icon("arrow"):"")+'</button>';
+    const countInput=(l,label)=>'<div class="vf-count"><button type="button" data-qty="'+l.line+'" data-delta="-1" aria-label="Diminuir quantidade">−</button><input aria-label="'+safe(label)+'" data-count="'+l.line+'" inputmode="numeric" type="text" maxlength="3" pattern="[0-9]*" value="'+l.count+'"><button type="button" data-qty="'+l.line+'" data-delta="1" aria-label="Aumentar quantidade">+</button></div>';
+    const pickerButton=(type,label,items)=>'<button type="button" class="vf-pick-button" data-pick="'+type+'"><span><strong>'+label+'</strong><small>'+(items.length?safe(items.join(" · ")):"Selecione as opções")+'</small></span><b>'+(items.length?items.length:"+")+'</b>'+icon("arrow")+'</button>';
+    function applyPicker(){
+      const classes=picker==="classes"?vfClasses.filter(c=>pickValues.includes(c)):d.selectedClasses.slice();
+      const lines=picker==="lines"?Array.from({length:8},(_,i)=>i+1).filter(n=>pickValues.includes(String(n))):d.selectedLines.slice();
+      const groups=lines.flatMap(lineNo=>classes.map(cls=>{const line=lineNo*10+vfClasses.indexOf(cls)+1;return d.lines.find(l=>l.line===line)||{line,lineNo,cls,count:0,boxes:[]};}));
+      if(d.lines.some(l=>!groups.some(x=>x.line===l.line)&&l.boxes.some(hasMeasurement))&&!confirm("Remover as seleções também remove as respectivas medições desta avaliação. Continuar?"))return false;
+      d.selectedClasses=classes;d.selectedLines=lines;d.lines=groups;exported=false;resetPdf();return true;
+    }
+    function historyMarkup(){
+      let list=[];try{list=vfHistoryRead(owner);}catch{notice="Histórico indisponível neste aparelho.";}
+      const nrm=v=>String(v||"").trim().toLocaleLowerCase("pt-BR"),selected=list.filter(h=>historySelected.includes(h.id)).sort((a,b)=>a.at-b.at);
+      let comparison="";
+      if(selected.length===2){const [a,b]=selected,compatible=a.report.contentor===b.report.contentor&&!!nrm(a.d.area)&&!!nrm(a.d.variety)&&nrm(a.d.area)===nrm(b.d.area)&&nrm(a.d.variety)===nrm(b.d.variety);
+        if(compatible){const delta=b.report.mean-a.report.mean,n=delta.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});comparison='<section class="vf-block vf-history-comparison"><h3>Comparação · '+safe(a.d.variety)+" · "+safe(a.d.area)+'</h3><div class="vf-compare-grid"><div><span>'+safe(a.d.date+" · "+vfHistoryTime(a))+'</span><strong>'+vfPct(a.report.mean)+'</strong></div><div><span>'+safe(b.d.date+" · "+vfHistoryTime(b))+'</span><strong>'+vfPct(b.report.mean)+'</strong></div></div><div class="vf-delta"><span>Variação</span><b>'+(delta>0?"+":"")+n+' p.p.</b></div><p>Amostras distintas; considere as classificações e o volume avaliado.</p></section>';}
+        else comparison='<p class="vf-empty">Selecione avaliações do mesmo tipo, área e variedade para comparar.</p>';}
+      return '<div class="vf-intro"><h3>Avaliações salvas</h3><p>Salvo neste aparelho. Abra qualquer avaliação ou marque duas para comparar.</p></div>'+comparison+'<div class="vf-history-list">'+(list.length?list.map(h=>'<article class="vf-history-row"><div class="vf-history-top"><div><span>'+safe(h.report.contentor?"CONTENTOR":"CAIXA")+' · '+safe(h.d.date+" · "+vfHistoryTime(h))+'</span><strong>'+safe([h.d.variety,h.d.area?"Área "+h.d.area:""].filter(Boolean).join(" · ")||"Sem identificação")+'</strong></div><b>'+vfPct(h.report.mean)+'</b></div><small>'+plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+'</small><div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button></div></article>').join(""):'<div class="vf-block vf-empty">Nenhuma avaliação salva neste aparelho.</div>')+'</div><details class="vf-block vf-history-backup"><summary>Backup e transferência</summary><p>Copie o histórico para guardar ou restaurar em outro aparelho com a mesma conta.</p><button type="button" class="vf-secondary" data-act="backup-copy">Copiar backup</button><textarea data-backup-input aria-label="Backup a restaurar" placeholder="Cole aqui um backup do histórico"></textarea><button type="button" class="vf-secondary" data-act="backup-restore">Restaurar backup</button></details>';
+    }
     function render(reset=false){
       if(!permitted()){close();return;}
-      const scroll=reset?0:q(".vf-body",dialog)?.scrollTop||0;
-      const completed=validRows().length;
-      const header='<div class="vf-head"><button type="button" class="vf-back" data-act="back" aria-label="'+(step===0?'Fechar':'Voltar')+'">'+icon(step===0?"close":"back")+'</button><div class="vf-head-title"><span>VITRA · FORMULÁRIOS</span><h2>'+(step===0?"Formulários":vfContainer(d)?"Degrana por contentor":"Degrana por caixa")+'</h2></div></div>'+(step===0?'':'<div class="vf-steps" aria-label="Etapa '+step+' de 3">'+["Amostra","Medições","Relatório"].map((s,i)=>'<div class="vf-step '+(i+1===step?'is-current':i+1<step?'is-done':'')+'" '+(i+1===step?'aria-current="step"':'')+'><i></i><span>'+s+'</span></div>').join("")+'</div>');
+      const scroll=reset?0:q(".vf-body",dialog)?.scrollTop||0,completed=step===2?validRows().length:0;
+      const title=step===0?"Formulários":step===4?"Histórico":step===5?(picker==="classes"?"Classificações":"Linhas"):vfContainer(d)?"Degrana por contentor":"Degrana por caixa";
+      const header='<div class="vf-head"><button type="button" class="vf-back" data-act="back" aria-label="'+(step===0?"Fechar":"Voltar")+'">'+icon(step===0?"close":"back")+'</button><div class="vf-head-title"><span>VITRA · FORMULÁRIOS</span><h2>'+title+'</h2></div></div>'+((step>=1&&step<=3)?'<div class="vf-steps" aria-label="Etapa '+step+' de 3">'+["Amostra","Medições","Relatório"].map((s,i)=>'<div class="vf-step '+(i+1===step?'is-current':i+1<step?'is-done':'')+'" '+(i+1===step?'aria-current="step"':'')+'><i></i><span>'+s+'</span></div>').join("")+'</div>':"");
       let body="",footer="";
       if(step===0){
-        body='<section class="vf-intro vf-landing"><span class="vf-kicker">CONTROLE DE QUALIDADE</span><h3>Nova avaliação</h3><p>Escolha um formulário. Cada avaliação tem seu próprio relatório.</p></section><div class="vf-models vf-landing-models"><button class="vf-model" type="button" data-open-mode="class"><span class="vf-model-tag">EMBALAMENTO</span><strong>Degrana por caixa</strong><small>Percentuais por caixa, classificação ou linha.</small><i aria-hidden="true">›</i></button><button class="vf-model" type="button" data-open-mode="contentor"><span class="vf-model-tag">RECEPÇÃO</span><strong>Degrana por contentor</strong><small>Pesos cheio, vazio e degrana. Cálculo automático.</small><i aria-hidden="true">›</i></button></div>';footer='';
+        body='<section class="vf-intro vf-landing"><span class="vf-kicker">CONTROLE DE QUALIDADE</span><h3>Nova avaliação</h3><p>Escolha o formulário de acordo com a amostra.</p></section><div class="vf-models vf-landing-models"><button class="vf-model" type="button" data-open-mode="box"><span class="vf-model-tag">EMBALAMENTO</span><strong>Degrana por caixa</strong><small>Classificações e linhas na mesma avaliação.</small><i aria-hidden="true">›</i></button><button class="vf-model" type="button" data-open-mode="contentor"><span class="vf-model-tag">RECEPÇÃO</span><strong>Degrana por contentor</strong><small>Pesos em kg e cálculo automático.</small><i aria-hidden="true">›</i></button><button class="vf-model vf-history-model" type="button" data-act="history"><span class="vf-model-tag">CONSULTA</span><strong>Histórico de avaliações</strong><small>Consulte relatórios salvos e compare resultados.</small><i aria-hidden="true">›</i></button></div>';
+      }else if(step===4){
+        body=historyMarkup();footer=primary("Nova avaliação","new");
+      }else if(step===5){
+        const classes=picker==="classes",opts=classes?vfClasses:Array.from({length:8},(_,i)=>String(i+1));
+        body='<div class="vf-intro"><h3>Selecione '+(classes?"as classificações":"as linhas")+'</h3><p>Marque todas as opções que deseja avaliar, depois confirme.</p></div><section class="vf-block vf-picker-list">'+opts.map(v=>'<label class="vf-pick-option"><span>'+safe(classes?v:"Linha "+v)+'</span><input type="checkbox" data-pick-value="'+safe(v)+'" '+(pickValues.includes(v)?"checked":"")+'><i aria-hidden="true"></i></label>').join("")+'</section>';
+        footer='<div class="vf-total"><span>Selecionadas</span><strong data-picked>'+pickValues.length+'</strong></div>'+primary("Confirmar seleção","pick-confirm")+'<button type="button" class="vf-new" data-act="pick-cancel">Cancelar</button>';
       }else if(step===1){
-        const contentor=vfContainer(d),remaining=Array.from({length:d.mode==="class"?vfClasses.length:8},(_,i)=>i+1).filter(n=>!d.lines.some(l=>l.line===n));
-        const unit=contentor?"contentor":"caixa",pluralUnit=contentor?"contentores":"caixas";
-        body='<div class="vf-intro"><h3>'+(contentor?'Amostra de contentores':'Amostra de caixas')+'</h3><p>'+(contentor?'Informe a identificação e o total de contentores.':'Informe a identificação e adicione as classificações ou linhas avaliadas.')+'</p></div>'+
-          '<section class="vf-block vf-setup"><div class="vf-section-head"><h3>Identificação</h3><span>Opcional</span></div><div class="vf-grid"><label class="vf-field"><span>Variedade</span><input data-meta="variety" maxlength="40" placeholder="Ex.: BRS Vitória" value="'+safe(d.variety)+'"></label><label class="vf-field"><span>Área</span><input data-meta="area" maxlength="16" placeholder="Ex.: 206A" value="'+safe(d.area)+'"></label></div>'+
-          (contentor?'':'<div class="vf-grid vf-product-options"><label class="vf-field"><span>Organizar caixas por</span><select data-grouping><option value="class" '+(d.mode==="class"?'selected':'')+'>Classificação</option><option value="line" '+(d.mode==="line"?'selected':'')+'>Linha</option></select></label>'+field("Embalagem (opcional)",vfPacks,d.pack,'data-meta="pack"')+'</div>'+(d.mode==="line"?'<div class="vf-product-options">'+field("Classificação",vfClasses,d.cls,'data-meta="cls"')+'</div>':''))+'</section>'+
-          '<section class="vf-block vf-sampling"><div class="vf-section-head"><h3>'+(contentor?"Contentores da amostra":d.mode==="class"?"Classificações da amostra":"Linhas da amostra")+'</h3><span>'+(contentor?plural(count(),unit,pluralUnit):plural(d.lines.length,d.mode==="class"?"grupo":"linha",d.mode==="class"?"grupos":"linhas"))+'</span></div>'+
-          (count()?'<div class="vf-selected-list">'+sorted().map(l=>'<div class="vf-selected-row'+(contentor?' vf-single-row':'')+'"><div><strong>'+safe(vfGroupLabel(d,l))+'</strong><small>Quantidade de '+pluralUnit+'</small></div><div class="vf-count"><button type="button" data-qty="'+l.line+'" data-delta="-1" aria-label="Diminuir quantidade">−</button><input aria-label="Quantidade de '+pluralUnit+' de '+safe(vfGroupLabel(d,l))+'" data-count="'+l.line+'" inputmode="numeric" type="text" maxlength="3" pattern="[0-9]*" value="'+l.count+'"><button type="button" data-qty="'+l.line+'" data-delta="1" aria-label="Aumentar quantidade">+</button></div>'+(contentor?'':'<button class="vf-remove" data-line="'+l.line+'" type="button" aria-label="Remover '+safe(vfGroupLabel(d,l).toLowerCase())+'">'+icon("close")+'</button>')+'</div>').join("")+'</div>':'<p class="vf-empty">Nenhum grupo adicionado.</p>')+
-          (!contentor&&remaining.length&&count()<100?'<label class="vf-add"><span class="vf-add-symbol" aria-hidden="true">+</span><select aria-label="Adicionar '+(d.mode==="class"?"classificação":"linha")+'" data-add-line><option value="">Adicionar '+(d.mode==="class"?"classificação":"linha")+'</option>'+remaining.map(n=>'<option value="'+n+'">'+safe(d.mode==="class"?vfClasses[n-1]:"Linha "+n)+'</option>').join("")+'</select></label>':'')+'</section>';
-        footer='<div class="vf-total"><span>Total da amostra</span><strong data-total>'+count()+' <small>'+ (count()===1?unit:pluralUnit)+'</small></strong></div>'+primary("Iniciar avaliação","next",!ready());
+        const contentor=vfContainer(d),unit=contentor?"contentor":"caixa",pluralUnit=contentor?"contentores":"caixas";
+        body='<div class="vf-intro"><h3>'+(contentor?"Amostra de contentores":"Amostra de caixas")+'</h3><p>'+(contentor?"Escolha a variedade e informe quantos contentores.":"Escolha as classificações e linhas. Informe as caixas de cada combinação.")+'</p></div>'+
+          '<section class="vf-block vf-setup"><div class="vf-section-head"><h3>Identificação</h3><span>Opcional</span></div><div class="vf-grid">'+field("Variedade",vfVarieties,d.variety,'data-meta="variety"')+'<label class="vf-field"><span>Área</span><input data-meta="area" maxlength="16" placeholder="Ex.: 206A" value="'+safe(d.area)+'"></label></div>'+
+          (contentor?"":'<div class="vf-product-options">'+field("Embalagem (opcional)",vfPacks,d.pack,'data-meta="pack"')+'</div>')+'</section>'+
+          (contentor?'<section class="vf-block vf-sampling"><div class="vf-section-head"><h3>Contentores</h3></div><div class="vf-selected-row vf-single-row"><div><strong>Quantidade da amostra</strong></div>'+countInput(d.lines[0],"Quantidade de contentores")+'</div></section>':
+            '<section class="vf-block vf-sampling"><div class="vf-section-head"><h3>Seleção da amostra</h3></div><div class="vf-pick-list">'+pickerButton("classes","Classificações",d.selectedClasses)+pickerButton("lines","Linhas",d.selectedLines.map(n=>"Linha "+n))+'</div></section>'+
+            (d.lines.length?'<section class="vf-block vf-sampling"><div class="vf-section-head"><h3>Caixas por linha</h3><span>0 = não avaliada</span></div><div class="vf-matrix">'+d.selectedLines.map(n=>'<div class="vf-matrix-line"><h4>Linha '+n+'</h4>'+d.lines.filter(l=>l.lineNo===n).map(l=>'<div class="vf-matrix-row"><span>'+safe(l.cls)+'</span>'+countInput(l,"Caixas Linha "+n+" · "+l.cls)+'</div>').join("")+'</div>').join("")+'</div></section>':''));
+        footer='<div class="vf-total"><span>Total da amostra</span><strong data-total>'+count()+' <small>'+(count()===1?unit:pluralUnit)+'</small></strong></div>'+primary("Iniciar avaliação","next",!ready());
       }else if(step===2){
         const contentor=vfContainer(d),unit=contentor?"Contentor":"Caixa";
         const idInput=(l,b,i)=>'<label class="vf-number"><span>'+unit+'</span><input aria-label="'+unit+' número '+(i+1)+'" data-box-number="'+l.line+':'+i+'" inputmode="numeric" maxlength="3" value="'+safe(vfId(b,i))+'" aria-invalid="'+!vfIdValid(l,b,i)+'"></label>';
-        const weightField=(l,b,i,k,label)=>'<label class="vf-field"><span>'+label+' (kg)</span><input data-weight="'+l.line+':'+i+':'+k+'" type="text" inputmode="decimal" enterkeyhint="next" maxlength="8" placeholder="0,000" value="'+safe(b[k]||"")+'"></label>';
-        body='<div class="vf-intro"><h3>'+(contentor?"Informe os pesos":"Informe a degrana")+'</h3><p>'+(contentor?"O peso da uva e o percentual são calculados automaticamente.":"Informe o percentual de cada caixa. Altere a numeração quando necessário.")+'</p></div>'+
+        const weightField=(l,b,i,k,label)=>'<label class="vf-field"><span>'+label+' (kg)</span><input data-weight="'+l.line+':'+i+':'+k+'" type="text" inputmode="numeric" enterkeyhint="next" maxlength="8" placeholder="0,000" value="'+safe(b[k]||"")+'"></label>';
+        body='<div class="vf-intro"><h3>'+(contentor?"Informe os pesos":"Informe a degrana")+'</h3><p>'+(contentor?"Digite apenas números: 1800 = 1,800 kg; 800 = 0,800 kg.":"Digite apenas números: 514 = 5,14%; 100 = 1,00%.")+'</p></div>'+
           (currentLabels()?'<div class="vf-context"><span>'+currentLabels()+'</span><button class="vf-link" data-act="back" type="button">Editar</button></div>':'')+
-          '<section class="vf-block vf-measurements">'+(contentor?'':'<div class="vf-measure-title"><span>Caixa / número</span><span>Degrana (%)</span><span aria-hidden="true"></span></div>')+sorted().map(l=>'<div class="vf-line-group">'+(contentor?'':'<div class="vf-entry-heading"><strong>'+safe(vfGroupLabel(d,l))+'</strong><span data-line-progress="'+l.line+'">'+l.boxes.filter((b,i)=>vfRow(d,l,b,i).valid).length+'/'+l.count+'</span></div>')+
+          '<section class="vf-block vf-measurements">'+(contentor?'':'<div class="vf-measure-title"><span>Caixa / número</span><span>Degrana (%)</span><span aria-hidden="true"></span></div>')+active().map(l=>'<div class="vf-line-group">'+(contentor?'':'<div class="vf-entry-heading"><strong>'+safe(vfGroupLabel(d,l))+'</strong><span data-line-progress="'+l.line+'">'+l.boxes.filter((b,i)=>vfRow(d,l,b,i).valid).length+'/'+l.count+'</span></div>')+
           l.boxes.map((b,i)=>contentor?'<div class="vf-contentor-entry"><div class="vf-contentor-head">'+idInput(l,b,i)+'<strong data-weight-result="'+l.line+':'+i+'">'+(vfWeight(b).valid?vfPct(vfWeight(b).value):"—")+'</strong></div><div class="vf-weight-grid">'+weightField(l,b,i,"full","Cheio")+weightField(l,b,i,"empty","Vazio")+weightField(l,b,i,"loose","Degrana")+'</div><div class="vf-net">Peso da uva <b data-net="'+l.line+':'+i+'">'+(vfWeight(b).valid?vfKg(vfWeight(b).net):"—")+'</b></div></div>':
-          '<div class="vf-entry-row"><span class="vf-box-id"><i class="vf-valid-dot '+(vfRow(d,l,b,i).valid?'is-valid':'')+'" aria-hidden="true"></i>'+idInput(l,b,i)+'</span><label class="vf-percent"><input aria-label="Degrana '+safe(vfGroupLabel(d,l))+' caixa '+(i+1)+'" data-value="'+l.line+':'+i+'" type="text" inputmode="decimal" enterkeyhint="next" maxlength="8" placeholder="—" value="'+safe(b.value||"")+'" aria-invalid="'+(b.value!==""&&!vfValid(b.value))+'"><span>%</span></label><button type="button" class="vf-edit '+((b.cls&&b.cls!==d.cls)||(b.pack&&b.pack!==d.pack)?'has-override':'')+'" data-edit="'+l.line+':'+i+'" aria-expanded="'+!!b.override+'" aria-label="Alterar detalhes da caixa '+(i+1)+'">'+icon("edit")+'</button></div><div class="vf-override" data-override="'+l.line+':'+i+'" '+(!b.override?'hidden':'')+'>'+(d.mode==="line"?field("Classificação",vfClasses,b.cls||d.cls,'data-extra="'+l.line+':'+i+':cls"'):'')+field("Embalagem",vfPacks,b.pack||d.pack,'data-extra="'+l.line+':'+i+':pack"')+'</div>').join("")+'</div>').join("")+'</section>';
-        const avg=completed?(contentor?100*validRows().reduce((n,b)=>n+b.loose,0)/validRows().reduce((n,b)=>n+b.net,0):vfAvg(validRows())):NaN;
+          '<div class="vf-entry-row"><span class="vf-box-id"><i class="vf-valid-dot '+(vfRow(d,l,b,i).valid?'is-valid':'')+'" aria-hidden="true"></i>'+idInput(l,b,i)+'</span><label class="vf-percent"><input aria-label="Degrana '+safe(vfGroupLabel(d,l))+' caixa '+(i+1)+'" data-value="'+l.line+':'+i+'" type="text" inputmode="numeric" enterkeyhint="next" maxlength="8" placeholder="0,00" value="'+safe(b.value||"")+'" aria-invalid="'+(b.value!==""&&!vfValid(b.value))+'"><span>%</span></label><button type="button" class="vf-edit '+(b.pack&&b.pack!==d.pack?'has-override':'')+'" data-edit="'+l.line+':'+i+'" aria-expanded="'+!!b.override+'" aria-label="Alterar embalagem da caixa '+(i+1)+'">'+icon("edit")+'</button></div><div class="vf-override" data-override="'+l.line+':'+i+'" '+(!b.override?'hidden':'')+'>'+field("Embalagem",vfPacks,b.pack||d.pack,'data-extra="'+l.line+':'+i+':pack"')+'</div>').join("")+'</div>').join("")+'</section>';
+        const good=validRows(),avg=completed?(contentor?100*good.reduce((n,b)=>n+b.loose,0)/good.reduce((n,b)=>n+b.net,0):vfAvg(good)):NaN;
         footer='<div class="vf-entry-status"><div><span>Preenchidos</span><strong data-progress>'+completed+'/'+count()+'</strong></div><div><span>'+(contentor?"Percentual geral":"Média parcial")+'</span><strong data-average>'+(completed?vfPct(avg):"—")+'</strong></div></div><div class="vf-fill-track"><i data-fill style="width:'+100*completed/count()+'%"></i></div><p class="vf-invalid-note" data-invalid hidden></p>'+primary("Revisar relatório","next",!ready());
       }else{
-        const r=vfReport(d),shared=vfShared(r),common=vfContext(shared),contentor=r.contentor;
-        const meta=[d.variety,d.area?"Área "+d.area:""].filter(Boolean).join(" · ");
+        const r=report(),shared=vfShared(r),common=vfContext(shared),contentor=r.contentor,meta=[d.variety,d.area?"Área "+d.area:""].filter(Boolean).join(" · ");
         const detail=contentor?r.rows.map(b=>'<div class="vf-contentor-summary"><div class="vf-summary-line"><strong>Contentor '+safe(b.index)+'</strong><span>Degrana</span><b>'+vfPct(b.value)+'</b></div><div class="vf-summary-weights"><span>Cheio <b>'+vfKg(b.full)+'</b></span><span>Vazio <b>'+vfKg(b.empty)+'</b></span><span>Peso da uva <b>'+vfKg(b.net)+'</b></span><span>Degrana <b>'+vfKg(b.loose)+'</b></span></div></div>').join(""):r.groups.map(g=>'<div class="vf-summary-line"><strong>'+safe(g.label)+'</strong><span>'+plural(g.rows.length,"caixa","caixas")+'</span><b>'+vfPct(vfAvg(g.rows))+'</b></div>'+g.rows.map(b=>{const info=vfSpecific(b,shared);return '<div class="vf-summary-box"><span>Caixa '+safe(b.index)+(info?'<small>'+safe(info)+'</small>':'')+'</span><strong>'+vfPct(vfNum(b.value))+'</strong></div>'}).join("")).join("");
-        body='<section class="vf-result"><div class="vf-result-main"><span>'+(contentor?"Percentual geral de degrana":"Média geral de degrana")+'</span><strong>'+vfPct(r.mean)+'</strong><div>'+plural(r.rows.length,contentor?"contentor":"caixa",contentor?"contentores":"caixas")+(contentor?'':' · '+plural(r.groups.length,d.mode==="class"?"grupo":"linha",d.mode==="class"?"grupos":"linhas"))+'</div></div><div class="vf-range">'+(contentor?'<div><span>Uva</span><b>'+vfKg(r.net)+'</b></div><div><span>Degrana</span><b>'+vfKg(r.loose)+'</b></div>':'<div><span>Menor</span><b>'+vfPct(r.min)+'</b></div><div><span>Maior</span><b>'+vfPct(r.max)+'</b></div>')+'</div></section><section class="vf-block vf-summary"><div class="vf-section-head"><h3>'+(contentor?"Por contentor":d.mode==="class"?"Por classificação":"Resultado por linha")+'</h3><span>'+safe(d.date)+'</span></div><div class="vf-summary-meta">'+(meta?'<strong>'+safe(meta)+'</strong>':'')+(common?'<span>'+safe((shared.hasExceptions?'Padrão: ':'')+common)+'</span>':'')+'</div>'+detail+'</section><details class="vf-visual-preview vf-block"><summary>Ver relatório visual</summary><div class="vf-preview-images"></div></details><details class="vf-whatsapp-preview vf-block"><summary>Ver texto para WhatsApp</summary><pre class="vf-copy-preview" tabindex="0">'+safe(vfText(d,r)).replace(/\*([^*\n]+)\*/g,'<strong>$1</strong>').replace(/_([^_\n]+)_/g,'<em>$1</em>')+'</pre><textarea class="vf-copy-source" readonly hidden aria-label="Texto para copiar manualmente">'+safe(vfText(d,r))+'</textarea></details>'+(typeof navigator.share==="function"?'<button class="vf-secondary vf-pdf-share" data-act="share-pdf" type="button">'+icon("file")+'Compartilhar PDF</button>':'');
-        footer='<button class="vf-primary vf-copy-main" data-act="share-image" type="button">'+icon("share")+'Compartilhar relatório</button><div class="vf-actions"><button class="vf-secondary" data-act="pdf" type="button">'+icon("file")+'Baixar PDF</button><button class="vf-secondary" data-act="copy" type="button">'+icon("copy")+'Copiar texto</button></div><button class="vf-new" data-act="new" type="button">Nova avaliação</button>';
+        const byClass=!contentor&&r.mode==="box"?[...new Set(r.rows.map(b=>b.cls))].map(cls=>{const rows=r.rows.filter(b=>b.cls===cls);return '<div class="vf-class-result"><span>'+safe(cls)+'</span><small>'+plural(rows.length,"caixa","caixas")+'</small><b>'+vfPct(vfAvg(rows))+'</b></div>'}).join(""):"";
+        body='<section class="vf-result"><div class="vf-result-main"><span>'+(contentor?"Percentual geral de degrana":"Média geral de degrana")+'</span><strong>'+vfPct(r.mean)+'</strong><div>'+plural(r.rows.length,contentor?"contentor":"caixa",contentor?"contentores":"caixas")+(contentor?"":" · "+plural(r.groups.length,"grupo","grupos"))+'</div></div><div class="vf-range">'+(contentor?'<div><span>Uva</span><b>'+vfKg(r.net)+'</b></div><div><span>Degrana</span><b>'+vfKg(r.loose)+'</b></div>':'<div><span>Menor</span><b>'+vfPct(r.min)+'</b></div><div><span>Maior</span><b>'+vfPct(r.max)+'</b></div>')+'</div></section>'+
+          (byClass?'<section class="vf-block vf-class-results"><h3>Médias por classificação</h3>'+byClass+'</section>':"")+
+          '<section class="vf-block vf-summary"><div class="vf-section-head"><h3>'+(contentor?"Por contentor":r.mode==="box"?"Por linha e classificação":"Resultado")+'</h3><span>'+safe(d.date)+'</span></div><div class="vf-summary-meta">'+(meta?'<strong>'+safe(meta)+'</strong>':'')+(viewing?'<span>Registro salvo</span>':'')+(common?'<span>'+safe((shared.hasExceptions?"Padrão: ":"")+common)+'</span>':'')+'</div>'+detail+'</section>'+
+          '<details class="vf-visual-preview vf-block"><summary>Ver prévia do PDF</summary><div class="vf-preview-images"></div></details><details class="vf-whatsapp-preview vf-block"><summary>Ver texto para WhatsApp</summary><pre class="vf-copy-preview" tabindex="0">'+safe(vfText(d,r)).replace(/\*([^*\n]+)\*/g,'<strong>$1</strong>').replace(/_([^_\n]+)_/g,'<em>$1</em>')+'</pre><textarea class="vf-copy-source" readonly hidden aria-label="Texto para copiar manualmente">'+safe(vfText(d,r))+'</textarea></details>';
+        footer='<button class="vf-primary" data-act="pdf" type="button">'+icon("file")+'Baixar PDF</button>'+(url?'<a class="vf-pdf-link" href="'+safe(url)+'" download="'+safe(filename)+'">Se necessário, toque aqui para salvar o PDF</a>':'')+'<div class="vf-actions"><button class="vf-secondary" data-act="copy" type="button">'+icon("copy")+'Copiar para WhatsApp</button><button class="vf-secondary" data-act="history" type="button">Histórico</button></div><button class="vf-new" data-act="new" type="button">Nova avaliação</button>';
       }
       dialog.innerHTML=header+'<div class="vf-body">'+body+'</div><div class="vf-footer"><div class="vf-notice" role="status">'+safe(notice)+'</div>'+footer+'</div>';
-      q(".vf-body",dialog).scrollTop=scroll;viewport();
-      if(step===2)live();
-      q(".vf-optional",dialog)?.addEventListener("toggle",e=>{optional=e.target.open});
-      q(".vf-visual-preview",dialog)?.addEventListener("toggle",e=>{if(!e.target.open||!permitted())return;const host=q(".vf-preview-images",e.target);if(host.childElementCount)return;for(const canvas of vfVisualPages(d,vfReport(d))){const img=document.createElement("img");img.alt="Relatório visual VITRA";img.src=canvas.toDataURL("image/png");host.append(img);}});
+      q(".vf-body",dialog).scrollTop=scroll;viewport();if(step===2)live();
+      q(".vf-visual-preview",dialog)?.addEventListener("toggle",e=>{if(!e.target.open||!permitted())return;const host=q(".vf-preview-images",e.target);if(host.childElementCount)return;try{for(const canvas of vfVisualPages(d,report())){const img=document.createElement("img");img.alt="Relatório visual VITRA";img.src=canvas.toDataURL("image/png");host.append(img);}}catch{host.textContent="Não foi possível renderizar a prévia.";}});
     }
-    const lookup=(s)=>{const [l,i]=s.split(":").map(Number);return d.lines.find(x=>x.line===l)?.boxes[i]};
-    function liveSetup(){const total=q("[data-total]",dialog);if(total)total.innerHTML=count()+' <small>'+(vfContainer(d)?(count()===1?'contentor':'contentores'):(count()===1?'caixa':'caixas'))+'</small>';q('[data-act="next"]',dialog).disabled=!ready();}
+    const lookup=s=>{const [l,i]=s.split(":").map(Number);return d.lines.find(x=>x.line===l)?.boxes[i]};
+    function liveSetup(){const total=q("[data-total]",dialog);if(total)total.innerHTML=count()+' <small>'+(vfContainer(d)?(count()===1?"contentor":"contentores"):(count()===1?"caixa":"caixas"))+'</small>';const next=q('[data-act="next"]',dialog);if(next)next.disabled=!ready();}
     function live(){
-      const good=validRows(),contentor=vfContainer(d),all=d.lines.flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i)));
-      const invalid=all.some(b=>!b.valid&&[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!==""));
+      if(step!==2)return;const good=validRows(),contentor=vfContainer(d),all=active().flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i))),invalid=all.some(b=>!b.valid&&[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!==""));
       const avg=good.length?(contentor?100*good.reduce((n,b)=>n+b.loose,0)/good.reduce((n,b)=>n+b.net,0):vfAvg(good)):NaN;
-      q("[data-progress]",dialog).textContent=good.length+"/"+count();q("[data-average]",dialog).textContent=good.length?vfPct(avg):"—";q("[data-fill]",dialog).style.width=100*good.length/count()+"%";const note=q("[data-invalid]",dialog);note.hidden=!invalid;note.textContent=contentor?"Confira os pesos: cheio > vazio e degrana ≤ peso da uva. Use números de contentor únicos.":"Confira os percentuais (0 a 100) e os números das caixas (sem repetição).";q('[data-act="next"]',dialog).disabled=!ready();
-      for(const l of d.lines){const progress=q('[data-line-progress="'+l.line+'"]',dialog);if(progress)progress.textContent=l.boxes.filter((b,i)=>vfRow(d,l,b,i).valid).length+"/"+l.count;
-        l.boxes.forEach((b,i)=>{const id=l.line+":"+i,input=q('[data-box-number="'+id+'"]',dialog);if(input)input.setAttribute("aria-invalid",String(!vfIdValid(l,b,i)));const dot=input?.closest('.vf-entry-row')?.querySelector('.vf-valid-dot');if(dot)dot.classList.toggle('is-valid',vfRow(d,l,b,i).valid);
-          if(contentor){const w=vfWeight(b);q('[data-weight-result="'+id+'"]',dialog).textContent=w.valid?vfPct(w.value):"—";q('[data-net="'+id+'"]',dialog).textContent=Number.isFinite(w.net)&&w.net>0?vfKg(w.net):"—";}});
-      }
+      q("[data-progress]",dialog).textContent=good.length+"/"+count();q("[data-average]",dialog).textContent=good.length?vfPct(avg):"—";q("[data-fill]",dialog).style.width=100*good.length/count()+"%";const note=q("[data-invalid]",dialog);note.hidden=!invalid;note.textContent=contentor?"Confira os pesos: cheio > vazio e degrana ≤ peso da uva. Use números únicos.":"Confira os percentuais (0 a 100) e os números das caixas (sem repetição no grupo).";q('[data-act="next"]',dialog).disabled=!ready();
+      for(const l of active()){const progress=q('[data-line-progress="'+l.line+'"]',dialog);if(progress)progress.textContent=l.boxes.filter((b,i)=>vfRow(d,l,b,i).valid).length+"/"+l.count;l.boxes.forEach((b,i)=>{const id=l.line+":"+i,input=q('[data-box-number="'+id+'"]',dialog);if(input)input.setAttribute("aria-invalid",String(!vfIdValid(l,b,i)));const dot=input?.closest(".vf-entry-row")?.querySelector(".vf-valid-dot");if(dot)dot.classList.toggle("is-valid",vfRow(d,l,b,i).valid);
+        if(contentor){const w=vfWeight(b);q('[data-weight-result="'+id+'"]',dialog).textContent=w.valid?vfPct(w.value):"—";q('[data-net="'+id+'"]',dialog).textContent=Number.isFinite(w.net)&&w.net>0?vfKg(w.net):"—";}});}
     }
-    function switchMode(next){if(next===d.mode)return;if(hasValues()&&!confirm("Mudar o tipo descarta as medições desta avaliação. Continuar?"))return;d.mode=next;d.lines=next==="contentor"?[{line:1,count:1,boxes:[]}]:[];d.cls="";d.pack="";exported=false;render();}
-    function commitCount(t){const l=d.lines.find(x=>x.line===+t.dataset.count),n=Number(t.value);if(/^\d+$/.test(t.value)&&Number.isInteger(n)&&n>=1){l.count=Math.min(n,100-(count()-l.count));exported=false;}t.value=l.count;liveSetup();}
+    function commitCount(t){const l=d.lines.find(x=>x.line===+t.dataset.count),n=Number(t.value),min=vfContainer(d)?1:0;if(l&&/^\d+$/.test(t.value)&&Number.isInteger(n)&&n>=min){const qty=Math.min(n,100-(count()-l.count));if(l.count!==qty){l.count=qty;exported=false;resetPdf();}}if(l)t.value=l.count;liveSetup();}
+    function startNew(mode="box"){resetPdf();d=fresh(mode);draftId=null;viewing=null;historySelected=[];picker=null;pickValues=[];exported=false;}
     dialog.addEventListener("focusin",()=>requestAnimationFrame(viewport));
     dialog.addEventListener("focusout",()=>requestAnimationFrame(viewport));
-    dialog.addEventListener("input",e=>{if(!permitted()){close();return;}const t=e.target;if(t.dataset.boxNumber){lookup(t.dataset.boxNumber).boxNumber=t.value;exported=false;live();}else if(t.dataset.weight){const [l,i,k]=t.dataset.weight.split(":");lookup(l+":"+i)[k]=t.value;exported=false;live();}else if(t.dataset.value){const b=lookup(t.dataset.value);b.value=t.value;exported=false;t.setAttribute("aria-invalid",String(t.value!==""&&!vfValid(t.value)));t.closest(".vf-entry-row").querySelector(".vf-valid-dot").classList.toggle("is-valid",vfValid(t.value));live();}else if(["area","variety"].includes(t.dataset.meta)){d[t.dataset.meta]=t.value;exported=false;}});
-    dialog.addEventListener("change",e=>{if(!permitted()){close();return;}const t=e.target;if(t.hasAttribute("data-grouping")){switchMode(t.value);if(t.isConnected)t.value=d.mode;return;}if(t.hasAttribute("data-add-line")){const line=Number(t.value);if(Number.isInteger(line)&&line>=1&&line<=(d.mode==="class"?vfClasses.length:8)&&!d.lines.some(l=>l.line===line)&&count()<100){d.lines.push({line,count:1,boxes:[]});exported=false;render();}return;}if(t.dataset.meta){d[t.dataset.meta]=t.value;exported=false;if(t.tagName==="SELECT")liveSetup();}else if(t.dataset.count){commitCount(t);}else if(t.dataset.extra){const [l,i,k]=t.dataset.extra.split(":"),box=lookup(l+":"+i);box[k]=t.value||d[k];exported=false;q('[data-edit="'+l+':'+i+'"]',dialog).classList.toggle("has-override",!!((box.cls&&box.cls!==d.cls)||(box.pack&&box.pack!==d.pack)));}});
-    dialog.addEventListener("keydown",e=>{const t=e.target;if(e.key==="Enter"&&t.dataset.weight){e.preventDefault();if(!Number.isFinite(vfNum(t.value)))return;const inputs=[...dialog.querySelectorAll("[data-weight]")],next=inputs[inputs.indexOf(t)+1];if(next){next.focus();next.scrollIntoView({block:"nearest"});}else t.blur();}else if(e.key==="Enter"&&t.dataset.value){e.preventDefault();if(!vfValid(t.value))return;const inputs=[...dialog.querySelectorAll("[data-value]")],next=inputs[inputs.indexOf(t)+1];if(next){next.focus();next.scrollIntoView({block:"nearest"});}else t.blur();}else if(e.key==="Enter"&&t.dataset.count){e.preventDefault();commitCount(t);t.blur();}});
+    dialog.addEventListener("input",e=>{if(!permitted()){close();return;}const t=e.target;if(t.dataset.boxNumber){lookup(t.dataset.boxNumber).boxNumber=t.value;exported=false;resetPdf();live();}else if(t.dataset.weight){const [l,i,k]=t.dataset.weight.split(":");lookup(l+":"+i)[k]=vfMask(t,3,e);exported=false;resetPdf();live();}else if(t.dataset.value){const b=lookup(t.dataset.value);b.value=vfMask(t,2,e);exported=false;resetPdf();t.setAttribute("aria-invalid",String(t.value!==""&&!vfValid(t.value)));live();}else if(t.dataset.meta==="area"){d.area=t.value;exported=false;resetPdf();}});
+    dialog.addEventListener("change",e=>{
+      if(!permitted()){close();return;}const t=e.target;
+      if(t.hasAttribute("data-pick-value")){const v=t.dataset.pickValue;pickValues=t.checked?[...new Set([...pickValues,v])]:pickValues.filter(x=>x!==v);q("[data-picked]",dialog).textContent=pickValues.length;return;}
+      if(t.dataset.meta){d[t.dataset.meta]=t.value;exported=false;resetPdf();liveSetup();}
+      else if(t.dataset.count)commitCount(t);
+      else if(t.dataset.extra){const [l,i,k]=t.dataset.extra.split(":"),box=lookup(l+":"+i);box[k]=t.value||d[k];exported=false;resetPdf();q('[data-edit="'+l+':'+i+'"]',dialog).classList.toggle("has-override",!!(box.pack&&box.pack!==d.pack));}
+    });
+    dialog.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const t=e.target;if(t.dataset.weight||t.dataset.value){e.preventDefault();if(t.dataset.weight?!Number.isFinite(vfNum(t.value)):!vfValid(t.value))return;const inputs=[...dialog.querySelectorAll(t.dataset.weight?"[data-weight]":"[data-value]")],next=inputs[inputs.indexOf(t)+1];if(next){next.focus();next.scrollIntoView({block:"nearest"});}else t.blur();}else if(t.dataset.count){e.preventDefault();commitCount(t);t.blur();}});
     dialog.addEventListener("click",async e=>{
-      const b=e.target.closest("button");if(!b||!permitted())return;notice="";if(b.dataset.openMode){d.mode=b.dataset.openMode;d.lines=vfContainer(d)?[{line:1,count:1,boxes:[]}]:[];d.area="";d.variety="";d.cls="";d.pack="";d.date=vfDate();exported=false;step=1;render(true);return;}
-      if(b.dataset.mode){const next=b.dataset.mode;if(next==="class"&&d.mode==="line")return;switchMode(next);return;}if(b.dataset.line){const line=+b.dataset.line,existing=d.lines.find(l=>l.line===line);if(!existing)return;if(existing.boxes?.some(x=>[x.value,x.full,x.empty,x.loose].some(v=>v!==undefined&&v!==""))&&!confirm("Remover a linha e seus valores?"))return;d.lines=d.lines.filter(l=>l.line!==line);exported=false;render();return;}
-      if(b.dataset.qty){const l=d.lines.find(x=>x.line===+b.dataset.qty);l.count=Math.max(1,Math.min(100-(count()-l.count),l.count+Number(b.dataset.delta)));exported=false;render();return;}
+      const b=e.target.closest("button");if(!b||!permitted())return;notice="";const act=b.dataset.act;
+      if(b.dataset.openMode){startNew(b.dataset.openMode);step=1;render(true);return;}
+      if(b.dataset.pick){picker=b.dataset.pick;pickValues=picker==="classes"?d.selectedClasses.slice():d.selectedLines.map(String);step=5;render(true);return;}
+      if(b.dataset.qty){const l=d.lines.find(x=>x.line===+b.dataset.qty);l.count=Math.max(vfContainer(d)?1:0,Math.min(100-(count()-l.count),l.count+Number(b.dataset.delta)));exported=false;resetPdf();render();return;}
       if(b.dataset.edit){const box=lookup(b.dataset.edit);box.override=!box.override;b.setAttribute("aria-expanded",String(box.override));q('[data-override="'+b.dataset.edit+'"]',dialog).hidden=!box.override;return;}
-      const act=b.dataset.act;
-      if(act==="back"){if(step>1){step--;render(true);}else if(step===1){if(hasValues()&&!exported&&!confirm("Voltar aos formulários e descartar esta avaliação?"))return;d.lines=[];step=0;render(true);}else askClose();return;}
-      if(act==="next"&&!b.disabled&&ready()){if(step===1){for(const l of d.lines){if(l.boxes.slice(l.count).some(x=>[x.value,x.full,x.empty,x.loose].some(v=>v!==undefined&&v!==""))&&!confirm("Remover valores das caixas excluídas?"))return;}for(const l of d.lines)l.boxes=Array.from({length:l.count},(_,i)=>l.boxes[i]||{value:"",full:"",empty:"",loose:"",boxNumber:String(i+1).padStart(2,"0")});}step++;render(true);return;}
-      if(act==="new"){if(!exported&&hasValues()&&!confirm("Começar outra avaliação sem exportar esta?"))return;d.lines=vfContainer(d)?[{line:1,count:1,boxes:[]}]:[];d.area="";d.variety="";d.cls="";d.pack="";d.date=vfDate();optional=false;step=0;exported=false;render(true);return;}
-      if(act==="share-image"){
-        try{const files=vfVisualFiles(d,vfReport(d));
-          if(navigator.share&&navigator.canShare?.({files})){await navigator.share({files,title:"Relatório VITRA"});exported=true;notice="Relatório compartilhado.";}
-          else{for(const file of files){const u=URL.createObjectURL(file),a=document.createElement("a");a.href=u;a.download=file.name;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}notice="Imagem preparada. Confira os downloads para enviar no WhatsApp.";exported=!window.parent?.VitraNative||exported;}
-        }catch(err){notice=err?.name==="AbortError"?"Compartilhamento cancelado.":"Não foi possível compartilhar a imagem. Use a prévia ou copie o texto.";}
-        if(permitted())render();return;
+      if(b.dataset.histToggle){const id=b.dataset.histToggle;historySelected=historySelected.includes(id)?historySelected.filter(x=>x!==id):[...historySelected.slice(-1),id];render();return;}
+      if(b.dataset.histOpen){try{const record=vfHistoryRead(owner).find(h=>h.id===b.dataset.histOpen);if(!record)throw Error();resetPdf();viewing=record;draftId=null;d=vfClone(record.d);exported=true;step=3;render(true);}catch{notice="Não foi possível abrir a avaliação.";render();}return;}
+      if(act==="pick-confirm"||act==="pick-cancel"){if(act==="pick-confirm"&&!applyPicker())return;picker=null;step=1;render(true);return;}
+      if(act==="history"){if(step===3&&!viewing&&!exported&&!saveCurrent()){render();return;}resetPdf();viewing=null;historySelected=[];step=4;render(true);return;}
+      if(act==="back"){if(step===5){picker=null;step=1;render(true);}else if(step===4){startNew();step=0;render(true);}else if(step===3&&viewing){viewing=null;resetPdf();step=4;render(true);}else if(step>1){resetPdf();step--;render(true);}else if(step===1){if(hasValues()&&!exported&&!confirm("Voltar aos formulários e descartar a avaliação?"))return;startNew();step=0;render(true);}else askClose();return;}
+      if(act==="next"&&!b.disabled&&ready()){
+        if(step===1){for(const l of d.lines){if(l.boxes.slice(l.count).some(hasMeasurement)&&!confirm("Remover valores das caixas excluídas?"))return;}for(const l of d.lines)l.boxes=Array.from({length:l.count},(_,i)=>l.boxes[i]||{value:"",full:"",empty:"",loose:"",boxNumber:String(i+1).padStart(2,"0")});}
+        step++;if(step===3)saveCurrent();render(true);return;
       }
-      if(act==="copy"||act==="share-text"){
-        const v=vfText(d,vfReport(d));
-        if(act==="share-text"&&typeof navigator.share==="function"){
-          try{await navigator.share({text:v});exported=true;notice="Relatório compartilhado.";if(permitted())render();return;}
-          catch(err){if(err?.name==="AbortError"){notice="Compartilhamento cancelado.";if(permitted())render();return;}}
-        }
-        let ok=false;
+      if(act==="new"){if(!viewing&&!exported&&hasValues()&&!confirm("Começar outra avaliação sem salvar esta?"))return;startNew();step=0;render(true);return;}
+      if(act==="backup-copy"){
+        try{const data=JSON.stringify({version:1,account:[owner.username,owner.id||null],records:vfHistoryRead(owner)});if(data.length>1000000)throw Error("Backup muito grande");let ok=false;
+          try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(data);ok=true;}}catch{}
+          if(!ok&&permitted()){const t=document.createElement("textarea");t.value=data;t.setAttribute("readonly","");dialog.append(t);try{t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=!!document.execCommand("copy");}finally{t.remove();}}
+          notice=ok?"Backup copiado. Guarde em local privado.":"Não foi possível copiar o backup.";
+        }catch{notice="Não foi possível exportar o backup.";}if(permitted())render();return;
+      }
+      if(act==="backup-restore"){
+        try{const raw=q("[data-backup-input]",dialog)?.value||"";if(raw.length>1000000)throw Error();const backup=JSON.parse(raw);
+          if(backup?.version!==1||JSON.stringify(backup.account)!==JSON.stringify([owner.username,owner.id||null])||!Array.isArray(backup.records)||backup.records.length>500)throw Error();
+          const valid=h=>h?.version===1&&/^[a-zA-Z0-9-]{1,100}$/.test(h.id)&&Number.isFinite(h.at)&&Number.isFinite(h.updatedAt)&&Array.isArray(h.d?.lines)&&Array.isArray(h.report?.rows)&&h.report.rows.length>0&&h.report.rows.length<=100&&Array.isArray(h.report.groups)&&Number.isFinite(h.report.mean)&&Number.isFinite(h.report.min)&&Number.isFinite(h.report.max)&&h.report.groups.every(g=>Array.isArray(g.rows)&&g.rows.length&&typeof g.label==="string")&&h.report.rows.every(b=>typeof b.index==="string"&&Number.isFinite(vfNum(b.value))&&vfNum(b.value)>=0&&vfNum(b.value)<=100&&(!h.report.contentor||[b.full,b.empty,b.loose,b.net].every(Number.isFinite)));
+          if(!backup.records.every(valid))throw Error();const prefix=vfHistoryPrefix(owner);let added=0;for(const h of backup.records){const k=prefix+h.id;if(localStorage.getItem(k)!==null)continue;try{localStorage.setItem(k,JSON.stringify(h));added++;}catch{notice=added+" avaliações restauradas; espaço insuficiente para o restante. Nenhum registro foi apagado.";render();return;}}notice=added+" avaliações restauradas. As existentes foram preservadas.";
+        }catch{notice="Backup inválido ou de outra conta. Nenhum registro foi alterado.";}render();return;
+      }
+      if(act==="copy"){
+        const v=vfText(d,report());let ok=false;
         try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(v);ok=true;}}catch{}
         if(!ok&&permitted()){const t=document.createElement("textarea");t.value=v;t.setAttribute("readonly","");t.style.cssText="position:absolute;left:0;top:0;opacity:0;width:1px;height:1px";dialog.append(t);try{t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=!!document.execCommand("copy");}catch{}finally{t.remove();}}
-        if(!permitted())return;
-        exported=ok||exported;notice=ok?"Relatório copiado. Cole na conversa do WhatsApp.":"Não foi possível copiar automaticamente. Pressione o texto da prévia para selecionar e copiar.";
-        render();if(!ok){const preview=q(".vf-whatsapp-preview",dialog);preview.open=true;preview.scrollIntoView({block:"nearest"});const manual=q(".vf-copy-source",dialog);manual.hidden=false;manual.focus();manual.select();manual.setSelectionRange(0,manual.value.length);}return;
+        if(!permitted())return;exported=ok||exported;notice=ok?"Relatório copiado. Cole na conversa do WhatsApp.":"Não foi possível copiar automaticamente. Selecione o texto na prévia.";render();if(!ok){const preview=q(".vf-whatsapp-preview",dialog);preview.open=true;preview.scrollIntoView({block:"nearest"});const manual=q(".vf-copy-source",dialog);manual.hidden=false;manual.focus();manual.select();manual.setSelectionRange(0,manual.value.length);}return;
       }
-      if(act==="pdf"||act==="share-pdf"){
-        try{
-          const blob=vfPdf(d,vfReport(d)),filename="VITRA-degrana-"+(vfContainer(d)?"contentor-":"caixa-")+d.date.split("/").reverse().join("-")+".pdf";
-          if(act==="share-pdf"){
-            const file=new File([blob],filename,{type:"application/pdf"});
-            if(!navigator.share||!navigator.canShare?.({files:[file]}))throw new Error("share unsupported");
-            await navigator.share({files:[file],title:"VITRA - Análise de degrana"});exported=true;notice="PDF compartilhado.";
+      if(act==="pdf"){
+        b.disabled=true;try{
+          const blob=vfPdf(d,report());resetPdf();filename="VITRA-degrana-"+(vfContainer(d)?"contentor-":"caixa-")+d.date.split("/").reverse().join("-")+".pdf";
+          const cap=window.Capacitor?.Plugins?.VitraPdfExport||window.Capacitor?.PluginHeaders?.some?.(p=>p.name==="VitraPdfExport")?window.Capacitor:window.parent?.Capacitor;
+          const bridge=cap?.Plugins?.VitraPdfExport,header=cap?.PluginHeaders?.find?.(h=>h.name==="VitraPdfExport"&&h.methods?.some(m=>m.name==="savePdf"));
+          const nativeSave=typeof bridge?.savePdf==="function"?args=>bridge.savePdf(args):header&&typeof cap.nativePromise==="function"?args=>cap.nativePromise("VitraPdfExport","savePdf",args):null;
+          if(nativeSave){
+            const bytes=new Uint8Array(await blob.arrayBuffer());let bin="";for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+            const result=await nativeSave({filename,base64:btoa(bin)});if(result?.saved===true){exported=true;notice="PDF salvo em Downloads/VITRA.";}else notice="Salvamento cancelado.";
+          }else if(window.parent?.VitraNative){notice="Este APK ainda não tem salvamento nativo. Use a versão atualizada do Android; a avaliação permanece no histórico.";}
+          else if(typeof window.showSaveFilePicker==="function"&&window.top===window){
+            try{const handle=await window.showSaveFilePicker({suggestedName:filename,types:[{description:"Documento PDF",accept:{"application/pdf":[".pdf"]}}]});const stream=await handle.createWritable();await stream.write(blob);await stream.close();exported=true;notice="PDF salvo no dispositivo.";}
+            catch(err){if(err?.name==="AbortError"){notice="Salvamento cancelado.";}else{url=URL.createObjectURL(blob);notice="Toque no link abaixo para salvar o PDF.";}}
           }else{
-            // Native Android plugin, if present, resolves only after a successful write.
-            const bridge=window.Capacitor?.Plugins?.VitraPdfExport||window.parent?.Capacitor?.Plugins?.VitraPdfExport;
-            const native=typeof bridge?.savePdf==="function"&&(window.Capacitor?.isPluginAvailable?.("VitraPdfExport")||window.parent?.Capacitor?.isPluginAvailable?.("VitraPdfExport"));
-            if(native){
-              const bytes=new Uint8Array(await blob.arrayBuffer()),base64=btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(""));
-              const result=await bridge.savePdf({filename,base64});
-              if(result?.saved===true){exported=true;notice="PDF salvo no dispositivo.";}else notice="Download cancelado.";
-            }else{
-              const nextUrl=URL.createObjectURL(blob),oldUrl=url;url=nextUrl;
-              const a=document.createElement("a");a.href=nextUrl;a.download=filename;dialog.append(a);a.click();a.remove();
-              if(oldUrl)setTimeout(()=>URL.revokeObjectURL(oldUrl),60000);
-              // Browser download is requested, not guaranteed by WebView.
-              exported=!window.parent?.VitraNative||exported;
-              notice=window.parent?.VitraNative?"Download solicitado. Se o PDF não aparecer, use Compartilhar PDF (quando disponível) ou abra o Vitra no Chrome.":"Download solicitado. Confira os arquivos do dispositivo.";
-            }
+            url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;dialog.append(a);a.click();a.remove();notice="Download solicitado. Confira os arquivos ou toque no link abaixo.";
           }
-        }catch(err){notice=err?.name==="AbortError"?"Compartilhamento cancelado.":"Não foi possível exportar o PDF neste dispositivo.";}
-        if(permitted())render();return;
+        }catch(err){notice="Não foi possível salvar o PDF. A avaliação continua disponível no histórico.";}if(permitted())render();return;
       }
     });
     render(true);

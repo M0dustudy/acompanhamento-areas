@@ -14,65 +14,65 @@ async function setup(p,width=390,touch=true){
  await c.route('https://**.supabase.co/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});let a;try{a=req.postDataJSON()?.action}catch{}const body=a==='login'?{ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:a==='me'?{ok:true,profile:p}:{ok:true,events:[]};await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});});
  const page=await c.newPage();await page.goto(origin);await page.locator('#va-user').fill(p.username);await page.locator('#va-password').fill('teste');await page.locator('#va-submit').click();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));return {c,page};
 }
+async function open(page,mode){
+ await page.locator('.va-account summary').click();await page.locator('#va-mobile-forms').click();const d=page.locator('.vf-dialog');await d.waitFor();if(mode)await d.locator('[data-open-mode='+mode+']').click();return d;
+}
+async function pick(d,type,values){
+ await d.locator('[data-pick='+type+']').click();
+ for(const v of values)await d.locator('[data-pick-value="'+v+'"]').check({force:true});
+ assert.equal(await d.locator('[data-picked]').innerText(),String(values.length));
+ await d.locator('[data-act=pick-confirm]').click();
+}
+async function qty(d,id,n){const a=d.locator('[data-count="'+id+'"]');await a.fill(String(n));await a.press('Tab');}
+async function identify(d){await d.locator('[data-meta=variety]').selectOption('BRS Vitória');await d.locator('[data-meta=area]').fill('TESTE');}
 try{
  const {c,page}=await setup(profile);
- await page.locator('.va-account summary').click();await page.locator('#va-mobile-forms').click();const dialog=page.locator('.vf-dialog');await dialog.waitFor();if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-menu.png'});await dialog.locator('[data-open-mode=class]').click();
- assert.equal(await dialog.locator('[data-act=next]').isDisabled(),true);
- await dialog.locator('[data-grouping]').selectOption('line');await dialog.locator('[data-meta=cls]').selectOption('Campesita');await dialog.locator('[data-meta=pack]').selectOption('Cumbuca 500 g');
- await dialog.locator('[data-add-line]').selectOption('1');await dialog.locator('[data-add-line]').selectOption('2');await dialog.locator('[data-line="2"]').click();await dialog.locator('[data-add-line]').selectOption('3');assert.equal(await dialog.locator('.vf-selected-row').count(),2);
- await dialog.locator('[data-count="1"]').fill('3');await dialog.locator('[data-count="1"]').press('Tab');
- await dialog.locator('[data-count="3"]').fill('2');await dialog.locator('[data-count="3"]').press('Tab');
- assert.match(await dialog.locator('.vf-total').innerText(),/5 caixas/);
- const colors=async sel=>dialog.locator(sel).evaluate(e=>{const c=getComputedStyle(e);return [c.color,c.webkitTextFillColor,c.backgroundColor]});
- assert.equal(await dialog.locator('[data-line="1"]').getAttribute('aria-label'),'Remover linha 1');
- assert.deepEqual((await colors('[data-act="next"]')).slice(0,2),['rgb(255, 255, 255)','rgb(255, 255, 255)']);
- assert.deepEqual((await colors('.vf-back')).slice(0,2),['rgb(255, 255, 255)','rgb(255, 255, 255)']);
- assert.equal(await dialog.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'setup.png'});
- await dialog.locator('[data-act=next]').click();assert.equal(await dialog.locator('[data-value]').count(),5);assert.equal(await dialog.locator('[data-value^="2:"]').count(),0);
- await dialog.locator('[data-value="1:0"]').fill('101');assert.equal(await dialog.locator('[data-act=next]').isDisabled(),true);
- await dialog.locator('[data-value="1:0"]').fill('0');assert.match(await dialog.locator('[data-progress]').innerText(),/1\/5/);
- await dialog.locator('[data-value="1:0"]').press('Enter');assert.equal(await dialog.locator('[data-value="1:1"]').evaluate(e=>e===document.activeElement),true);
- await page.setViewportSize({width:390,height:430}); await page.waitForFunction(()=>document.querySelector('.vf-dialog')?.classList.contains('vf-keyboard'));assert.equal(await dialog.locator('.vf-footer').isVisible(),false);
- await page.setViewportSize({width:390,height:844}); await page.waitForFunction(()=>!document.querySelector('.vf-dialog')?.classList.contains('vf-keyboard'));
- const vals=['1,2','2,4','3,1','1,7','1,6'];for(let i=0;i<vals.length;i++)await dialog.locator('[data-value]').nth(i).fill(vals[i]);
- assert.match(await dialog.locator('[data-average]').innerText(),/2,00%/);
- await dialog.locator('[data-edit="3:1"]').click();await dialog.locator('[data-extra="3:1:cls"]').selectOption('Extra A');await dialog.locator('[data-edit="3:1"]').click();
+ await page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
+ const d=await open(page,'box');
+ assert.equal(await d.locator('[data-act=next]').isDisabled(),true);await identify(d);
+ await pick(d,'classes',['Campesita','Extra']);await pick(d,'lines',['1','3','5']);
+ assert.equal(await d.locator('.vf-matrix-line').count(),3);assert.equal(await d.locator('[data-count]').count(),6);
+ await qty(d,11,2);await qty(d,34,1);await qty(d,51,1);
+ assert.match(await d.locator('[data-total]').innerText(),/4 caixas/);
+ if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'setup.png'});
+ await d.locator('[data-act=next]').click();assert.equal(await d.locator('[data-value]').count(),4);assert.equal(await d.locator('[data-value^="14:"]').count(),0);
+ const vals=['100','200','350','550'];for(let i=0;i<vals.length;i++)await d.locator('[data-value]').nth(i).fill(vals[i]);
+ assert.equal(await d.locator('[data-value="11:0"]').inputValue(),'1,00');assert.equal(await d.locator('[data-value="11:1"]').inputValue(),'2,00');
+ const first=d.locator('[data-value="11:0"]');await first.fill('');await first.pressSequentially('514');assert.equal(await first.inputValue(),'5,14');await first.fill('10100');assert.equal(await d.locator('[data-act=next]').isDisabled(),true);await first.fill('100');
+ await d.locator('[data-box-number="11:1"]').fill('1');assert.equal(await d.locator('[data-act=next]').isDisabled(),true);await d.locator('[data-box-number="11:1"]').fill('6');
+ assert.match(await d.locator('[data-average]').innerText(),/3,00%/);
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'entry.png'});
- await dialog.locator('[data-act=next]').click();assert.match(await dialog.locator('.vf-result').innerText(),/2,00%/);assert.equal(await dialog.locator('.vf-summary-line').count(),2);
- assert.equal((await dialog.innerText()).split('Cumbuca 500 g').length-1,1);
- assert.match(await dialog.innerText(),/Extra A/);assert.equal((await dialog.innerText()).split('Campesita').length-1,1);assert.match(await dialog.innerText(),/Padrão:/);
- assert.equal(await dialog.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);assert.doesNotMatch(await dialog.innerText(),/Linha 2/);
+ await d.locator('[data-act=next]').click();assert.match(await d.locator('.vf-result').innerText(),/3,00%/);assert.match(await d.innerText(),/Linha 1 · Campesita/);assert.match(await d.innerText(),/Linha 3 · Extra/);assert.match(await d.innerText(),/Caixa 06/);assert.doesNotMatch(await d.innerText(),/Linha 1 · Extra/);assert.match(await d.innerText(),/Médias por classificação/);assert.equal(await d.locator('[data-act^=share]').count(),0);
+ assert.match(await d.locator('.vf-notice').innerText(),/salva no histórico/);
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report.png'});
- await dialog.locator('[data-act=copy]').click();assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Linha 3/);assert.doesNotMatch(await page.evaluate(()=>navigator.clipboard.readText()),/Linha 2/);
- const copied=await page.evaluate(()=>navigator.clipboard.readText());assert.equal(copied.split('Cumbuca 500 g').length-1,1);assert.match(copied,/Extra A/);assert.equal(copied.split('Campesita').length-1,1);assert.match(copied,/Padrão:/);assert.match(copied,/Média de degrana: 2,00%/);assert.doesNotMatch(copied,/Carlos|avaliador/i);assert.match(copied,/\*RESULTADO GERAL\*/);assert.match(copied,/_Média da linha:/);assert.doesNotMatch(await dialog.innerText(),/Carlos|avaliador/i);
- await page.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});Object.defineProperty(navigator,'share',{configurable:true,value:async payload=>{window.vfSharedPayload=payload}});});
- await dialog.locator('[data-act=share-image]').click();assert.equal(await page.evaluate(()=>window.vfSharedPayload.files[0].type),'image/png');
- await page.evaluate(()=>{window.vfSharedPayload=null;});
- const [download]=await Promise.all([page.waitForEvent('download'),dialog.locator('[data-act=pdf]').click()]);await download.saveAs('teste-degrana.pdf');assert.equal(await page.evaluate(()=>window.vfSharedPayload),null);assert.equal(readFileSync('teste-degrana.pdf').subarray(0,8).toString(),'%PDF-1.4');
- await dialog.locator('[data-act=share-pdf]').click();assert.equal(await page.evaluate(()=>window.vfSharedPayload.files[0].type),'application/pdf');
- await page.setViewportSize({width:1366,height:900});await dialog.waitFor({state:'detached'});assert.equal(await page.locator('#va-mobile-forms').isVisible(),false);
+ await d.locator('[data-act=copy]').click();const txt=await page.evaluate(()=>navigator.clipboard.readText());assert.match(txt,/Média de degrana: 3,00%/);assert.match(txt,/MÉDIAS POR CLASSIFICAÇÃO/);assert.doesNotMatch(txt,/avaliador|Linha 1 · Extra/i);
+ const [download]=await Promise.all([page.waitForEvent('download'),d.locator('[data-act=pdf]').click()]);await download.saveAs('teste-degrana.pdf');assert.equal(readFileSync('teste-degrana.pdf').subarray(0,8).toString(),'%PDF-1.4');assert.equal(await d.locator('a[download]').count(),1);
+ await page.evaluate(()=>{window.Capacitor={Plugins:{VitraPdfExport:{savePdf:async data=>{window.vfNativePdf=data;return {saved:true}}}}};});
+ await d.locator('[data-act=pdf]').click();assert.match(await d.locator('.vf-notice').innerText(),/Downloads\/VITRA/);assert.match(await page.evaluate(()=>atob(window.vfNativePdf.base64).slice(0,8)),/%PDF-1.4/);await page.evaluate(()=>{window.Capacitor={PluginHeaders:[{name:"VitraPdfExport",methods:[{name:"savePdf",rtype:"promise"}]}],nativePromise:async (name,method,args)=>{window.vfNativePdf={name,method,...args};return {saved:true}}};});await d.locator('[data-act=pdf]').click();assert.equal(await page.evaluate(()=>window.vfNativePdf.name),'VitraPdfExport');assert.match(await d.locator('.vf-notice').innerText(),/Downloads\/VITRA/);await page.evaluate(()=>{delete window.Capacitor;});
+ // New evaluation must not destroy the first. Compare and reopen history.
+ await d.locator('[data-act=new]').click();await d.locator('[data-open-mode=box]').click();await identify(d);await pick(d,'classes',['Campesita']);await pick(d,'lines',['1']);await qty(d,11,1);await d.locator('[data-act=next]').click();await d.locator('[data-value="11:0"]').fill('500');await d.locator('[data-act=next]').click();
+ await d.locator('[data-act=history]').click();assert.equal(await d.locator('.vf-history-row').count(),2);for(const t of await d.locator('[data-hist-toggle]').all())await t.click();assert.match(await d.locator('.vf-delta').innerText(),/\+2,00 p\.p\./);await d.locator('[data-hist-open]').last().click();assert.match(await d.locator('.vf-result').innerText(),/3,00%/);assert.match(await d.innerText(),/Registro salvo/);await d.locator('[data-act=back]').click();assert.equal(await d.locator('.vf-history-row').count(),2);
+ if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-history.png'});
+ await d.locator('[data-act=back]').click();await d.locator('[data-open-mode=contentor]').click();await identify(d);assert.equal(await d.locator('[data-pick]').count(),0);await qty(d,1,2);await d.locator('[data-act=next]').click();
+ const contentor=[['12000','2000','1000'],['22000','2000','1000']];for(let i=0;i<2;i++){for(const [k,j] of [['full',0],['empty',1],['loose',2]])await d.locator('[data-weight="1:'+i+':'+k+'"]').fill(contentor[i][j]);}
+ assert.equal(await d.locator('[data-weight="1:0:full"]').inputValue(),'12,000');assert.match(await d.locator('[data-net="1:0"]').innerText(),/10,000 kg/);
+ await d.locator('[data-weight="1:0:loose"]').fill('800');assert.equal(await d.locator('[data-weight="1:0:loose"]').inputValue(),'0,800');await d.locator('[data-weight="1:0:loose"]').fill('1000');assert.match(await d.locator('[data-average]').innerText(),/6,67%/);
+ await d.locator('[data-weight="1:1:loose"]').fill('21000');assert.equal(await d.locator('[data-act=next]').isDisabled(),true);await d.locator('[data-weight="1:1:loose"]').fill('1000');
+ if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-contentor-entry.png'});
+ await d.locator('[data-act=next]').click();assert.match(await d.locator('.vf-result').innerText(),/6,67%/);assert.doesNotMatch(await d.innerText(),/Linha [0-9]/);await d.locator('[data-act=copy]').click();assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Peso total da uva: 30,000 kg/);
+ const [pdf2]=await Promise.all([page.waitForEvent('download'),d.locator('[data-act=pdf]').click()]);await pdf2.saveAs('teste-contentor.pdf');assert.equal(readFileSync('teste-contentor.pdf').subarray(0,8).toString(),'%PDF-1.4');
+ await d.locator('.vf-visual-preview summary').click();assert.ok(await d.locator('.vf-preview-images img').count()>0);
+ if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-contentor.png'});
+ await d.locator('[data-act=history]').click();assert.equal(await d.locator('.vf-history-row').count(),3);
+ await page.reload();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));const reopened=await open(page);await reopened.locator('[data-act=history]').click();assert.equal(await reopened.locator('.vf-history-row').count(),3);
+ await reopened.locator('.vf-history-backup summary').click();await reopened.locator('[data-act=backup-copy]').click();const backup=await page.evaluate(()=>navigator.clipboard.readText());assert.equal(JSON.parse(backup).records.length,3);
+ const y=await setup(profile,390,true);const ydlg=await open(y.page);await ydlg.locator('[data-act=history]').click();assert.equal(await ydlg.locator('.vf-history-row').count(),0);
+ await ydlg.locator('.vf-history-backup summary').click();await ydlg.locator('[data-backup-input]').fill(backup);await ydlg.locator('[data-act=backup-restore]').click();assert.equal(await ydlg.locator('.vf-history-row').count(),3);
+ await ydlg.locator('.vf-history-backup summary').click();await ydlg.locator('[data-backup-input]').fill(backup);await ydlg.locator('[data-act=backup-restore]').click();assert.equal(await ydlg.locator('.vf-history-row').count(),3);
+ await y.c.close();
+
  await c.close();
- for(const width of [320,360,412,768]){const x=await setup(profile,width,true);await x.page.locator('.va-account summary').click();await x.page.locator('#va-mobile-forms').click();const dlg=x.page.locator('.vf-dialog');await dlg.waitFor();await dlg.locator('[data-open-mode=class]').click();
- await dlg.locator('[data-grouping]').selectOption('line');await dlg.locator('[data-meta=cls]').selectOption('Campesita');await dlg.locator('[data-meta=pack]').selectOption('Cumbuca 500 g');await dlg.locator('[data-add-line]').selectOption('1');await dlg.locator('[data-add-line]').selectOption('2');await dlg.locator('[data-qty="1"][data-delta="1"]').click();assert.equal(await dlg.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
- await dlg.locator('[data-act=next]').click();assert.equal(await dlg.locator('[data-value]').count(),3);for(const v of await dlg.locator('[data-value]').all())await v.fill('2');assert.equal(await dlg.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);await dlg.locator('[data-act=next]').click();assert.equal(await dlg.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);assert.equal((await dlg.innerText()).split('Campesita').length-1,1);if(process.env.VF_SCREENSHOTS)await x.page.screenshot({path:'report-'+width+'.png'});await dlg.locator('[data-act=copy]').click();await dlg.locator('[data-act=new]').click();assert.equal(await dlg.locator('.vf-selected-row').count(),0);await x.c.close();}
- // Classification-only mode, preserving actual (non-sequential) box IDs.
- const a=await setup(profile,390,true);await a.page.locator('.va-account summary').click();await a.page.locator('#va-mobile-forms').click();const ag=a.page.locator('.vf-dialog');await ag.locator('[data-open-mode=class]').click();
- await ag.locator('[data-add-line]').selectOption('3');await ag.locator('[data-add-line]').selectOption('4');
- await ag.locator('[data-count="3"]').fill('2');await ag.locator('[data-count="3"]').press('Tab');
- await ag.locator('[data-act=next]').click();await ag.locator('[data-value="3:0"]').fill('5,5');await ag.locator('[data-value="3:1"]').fill('4,5');await ag.locator('[data-value="4:0"]').fill('8');
- await ag.locator('[data-box-number="3:1"]').fill('1');assert.equal(await ag.locator('[data-act=next]').isDisabled(),true);await ag.locator('[data-box-number="3:1"]').fill('6');assert.equal(await ag.locator('[data-act=next]').isDisabled(),false);
- await ag.locator('[data-act=next]').click();assert.match(await ag.innerText(),/Extra A/);assert.match(await ag.innerText(),/Caixa 06/);assert.doesNotMatch(await ag.innerText(),/Linha [0-9]/);
- await ag.locator('[data-act=copy]').click();const classText=await a.page.evaluate(()=>navigator.clipboard.readText());assert.match(classText,/Caixa 06 — 4,50%/);assert.match(classText,/Média de degrana: 6,00%/);assert.doesNotMatch(classText,/Linha [0-9]/);
- if(process.env.VF_SCREENSHOTS){await a.page.screenshot({path:'report-class.png'});const [pic]=await Promise.all([a.page.waitForEvent('download'),ag.locator('[data-act=share-image]').click()]);await pic.saveAs('report-visual-class.png');}
- await ag.locator('[data-act=new]').click();await ag.locator('[data-open-mode=contentor]').click();await ag.locator('[data-count="1"]').fill('2');await ag.locator('[data-count="1"]').press('Tab');
- await ag.locator('[data-act=next]').click();
- for(const [i,full,empty,loose] of [[0,'12','2','1'],[1,'22','2','1']]){for(const [key,v] of [['full',full],['empty',empty],['loose',loose]])await ag.locator('[data-weight="1:'+i+':'+key+'"]').fill(v);}
- assert.match(await ag.locator('[data-average]').innerText(),/6,67%/);assert.match(await ag.locator('[data-net="1:0"]').innerText(),/10,000 kg/);
- await ag.locator('[data-weight="1:1:loose"]').fill('21');assert.equal(await ag.locator('[data-act=next]').isDisabled(),true);await ag.locator('[data-weight="1:1:loose"]').fill('1');
- if(process.env.VF_SCREENSHOTS)await a.page.screenshot({path:'entry-contentor.png'});
- await ag.locator('[data-act=next]').click();assert.match(await ag.locator('.vf-result').innerText(),/6,67%/);assert.match(await ag.innerText(),/Contentor 02/);await ag.locator('[data-act=copy]').click();const contentorText=await a.page.evaluate(()=>navigator.clipboard.readText());assert.match(contentorText,/Peso total da uva: 30,000 kg/);assert.match(contentorText,/Percentual geral: 6,67%/);assert.doesNotMatch(contentorText,/avaliador|Caixa [0-9]/i);
- const [contentorDownload]=await Promise.all([a.page.waitForEvent('download'),ag.locator('[data-act=pdf]').click()]);await contentorDownload.saveAs('teste-contentor.pdf');
- if(process.env.VF_SCREENSHOTS){await a.page.screenshot({path:'report-contentor.png'});const [pic]=await Promise.all([a.page.waitForEvent('download'),ag.locator('[data-act=share-image]').click()]);await pic.saveAs('report-visual-contentor.png');}await a.c.close();
- for(const [p,w,t] of [[{...profile,role:'member'},390,true],[{...profile,username:'outro',display_name:'Outro'},390,true],[profile,1024,false],[profile,1366,false],[profile,1920,false],[profile,390,false]]){const x=await setup(p,w,t);assert.equal(await x.page.locator('#va-mobile-forms').count(),0);await x.c.close();}
- console.log('PASSOU: formulário apenas Carlos mestre móvel; cinco caixas, linhas escolhidas, validação, edição individual, média, PDF e cópia; oculto para colaborador e desktop.');
+ for(const width of [320,360,412,768,1024,1366,1920]){const x=await setup(profile,width,width<901);const dlg=await open(x.page,'box');await pick(dlg,'classes',['Exportação','Extra A']);await pick(dlg,'lines',['2','4']);await qty(dlg,22,1);await qty(dlg,43,1);assert.equal(await dlg.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);await dlg.locator('[data-act=next]').click();for(const v of await dlg.locator('[data-value]').all())await v.fill('200');await dlg.locator('[data-act=next]').click();assert.equal(await dlg.locator('.vf-body').evaluate(e=>e.scrollWidth<=e.clientWidth),true);assert.match(await dlg.locator('.vf-result').innerText(),/2,00%/);if(width===1366){await x.page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:async()=>({createWritable:async()=>({write:async blob=>{window.vfDesktopPdf=new Uint8Array(await blob.arrayBuffer())},close:async()=>{}})})}));await dlg.locator('[data-act=pdf]').click();assert.match(await dlg.locator('.vf-notice').innerText(),/PDF salvo/);assert.equal(await x.page.evaluate(()=>String.fromCharCode(...window.vfDesktopPdf.slice(0,8))),'%PDF-1.4');}if(process.env.VF_SCREENSHOTS)await x.page.screenshot({path:'report-'+width+'.png'});await x.c.close();}
+ for(const [p,w,t] of [[{...profile,role:'member'},390,true],[{...profile,username:'outro',display_name:'Outro'},390,true],[{...profile,role:'member'},1366,false],[{...profile,username:'outro',display_name:'Outro'},1366,false]]){const x=await setup(p,w,t);assert.equal(await x.page.locator('#va-mobile-forms').count(),0);await x.c.close();}
+ console.log('PASSOU: multisseleção de classes e linhas, máscara percentual/kg, histórico/consulta/comparação, PDF e cópia, ponte nativa simulada e acesso privado mobile/desktop.');
 }finally{await browser.close();server.close();}

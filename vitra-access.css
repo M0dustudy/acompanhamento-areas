@@ -1036,8 +1036,7 @@ html.va-no-reception .reception-column{display:none!important}
 
 
 /* VITRA · Formulários móveis: interface isolada de estilos globais. */
-#va-mobile-forms{display:none!important}
-@media(max-width:900px) and (pointer:coarse){#va-mobile-forms{display:block!important}}
+#va-mobile-forms{display:block!important}
 #va-management-modal.vf-dialog{
  --vf-ink:#143b2d;--vf-muted:#536b60;--vf-green:#15573e;--vf-border:#d9e3d9;--vf-paper:#fbfcf9;--vf-bg:#edf2eb;
  box-sizing:border-box!important;position:fixed!important;inset:0!important;width:min(100%,560px)!important;max-width:100%!important;height:var(--vf-height,100dvh)!important;max-height:var(--vf-height,100dvh)!important;margin:0 auto!important;padding:0!important;border:0!important;border-radius:0!important;background:var(--vf-bg)!important;color:var(--vf-ink)!important;overflow:hidden!important;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif!important;box-shadow:none!important;text-align:left!important;overscroll-behavior:contain;
@@ -1165,7 +1164,7 @@ html.va-no-reception .reception-column{display:none!important}
 #va-management-modal.vf-dialog .vf-actions{display:grid;grid-template-columns:0.76fr 1.24fr;gap:8px}
 #va-management-modal.vf-dialog .vf-new{align-self:center;font-size:12px!important}
 @media(max-width:359px){#va-management-modal.vf-dialog .vf-body{padding:10px!important}#va-management-modal.vf-dialog .vf-block{padding:12px}#va-management-modal.vf-dialog .vf-field :is(input,select){font-size:12px!important;padding-inline:7px!important}#va-management-modal.vf-dialog .vf-entry-status span{font-size:10px}#va-management-modal.vf-dialog .vf-entry-status strong{font-size:16px}#va-management-modal.vf-dialog .vf-actions button{font-size:13px!important}}
-@media(min-width:901px),(pointer:fine){#va-management-modal.vf-dialog{display:none!important}}
+
 
 /* Formulários VITRA — revisão de usabilidade e exportação. */
 #va-management-modal.vf-dialog{--vf-ink:#173d2c;--vf-muted:#62766a;--vf-border:#d6e1d5;--vf-paper:#fffefa;background:#f1f4ed!important}
@@ -1255,6 +1254,60 @@ html.va-no-reception .reception-column{display:none!important}
 #va-management-modal.vf-dialog .vf-preview-images{display:grid;gap:12px}
 #va-management-modal.vf-dialog .vf-preview-images img{display:block;width:100%;height:auto;max-width:100%;margin:10px 0 0;border-radius:10px;border:1px solid #d3dfd2;box-shadow:0 3px 9px #1b332619}
 #va-management-modal.vf-dialog .vf-secondary .vf-icon-copy::after{background:#eef4ed}
+
+/* Formulários · seleção múltipla, histórico e digitação rápida. */
+#va-management-modal.vf-dialog .vf-pick-list{display:grid;gap:9px}
+#va-management-modal.vf-dialog .vf-pick-button{display:flex!important;width:100%;align-items:center;justify-content:space-between;gap:10px;text-align:left!important;min-height:62px!important;padding:11px 13px!important;border:1px solid #c8d9cc!important;border-radius:12px!important;background:#f3f7f0!important;color:#184d34!important}
+#va-management-modal.vf-dialog .vf-pick-button>span:first-child{display:grid;gap:5px;flex:1;min-width:0;text-align:left}
+#va-management-modal.vf-dialog .vf-pick-button strong{font-size:15px;font-weight:750}
+#va-management-modal.vf-dialog .vf-pick-button small{font-size:12px;line-height:1.4;color:#5a7562;overflow-wrap:anywhere;font-weight:550}
+#va-management-modal.vf-dialog .vf-pick-button>b{font-size:18px;color:#1c573b;line-height:1;background:#dcebdc;border-radius:8px;padding:8px 10px;flex:none}
+#va-management-modal.vf-dialog .vf-picker-list{display:grid;gap:7px;padding:12px!important}
+#va-management-modal.vf-dialog .vf-pick-option{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #d7e2d5;border-radius:10px;padding:14px 13px;background:#fffefa;min-height:48px;cursor:pointer;color:#234b37;font-weight:650}
+#va-management-modal.vf-dialog .vf-pick-option:has(input:checked){background:#e6f0e4;border-color:#8eb597;color:#174b32}
+#va-management-modal.vf-dialog .vf-pick-option input{position:absolute;right:14px;width:23px!important;height:23px!important;opacity:0;margin:0!important;padding:0!important}
+#va-management-modal.vf-dialog .vf-pick-option i{display:grid;place-items:center;width:23px;height:23px;border:1.5px solid #9ab39e;border-radius:7px;background:#fff;flex:none}
+#va-management-modal.vf-dialog .vf-pick-option input:checked+i{background:#185b3c;border-color:#185b3c}
+#va-management-modal.vf-dialog .vf-pick-option input:checked+i::before{content:"";width:7px;height:12px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-3px}
+#va-management-modal.vf-dialog .vf-pick-option:focus-within{outline:2px solid #3e8965;outline-offset:1px}
+#va-management-modal.vf-dialog .vf-matrix{display:grid;gap:10px}
+#va-management-modal.vf-dialog .vf-matrix-line{border:1px solid #d8e3d6;border-radius:10px;overflow:hidden;background:#fffefa}
+#va-management-modal.vf-dialog .vf-matrix-line h4{margin:0!important;padding:9px 11px!important;font-size:14px!important;background:#e2eae0!important;color:#185438!important;line-height:1.2}
+#va-management-modal.vf-dialog .vf-matrix-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 10px;border-top:1px solid #e7ece3}
+#va-management-modal.vf-dialog .vf-matrix-row>span{font-size:13px;font-weight:650;color:#28523a}
+#va-management-modal.vf-dialog .vf-matrix-row .vf-count{grid-template-columns:38px 40px 38px;width:118px;height:38px;background:#f4f7f1!important}
+#va-management-modal.vf-dialog .vf-matrix-row .vf-count button{width:38px!important;height:36px!important}
+#va-management-modal.vf-dialog .vf-matrix-row .vf-count input{width:40px!important;height:36px!important}
+#va-management-modal.vf-dialog .vf-history-model{border-left-color:#b59b66!important}
+#va-management-modal.vf-dialog .vf-history-list{display:grid;gap:10px}
+#va-management-modal.vf-dialog .vf-history-row{border:1px solid #d9e2d8;border-radius:12px;background:#fff;padding:13px;display:grid;gap:8px}
+#va-management-modal.vf-dialog .vf-history-top{display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0}
+#va-management-modal.vf-dialog .vf-history-top>div{display:grid;gap:4px;min-width:0}
+#va-management-modal.vf-dialog .vf-history-top>div>span{font-size:10px;letter-spacing:.5px!important;font-weight:700;color:#587c64}
+#va-management-modal.vf-dialog .vf-history-top strong{font-size:16px;color:#214f36;overflow-wrap:anywhere}
+#va-management-modal.vf-dialog .vf-history-top>b{font-size:22px;font-variant-numeric:tabular-nums;color:#18563c;white-space:nowrap}
+#va-management-modal.vf-dialog .vf-history-row>small{color:#64796b;font-size:12px}
+#va-management-modal.vf-dialog .vf-history-row .vf-primary{min-height:42px!important;font-size:13px!important}
+#va-management-modal.vf-dialog [data-hist-toggle][aria-pressed="true"]{background:#dceee1!important;color:#184e35!important;border-color:#90ad96!important}
+#va-management-modal.vf-dialog .vf-compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#va-management-modal.vf-dialog .vf-compare-grid>div{display:grid;gap:4px;padding:11px;background:#eef4eb;border-radius:9px}
+#va-management-modal.vf-dialog .vf-compare-grid span{font-size:12px;color:#587663}
+#va-management-modal.vf-dialog .vf-compare-grid strong{font-size:20px;color:#19553a}
+#va-management-modal.vf-dialog .vf-delta{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding:9px 11px;border-radius:9px;background:#e1ede0;color:#21513a;font-size:13px;font-weight:700}
+#va-management-modal.vf-dialog .vf-history-comparison p{font-size:12px;color:#597361;margin:8px 0 0!important}
+#va-management-modal.vf-dialog .vf-class-results{display:grid;gap:6px}
+#va-management-modal.vf-dialog .vf-class-results h3{margin-bottom:2px!important}
+#va-management-modal.vf-dialog .vf-class-result{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;font-size:13px;padding:8px 10px;background:#e8f0e4;border-radius:8px;color:#1c5438}
+#va-management-modal.vf-dialog .vf-class-result>span{font-weight:700}
+#va-management-modal.vf-dialog .vf-class-result small{font-size:11px;color:#617a66}
+#va-management-modal.vf-dialog .vf-class-result b{font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#va-management-modal.vf-dialog .vf-pdf-link{display:block;text-align:center;text-decoration:underline!important;font-size:12px;color:#1b583a!important;padding:7px 4px;overflow-wrap:anywhere}
+#va-management-modal.vf-dialog .vf-footer .vf-primary[data-act="pdf"]{min-height:48px!important}
+@media(min-width:901px){#va-management-modal.vf-dialog{inset:0!important;width:min(700px,92vw)!important;height:min(850px,91vh)!important;max-height:91vh!important;margin:auto!important;border-radius:17px!important;box-shadow:0 18px 70px #0b261e70!important}#va-management-modal.vf-dialog .vf-landing-models{grid-template-columns:1fr 1fr!important}#va-management-modal.vf-dialog .vf-history-model{grid-column:1/-1}#va-management-modal.vf-dialog .vf-body{padding:17px 20px}}
+#va-management-modal.vf-dialog .vf-pick-button>.vf-icon{flex:0 0 16px;margin-left:2px}
+#va-management-modal.vf-dialog .vf-history-backup summary{font-size:13px;font-weight:700;color:#315f43;padding:5px 0!important;cursor:pointer}
+#va-management-modal.vf-dialog .vf-history-backup p{font-size:12px;color:#62796a;margin:8px 0!important}
+#va-management-modal.vf-dialog .vf-history-backup textarea{display:block;width:100%;min-height:90px;margin:9px 0!important;padding:10px!important;border:1px solid #cbd9ca;border-radius:9px;background:#f6f8f2;font-size:13px;line-height:1.4;color:#244e35}
 
 /* VITRA | agenda isolada e responsiva. */
 .vag-nav-icon,.vag-symbol{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
