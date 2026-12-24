@@ -713,6 +713,8 @@
     q("#cards .vl-nav")?.remove();
     q("#cards .vag-nav")?.remove();
     q("#cards .vip-nav")?.remove();
+    q("#cards .vf-report-nav")?.remove();
+    q("#vitraKpis .vf-report-kpi")?.remove();
     q("#vitraKpis .vip-kpi")?.remove();
     if(!canPerformance())q("#panel .vip-card")?.remove();
     q("#vitraKpis .vag-kpi")?.remove();
@@ -738,9 +740,24 @@
     }
   }
   desktopLayout.addEventListener("change",placeDesktopHeader);
-  // VITRA — piloto local: formulários, sem gravar dados operacionais.
-  const vfCarlos=p=>p?.enabled===true&&p.role==="master"&&[p.display_name,p.username].some(v=>/^carlos(?:\b|[._-])/i.test(String(v||"").trim()));
+  // Relatórios — piloto local exclusivo da conta titular já autenticada.
+  // Não ampliar por nome de exibição, função master genérica ou concessão implícita.
+  const vfCarlos=p=>p?.enabled===true&&p.role==="master"&&p.username==="carlos.chagas";
   const vfAllowed=()=>!offlineMode&&!!session?.access_token&&vfCarlos(me)&&navigator.onLine;
+  function reportsNavigation(){
+    if(!vfAllowed())return;
+    const icon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h6"/></svg>';
+    const nav=document.createElement("div");nav.className="card vf-report-nav";nav.dataset.main="reports";nav.tabIndex=0;
+    nav.setAttribute("role","button");nav.setAttribute("aria-label","Abrir Relatórios");
+    nav.innerHTML='<b><span class="vf-report-nav-icon">'+icon+'</span>RELATÓRIOS</b>';
+    nav.addEventListener("click",openFormsPilot);nav.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openFormsPilot();}});
+    const sibling=q("#cards .vip-nav")||q("#cards .vag-nav")||q('#cards [data-main="home"]');
+    if(sibling)sibling.after(nav);else q("#cards")?.appendChild(nav);
+    const tile=document.createElement("button");tile.type="button";tile.className="vitra-kpi vf-report-kpi";tile.dataset.section="reports";
+    tile.setAttribute("aria-label","Abrir Relatórios");tile.setAttribute("aria-haspopup","dialog");tile.setAttribute("aria-pressed","false");
+    tile.innerHTML='<span class="kpi-icon">'+icon+'</span><span class="vf-report-label">Relatórios</span><svg class="vf-report-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+    tile.addEventListener("click",openFormsPilot);q("#vitraKpis")?.appendChild(tile);
+  }
   const vfClasses=["Campesita","Exportação","Extra A","Extra"];
   const vfVarieties=["Arra 15","Arra Cherry","Autumn Crisp","BRS Ísis","BRS Núbia","BRS Vitória","Itum 9","Melodia","Sugar Crisp","Sweet Globe","Timpson"];
   const vfPacks=["Cumbuca 500 g","Cumbuca 250 g","Caixa 8 kg","Caixa 4,5 kg","Outra"];
@@ -940,7 +957,7 @@
     if(q("#va-management-modal"))return;
     const fresh=mode=>({date:vfDate(),mode,area:"",variety:"",pack:"",cls:"",selectedClasses:[],selectedLines:[],lines:mode==="contentor"?[{line:1,count:1,boxes:[]}]:[]});
     let d=fresh("box"),step=0,notice="",url=null,filename="",closed=false,exported=false,draftId=null,viewing=null,historySelected=[],picker=null,pickValues=[];
-    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Formulários VITRA");
+    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Relatórios VITRA");
     document.body.append(dialog);dialog.showModal();
     const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
     const report=()=>viewing?.report||vfReport(d);
@@ -985,8 +1002,8 @@
     function render(reset=false){
       if(!permitted()){close();return;}
       const scroll=reset?0:q(".vf-body",dialog)?.scrollTop||0,completed=step===2?validRows().length:0;
-      const title=step===0?"Formulários":step===4?"Histórico":step===5?(picker==="classes"?"Classificações":"Linhas"):vfContainer(d)?"Degrana por contentor":"Degrana por caixa";
-      const header='<div class="vf-head"><button type="button" class="vf-back" data-act="back" aria-label="'+(step===0?"Fechar":"Voltar")+'">'+icon(step===0?"close":"back")+'</button><div class="vf-head-title"><span>VITRA · FORMULÁRIOS</span><h2>'+title+'</h2></div></div>'+((step>=1&&step<=3)?'<div class="vf-steps" aria-label="Etapa '+step+' de 3">'+["Amostra","Medições","Relatório"].map((s,i)=>'<div class="vf-step '+(i+1===step?'is-current':i+1<step?'is-done':'')+'" '+(i+1===step?'aria-current="step"':'')+'><i></i><span>'+s+'</span></div>').join("")+'</div>':"");
+      const title=step===0?"Relatórios":step===4?"Histórico":step===5?(picker==="classes"?"Classificações":"Linhas"):vfContainer(d)?"Degrana por contentor":"Degrana por caixa";
+      const header='<div class="vf-head"><button type="button" class="vf-back" data-act="back" aria-label="'+(step===0?"Fechar":"Voltar")+'">'+icon(step===0?"close":"back")+'</button><div class="vf-head-title"><span>VITRA · RELATÓRIOS</span><h2>'+title+'</h2></div></div>'+((step>=1&&step<=3)?'<div class="vf-steps" aria-label="Etapa '+step+' de 3">'+["Amostra","Medições","Relatório"].map((s,i)=>'<div class="vf-step '+(i+1===step?'is-current':i+1<step?'is-done':'')+'" '+(i+1===step?'aria-current="step"':'')+'><i></i><span>'+s+'</span></div>').join("")+'</div>':"");
       let body="",footer="";
       if(step===0){
         body='<section class="vf-intro vf-landing"><span class="vf-kicker">CONTROLE DE QUALIDADE</span><h3>Nova avaliação</h3><p>Escolha o formulário de acordo com a amostra.</p></section><div class="vf-models vf-landing-models"><button class="vf-model" type="button" data-open-mode="box"><span class="vf-model-tag">EMBALAMENTO</span><strong>Degrana por caixa</strong><small>Classificações e linhas na mesma avaliação.</small><i aria-hidden="true">›</i></button><button class="vf-model" type="button" data-open-mode="contentor"><span class="vf-model-tag">RECEPÇÃO</span><strong>Degrana por contentor</strong><small>Pesos em kg e cálculo automático.</small><i aria-hidden="true">›</i></button><button class="vf-model vf-history-model" type="button" data-act="history"><span class="vf-model-tag">CONSULTA</span><strong>Histórico de avaliações</strong><small>Consulte relatórios salvos e compare resultados.</small><i aria-hidden="true">›</i></button></div>';
@@ -1171,6 +1188,7 @@
     const viewingCalendar=!!q("#panel .vag-module");
     agendaNavigation();
     performanceNavigation();
+    reportsNavigation();
     if(q("#panel > .vip-card")&&!canPerformance())window.showHome?.();
     if(q("#panel > .vip-card")&&canPerformance()){
       window.markMain?.("performance");
@@ -1190,7 +1208,6 @@
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
-      (vfAllowed()?'<button type="button" id="va-mobile-forms">Formulários</button>':'') +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -1204,14 +1221,13 @@
       account.open = false;
       openManagement();
     });
-    q("#va-mobile-forms", account)?.addEventListener("click",()=>{account.open=false;openFormsPilot();});
     q("#va-mobile-labels", account)?.addEventListener("click", () => {
       account.open = false;
       openLabelReview();
     });
     if (me?.role !== "master" && q("#panel .vl-module") && typeof window.showHome === "function") window.showHome();
     window.VITRA_ACTION_ALLOWED = key => !offlineMode && !!me && (me.role==="master"||me.action_access?.[key]===true);
-    window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():key==="performance"?canPerformance():me?.role==="master"||me?.module_access?.[key]!==false;
+    window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():key==="performance"?canPerformance():key==="reports"?vfAllowed():me?.role==="master"||me?.module_access?.[key]!==false;
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
     document.documentElement.classList.toggle("va-no-reception",!window.VITRA_MODULE_ALLOWED("reception"));
     applyModuleVisibility();

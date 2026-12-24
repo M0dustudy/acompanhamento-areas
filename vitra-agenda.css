@@ -918,3 +918,20 @@
  .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi,.vip-kpi)>.kpi-heading{min-height:28px}
  .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not(.vag-kpi,.vip-kpi)>.kpi-heading>small{font-size:11px!important;letter-spacing:-.025em!important}
 }
+
+/* Relatórios — atalho de entrada compacto, apenas criado após autorização. */
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+ --tile-ink:#315d50;--tile-tint:#e6f2ea;
+ grid-column:1/-1;display:grid!important;grid-template-columns:var(--kpi-symbol-size,34px) minmax(0,1fr) var(--kpi-symbol-size,34px)!important;
+ align-items:center!important;justify-items:center!important;min-height:60px!important;height:auto!important;
+ padding:10px var(--kpi-symbol-inset,12px)!important;gap:var(--kpi-symbol-gap,8px)!important;
+ text-align:center!important;background:linear-gradient(105deg,#fffff7,#e5f2e9)!important;
+ border:1px solid #a8c0ac!important;border-top:3px solid #315d50!important;border-radius:14px!important;
+ box-shadow:0 4px 12px #153e2920!important
+}
+.vitra-shell .vitra-main #vitraKpis>.vf-report-kpi .kpi-icon{justify-self:start}
+.vitra-shell .vitra-main #vitraKpis>.vf-report-kpi .vf-report-label{font-size:clamp(14px,1.45vw,18px)!important;line-height:1.25;font-weight:750;letter-spacing:-.02em;color:#214b3a!important;-webkit-text-fill-color:currentColor!important;text-align:center;white-space:normal}
+.vitra-shell .vitra-main #vitraKpis>.vf-report-kpi .vf-report-arrow{justify-self:center;width:20px;height:20px;color:#315d50}
+@media(hover:hover){.vitra-shell .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):hover{background:#e8f4eb!important;border-color:#739b80!important;box-shadow:0 6px 15px #153e2929!important}}
+.vitra-sidebar .vf-report-nav .vf-report-nav-icon{display:inline-flex;align-items:center;flex:none}
+.vitra-sidebar .vf-report-nav b{display:flex;align-items:center;gap:8px;white-space:normal}
