@@ -1,9 +1,9 @@
-name: VITRA Android - APK de teste
+name: VITRA Android - APK estável
 
 on:
   push:
     branches:
-      - feature/vitra-android-preview
+      - feature/vitra-android-stable
     paths:
       - "android-app/**"
       - ".github/workflows/vitra-android-preview.yml"
@@ -38,6 +38,12 @@ jobs:
             /vitra-label-ai-worker.js
             /scripts/vitra-auditoria.mjs
             /scripts/vitra-area-sync.mjs
+
+      - name: Incorporar snapshot atual do VITRA publicado
+        run: |
+          git fetch --filter=blob:none --depth=1 origin main
+          git checkout FETCH_HEAD -- index.html visualizador.html vitra-access.css vitra-labels-smart.css vitra-access-config.js vitra-access.js vitra-labels-smart.js vitra-areas.js vitra-areas.css vitra-label-ai-worker.js imagens/
+          echo "Snapshot VITRA: $(git rev-parse FETCH_HEAD)"
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -84,7 +90,7 @@ jobs:
         run: |
           node prepare.mjs
           npx cap sync android
-          cp native/*.java android/app/src/main/java/br/com/vitra/qualidade/teste/
+          cp native/*.java android/app/src/main/java/br/com/vitra/qualidade/
           node icon.mjs
 
       - name: Definir código de versão para atualização do aplicativo existente
@@ -101,16 +107,16 @@ jobs:
           npm install --no-save --no-package-lock playwright-core@1.56.1
           node test-native.mjs
 
-      - name: Compilar APK de testes
+      - name: Compilar APK para assinatura local
         working-directory: android-app/android
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Publicar APK como artefato
+      - name: Publicar APK intermediário como artefato
         uses: actions/upload-artifact@v4
         with:
-          name: VITRA-Android-Preview-APK
+          name: VITRA-Android-Stable-Unsigned-APK
           path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

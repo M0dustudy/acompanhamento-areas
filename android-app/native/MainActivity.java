@@ -1,4 +1,4 @@
-package br.com.vitra.qualidade.teste;
+package br.com.vitra.qualidade;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {

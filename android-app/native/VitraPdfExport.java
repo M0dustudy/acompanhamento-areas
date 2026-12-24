@@ -1,4 +1,4 @@
-package br.com.vitra.qualidade.teste;
+package br.com.vitra.qualidade;
 
 import android.content.ContentValues;
 import android.content.ContentResolver;
