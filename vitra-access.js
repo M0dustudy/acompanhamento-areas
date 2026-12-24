@@ -754,18 +754,23 @@
     const groups=d.lines.map(l=>({line:l.line,rows:rows.filter(r=>r.line===l.line)}));
     return {rows,groups,mean:vfAvg(rows),max:Math.max(...rows.map(r=>vfNum(r.value))),min:Math.min(...rows.map(r=>vfNum(r.value)))};
   }
-  const vfShared=r=>Object.fromEntries(["cls","pack"].map(k=>[k,r.rows.every(b=>b[k]===r.rows[0][k])?r.rows[0][k]:""]));
-  const vfSpecific=(b,shared)=>[!shared.cls?b.cls:"",!shared.pack?b.pack:""].filter(Boolean).join(" · ");
+  function vfShared(r){
+    const shared={};for(const k of ["cls","pack"]){const counts=new Map();for(const b of r.rows)counts.set(b[k],(counts.get(b[k])||0)+1);const top=[...counts].sort((a,b)=>b[1]-a[1])[0];shared[k]=top[1]>r.rows.length/2?top[0]:"";}
+    shared.hasExceptions=r.rows.some(b=>(shared.cls&&b.cls!==shared.cls)||(shared.pack&&b.pack!==shared.pack));
+    return shared;
+  }
+  const vfSpecific=(b,shared)=>[b.cls!==shared.cls?b.cls:"",b.pack!==shared.pack?b.pack:""].filter(Boolean).join(" · ");
+  const vfContext=shared=>[shared.cls,shared.pack].filter(Boolean).join(" · ");
   function vfText(d,r){
-    const shared=vfShared(r),context=[shared.cls,shared.pack].filter(Boolean).join(" · ");
-    return ["*VITRA | ANÁLISE DE DEGRANA*",d.date+(d.area?" · Área "+d.area:"")+(d.variety?" · "+d.variety:""),"Avaliador: "+d.evaluator,...(context?[context]:[]),"",
+    const shared=vfShared(r),context=vfContext(shared);
+    return ["*VITRA | ANÁLISE DE DEGRANA*",d.date+(d.area?" · Área "+d.area:"")+(d.variety?" · "+d.variety:""),"Avaliador: "+d.evaluator,...(context?[(shared.hasExceptions?"Padrão: ":"")+context]:[]),"",
       ...r.groups.flatMap(g=>["*Linha "+g.line+"*"+(g.rows.length>1?" · Média "+vfPct(vfAvg(g.rows)):""),
         ...g.rows.map(b=>"Caixa "+String(b.index).padStart(2,"0")+": "+vfPct(vfNum(b.value))+(vfSpecific(b,shared)?" · "+vfSpecific(b,shared):"")),""]),
       "*Resultado geral*","Caixas avaliadas: "+r.rows.length,"Média de degrana: "+vfPct(r.mean),"Menor: "+vfPct(r.min)+" | Maior: "+vfPct(r.max)].join("\n");
   }
   // PDF autocontido: texto pesquisável, páginas A4; sem CDN nem impressão do site.
   function vfPdf(d,r){
-    const shared=vfShared(r), context=[shared.cls,shared.pack].filter(Boolean).join("  |  ");
+    const shared=vfShared(r), context=(shared.hasExceptions?"Padrão: ":"")+vfContext(shared);
     const pages=[], win=v=>String(v).replace(/[\u2013\u2014]/g,"-").replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/[\\()]/g,"\\$&");
     const txt=(x,y,t,size=11,bold=false,color="0.10 0.22 0.17")=>color+" rg BT /"+(bold?"F2":"F1")+" "+size+" Tf "+x+" "+y+" Td ("+win(t)+") Tj ET\n";
     const rect=(x,y,w,h,c)=>c+" rg "+x+" "+y+" "+w+" "+h+" re f\n";
@@ -773,7 +778,7 @@
     function start(){p=rect(0,755,595,87,"0.07 0.24 0.18")+rect(0,751,595,4,"0.77 0.65 0.40")+txt(38,803,"V I T R A",22,true,"1 1 1")+txt(38,777,"Análise de degrana",17,true,"1 1 1")+txt(38,730,d.date+"  |  "+d.evaluator,10)+txt(38,713,[d.area?"Área "+d.area:"",d.variety].filter(Boolean).join("  |  "),11,true)+txt(38,694,context,11,true);y=668;}
     function end(){p+=txt(38,28,"VITRA - Controle de Qualidade",9)+txt(510,28,"Pág. "+(pages.length+1),9);pages.push(p);}
     function space(height){if(y-height<55){end();start();}}
-    function group(g,continuation=false){p+=rect(38,y-25,519,27,"0.90 0.94 0.91")+txt(49,y-16,"LINHA "+g.line+(continuation?" (continuação)":"  |  "+g.rows.length+" caixa(s)"),11,true)+txt(397,y-16,"Média "+vfPct(vfAvg(g.rows)),11,true);y-=39;}
+    function group(g,continuation=false){p+=rect(38,y-25,519,27,"0.90 0.94 0.91")+txt(49,y-16,"LINHA "+g.line+(continuation?" (continuação)":"  |  "+g.rows.length+(g.rows.length===1?" caixa":" caixas")),11,true)+txt(397,y-16,"Média "+vfPct(vfAvg(g.rows)),11,true);y-=39;}
     start();
     for(const g of r.groups){space(65);group(g);
       for(const b of g.rows){if(y-22<55){end();start();group(g,true);}p+=txt(49,y,"Caixa "+String(b.index).padStart(2,"0"),10,true)+txt(150,y,vfSpecific(b,shared),10)+txt(475,y,vfPct(vfNum(b.value)),11,true);y-=23;}}
@@ -826,8 +831,8 @@
         body='<div class="vf-context"><span>'+currentLabels()+'</span><button class="vf-link" data-act="back" type="button">Editar</button></div><section class="vf-block vf-measurements"><div class="vf-measure-title"><span>Caixa</span><span>Degrana (%)</span><span aria-hidden="true"></span></div>'+sorted().map(l=>'<div class="vf-line-group"><div class="vf-entry-heading"><strong>Linha '+l.line+'</strong><span data-line-progress="'+l.line+'">'+l.boxes.filter(b=>vfValid(b.value)).length+'/'+l.count+'</span></div>'+l.boxes.map((b,i)=>'<div class="vf-entry-row"><span class="vf-box-id"><i class="vf-valid-dot '+(vfValid(b.value)?'is-valid':'')+'" aria-hidden="true"></i>'+String(i+1).padStart(2,"0")+'</span><label class="vf-percent"><input aria-label="Degrana linha '+l.line+' caixa '+(i+1)+'" data-value="'+l.line+':'+i+'" type="text" inputmode="decimal" enterkeyhint="'+(l.line===sorted().at(-1).line&&i===l.count-1?'done':'next')+'" maxlength="8" placeholder="—" value="'+safe(b.value)+'" aria-invalid="'+(b.value!==""&&!vfValid(b.value))+'"><span>%</span></label><button type="button" class="vf-edit '+((b.cls&&b.cls!==d.cls)||(b.pack&&b.pack!==d.pack)?'has-override':'')+'" data-edit="'+l.line+':'+i+'" aria-expanded="'+!!b.override+'" aria-label="Alterar classificação ou embalagem da caixa '+(i+1)+'">'+icon("edit")+'</button></div><div class="vf-override" data-override="'+l.line+':'+i+'" '+(!b.override?'hidden':'')+'>'+field("Classificação",vfClasses,b.cls||d.cls,'data-extra="'+l.line+':'+i+':cls"')+field("Embalagem",vfPacks,b.pack||d.pack,'data-extra="'+l.line+':'+i+':pack"')+'</div>').join("")+'</div>').join("")+'</section>';
         footer='<div class="vf-entry-status"><div><span>Preenchidas</span><strong data-progress>'+completed+'/'+count()+'</strong></div><div><span>Média parcial</span><strong data-average>'+(completed?vfPct(vfAvg(validRows())):"—")+'</strong></div></div><div class="vf-fill-track"><i data-fill style="width:'+100*completed/count()+'%"></i></div><p class="vf-invalid-note" data-invalid hidden>Informe percentuais entre 0 e 100.</p>'+primary("Revisar relatório","next",!ready());
       }else{
-        const r=vfReport(d),shared=vfShared(r),common=[shared.cls,shared.pack].filter(Boolean).join(" · ");
-        body='<section class="vf-result"><div class="vf-result-main"><span>Média geral de degrana</span><strong>'+vfPct(r.mean)+'</strong><div>'+plural(r.rows.length,"caixa","caixas")+' · '+plural(r.groups.length,"linha","linhas")+'</div></div><div class="vf-range"><div><span>Menor</span><b>'+vfPct(r.min)+'</b></div><div><span>Maior</span><b>'+vfPct(r.max)+'</b></div></div></section><section class="vf-block vf-summary"><div class="vf-section-head"><h3>Resultado por linha</h3><span>'+safe(d.date)+'</span></div><div class="vf-summary-meta"><strong>'+safe([d.area?"Área "+d.area:"",d.variety].filter(Boolean).join(" · ")||d.evaluator)+'</strong>'+([d.area,d.variety].some(Boolean)?'<span>'+safe(d.evaluator)+'</span>':'')+(common?'<span>'+safe(common)+'</span>':'')+'</div>'+r.groups.map(g=>'<div class="vf-summary-line"><strong>Linha '+g.line+'</strong><span>'+plural(g.rows.length,"caixa","caixas")+'</span><b>'+vfPct(vfAvg(g.rows))+'</b></div>'+g.rows.map(b=>{const info=vfSpecific(b,shared);return '<div class="vf-summary-box"><span>Caixa '+String(b.index).padStart(2,"0")+(info?'<small>'+safe(info)+'</small>':'')+'</span><strong>'+vfPct(vfNum(b.value))+'</strong></div>'}).join("")).join("")+'</section>';
+        const r=vfReport(d),shared=vfShared(r),common=vfContext(shared);
+        body='<section class="vf-result"><div class="vf-result-main"><span>Média geral de degrana</span><strong>'+vfPct(r.mean)+'</strong><div>'+plural(r.rows.length,"caixa","caixas")+' · '+plural(r.groups.length,"linha","linhas")+'</div></div><div class="vf-range"><div><span>Menor</span><b>'+vfPct(r.min)+'</b></div><div><span>Maior</span><b>'+vfPct(r.max)+'</b></div></div></section><section class="vf-block vf-summary"><div class="vf-section-head"><h3>Resultado por linha</h3><span>'+safe(d.date)+'</span></div><div class="vf-summary-meta"><strong>'+safe([d.area?"Área "+d.area:"",d.variety].filter(Boolean).join(" · ")||d.evaluator)+'</strong>'+([d.area,d.variety].some(Boolean)?'<span>'+safe(d.evaluator)+'</span>':'')+(common?'<span>'+safe((shared.hasExceptions?'Padrão: ':'')+common)+'</span>':'')+'</div>'+r.groups.map(g=>'<div class="vf-summary-line"><strong>Linha '+g.line+'</strong><span>'+plural(g.rows.length,"caixa","caixas")+'</span><b>'+vfPct(vfAvg(g.rows))+'</b></div>'+g.rows.map(b=>{const info=vfSpecific(b,shared);return '<div class="vf-summary-box"><span>Caixa '+String(b.index).padStart(2,"0")+(info?'<small>'+safe(info)+'</small>':'')+'</span><strong>'+vfPct(vfNum(b.value))+'</strong></div>'}).join("")).join("")+'</section>';
         footer='<div class="vf-actions"><button class="vf-secondary" data-act="pdf" type="button">'+icon("file")+'PDF</button><button class="vf-primary" data-act="copy" type="button">'+icon("copy")+'Copiar relatório</button></div><button class="vf-new" data-act="new" type="button">Nova avaliação</button>';
       }
       dialog.innerHTML=header+'<div class="vf-body">'+body+'</div><div class="vf-footer"><div class="vf-notice" role="status">'+safe(notice)+'</div>'+footer+'</div>';
