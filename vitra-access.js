@@ -738,6 +738,102 @@
     }
   }
   desktopLayout.addEventListener("change",placeDesktopHeader);
+  // VITRA — piloto local: formulários, sem gravar dados operacionais.
+  const vfMobile=window.matchMedia("(max-width:900px) and (pointer:coarse)");
+  const vfCarlos=p=>p?.enabled===true&&p.role==="master"&&[p.display_name,p.username].some(v=>/^carlos(?:\b|[._-])/i.test(String(v||"").trim()));
+  const vfAllowed=()=>vfMobile.matches&&!offlineMode&&!!session?.access_token&&vfCarlos(me)&&navigator.onLine;
+  const vfClasses=["Campesita","Exportação","Extra A","Extra"];
+  const vfPacks=["Cumbuca 500 g","Cumbuca 250 g","Caixa 8 kg","Caixa 4,5 kg","Outra"];
+  const vfNum=v=>/^\d{1,3}(?:[.,]\d{1,4})?$/.test(String(v).trim())?Number(String(v).replace(",",".")):NaN;
+  const vfValid=v=>Number.isFinite(vfNum(v))&&vfNum(v)>=0&&vfNum(v)<=100;
+  const vfPct=n=>n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";
+  const vfAvg=rs=>rs.reduce((s,r)=>s+vfNum(r.value),0)/rs.length;
+  const vfDate=()=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",dateStyle:"short"}).format(new Date());
+  function vfReport(d){
+    const rows=d.lines.flatMap(l=>l.boxes.map((b,i)=>({...b,line:l.line,index:i+1,cls:b.cls||d.cls,pack:b.pack||d.pack})));
+    const groups=d.lines.map(l=>({line:l.line,rows:rows.filter(r=>r.line===l.line)}));
+    return {rows,groups,mean:vfAvg(rows),max:Math.max(...rows.map(r=>vfNum(r.value))),min:Math.min(...rows.map(r=>vfNum(r.value)))};
+  }
+  function vfText(d,r){
+    return ["*VITRA | ANÁLISE DE DEGRANA*",""+d.date+(d.area?" · Área "+d.area:"")+(d.variety?" · "+d.variety:""),"Avaliador: "+d.evaluator,"",...r.groups.flatMap(g=>["*Linha "+g.line+"*",
+      ...g.rows.map(b=>"Caixa "+String(b.index).padStart(2,"0")+": "+vfPct(vfNum(b.value))+" · "+b.cls+" · "+b.pack),"Média da linha: "+vfPct(vfAvg(g.rows)),""]),
+      "*RESULTADO GERAL*","Caixas avaliadas: "+r.rows.length,"Média: "+vfPct(r.mean),"Menor: "+vfPct(r.min)+" | Maior: "+vfPct(r.max)].join("\n");
+  }
+  // PDF autocontido: texto pesquisável, páginas A4; sem CDN nem impressão do site.
+  function vfPdf(d,r){
+    const pages=[], win=v=>String(v).replace(/[\u2013\u2014]/g,"-").replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/[\\()]/g,"\\$&");
+    const txt=(x,y,t,size=11,bold=false,color="0.10 0.22 0.17")=>color+" rg BT /"+(bold?"F2":"F1")+" "+size+" Tf "+x+" "+y+" Td ("+win(t)+") Tj ET\n";
+    const rect=(x,y,w,h,c)=>c+" rg "+x+" "+y+" "+w+" "+h+" re f\n";
+    let p="",y=0;
+    function start(){p=rect(0,752,595,90,"0.07 0.24 0.18")+txt(38,805,"V I T R A",23,true,"1 1 1")+txt(38,777,"Análise de degrana",17,true,"1 1 1")+txt(38,730,d.date+"  |  "+d.evaluator,10)+txt(38,713,[d.area?"Área "+d.area:"",d.variety].filter(Boolean).join("  | "),11,true);y=687;}
+    function end(){p+=txt(38,28,"VITRA - Controle de Qualidade",9)+txt(510,28,"Pág. "+(pages.length+1),9);pages.push(p);}
+    function space(height){if(y-height<55){end();start();}}
+    start();
+    for(const g of r.groups){space(55);p+=rect(38,y-27,519,28,"0.90 0.94 0.91")+txt(49,y-17,"LINHA "+g.line+"  |  "+g.rows.length+" caixa(s)",12,true)+txt(397,y-17,"Média "+vfPct(vfAvg(g.rows)),11,true);y-=43;
+      for(const b of g.rows){space(22);p+=txt(47,y,"Caixa "+String(b.index).padStart(2,"0"),10,true)+txt(125,y,b.cls,10)+txt(262,y,b.pack,10)+txt(475,y,vfPct(vfNum(b.value)),11,true);y-=23;}}
+    space(88);p+=rect(38,y-66,519,72,"0.07 0.24 0.18")+txt(52,y-13,"MÉDIA GERAL",10,true,"1 1 1")+txt(52,y-45,vfPct(r.mean),24,true,"1 1 1")+txt(270,y-18,r.rows.length+" caixas avaliadas",12,true,"1 1 1")+txt(270,y-44,"Menor "+vfPct(r.min)+"  |  Maior "+vfPct(r.max),10,false,"1 1 1");end();
+    const objects=["<< /Type /Catalog /Pages 2 0 R >>","", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+    const ids=[];for(const stream of pages){const id=objects.length+1;ids.push(id);objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents "+(id+1)+" 0 R >>","<< /Length "+stream.length+" >>\nstream\n"+stream+"endstream");}
+    objects[1]="<< /Type /Pages /Kids ["+ids.map(i=>i+" 0 R").join(" ")+"] /Count "+ids.length+" >>";
+    let out="%PDF-1.4\n%\xe2\xe3\xcf\xd3\n",offs=[0];objects.forEach((o,i)=>{offs.push(out.length);out+=(i+1)+" 0 obj\n"+o+"\nendobj\n";});const xref=out.length;
+    out+="xref\n0 "+offs.length+"\n0000000000 65535 f \n"+offs.slice(1).map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+offs.length+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
+    return new Blob([Uint8Array.from(out,c=>c.charCodeAt(0)&255)],{type:"application/pdf"});
+  }
+  async function openFormsPilot(){
+    if(!vfAllowed()||q("#va-management-modal"))return;
+    const owner=me;
+    try{const info=await call("me");if(!vfAllowed()||!sameAccount(owner,me)||!sameAccount(owner,info.profile)||!vfCarlos(info.profile))return;}catch{return;}
+    if(q("#va-management-modal"))return;
+    const d={date:vfDate(),evaluator:me.display_name||me.username,area:"",variety:"",cls:"",pack:"",lines:[]};
+    let step=1,notice="",url=null,closed=false;
+    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Formulários - Análise de degrana");
+    document.body.append(dialog);dialog.showModal();
+    const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
+    function close(){closed=true;if(url)URL.revokeObjectURL(url);dialog.close();dialog.remove();vfMobile.removeEventListener("change",onResize);window.removeEventListener("vitra:logout",close);window.removeEventListener("offline",close);}
+    const onResize=()=>{if(!vfMobile.matches)close()};
+    vfMobile.addEventListener("change",onResize);window.addEventListener("vitra:logout",close);window.addEventListener("offline",close);
+    dialog.addEventListener("cancel",e=>{e.preventDefault();if(!d.lines.some(l=>l.boxes?.some(b=>b.value))||confirm("Descartar esta avaliação não exportada?"))close();});
+    const field=(label,options,value,attr)=>'<label class="vf-field"><span>'+label+'</span><select '+attr+'><option value="">Selecione</option>'+options.map(v=>'<option '+(v===value?'selected ':'')+'value="'+safe(v)+'">'+safe(v)+'</option>').join("")+'</select></label>';
+    const count=()=>d.lines.reduce((n,l)=>n+l.count,0);
+    const sorted=()=>d.lines.sort((a,b)=>a.line-b.line);
+    function render(){
+      if(!permitted()){close();return;}
+      const ready=step===1?!!d.cls&&!!d.pack&&count()>0&&count()<=100:step===2?d.lines.every(l=>l.boxes.length===l.count&&l.boxes.every(b=>vfValid(b.value))):true;
+      const completed=step===2?d.lines.flatMap(l=>l.boxes).filter(b=>vfValid(b.value)).length:0;
+      const header='<header class="vf-head"><button type="button" class="vf-back" data-act="back" aria-label="'+(step===1?'Fechar':'Voltar')+'">‹</button><div><span>FORMULÁRIOS</span><h2>Análise de degrana</h2></div><span class="vf-step">'+step+'/3</span></header><div class="vf-progress"><i style="width:'+step*100/3+'%"></i></div>';
+      let body="",footer="";
+      if(step===1){
+        body='<section class="vf-block"><div class="vf-overline">01 · AMOSTRAGEM</div><h3>Qual é a avaliação?</h3><div class="vf-grid">'+field("Classificação",vfClasses,d.cls,'data-meta="cls"')+field("Embalagem",vfPacks,d.pack,'data-meta="pack"')+'</div><details class="vf-optional"><summary>Área e variedade (opcional)</summary><div class="vf-grid"><label class="vf-field"><span>Área</span><input data-meta="area" maxlength="16" placeholder="Ex.: 303B" value="'+safe(d.area)+'"></label><label class="vf-field"><span>Variedade</span><input data-meta="variety" maxlength="40" placeholder="Ex.: Arra 15" value="'+safe(d.variety)+'"></label></div></details></section><section class="vf-block"><div class="vf-overline">02 · LINHAS</div><h3>Quais linhas foram avaliadas?</h3><div class="vf-lines">'+Array.from({length:8},(_,i)=>i+1).map(n=>'<button type="button" aria-pressed="'+d.lines.some(l=>l.line===n)+'" class="vf-line" data-line="'+n+'">'+n+'</button>').join("")+'</div>'+
+          sorted().map(l=>'<div class="vf-count-row"><strong>Linha '+l.line+'</strong><div class="vf-count"><button type="button" data-qty="'+l.line+'" data-delta="-1" aria-label="Diminuir caixas da linha '+l.line+'">−</button><input aria-label="Caixas da linha '+l.line+'" data-count="'+l.line+'" inputmode="numeric" type="number" min="1" max="100" value="'+l.count+'"><button type="button" data-qty="'+l.line+'" data-delta="1" aria-label="Aumentar caixas da linha '+l.line+'">+</button></div></div>').join("")+
+          '</section>';
+        footer='<div class="vf-total"><span>Total da amostragem</span><strong>'+count()+' <small>caixas</small></strong></div><button type="button" class="vf-primary" data-act="next" '+(!ready?'disabled':'')+'>Iniciar avaliação <span>→</span></button>';
+      }else if(step===2){
+        body='<div class="vf-sub"><span>'+safe(d.cls)+' · '+safe(d.pack)+'</span><strong data-progress>'+completed+'/'+count()+' preenchidas</strong></div>'+sorted().map(l=>'<section class="vf-block vf-entry"><header><h3>Linha '+l.line+'</h3><span>'+l.count+' caixas</span></header>'+l.boxes.map((b,i)=>'<div class="vf-entry-row"><span>Caixa '+String(i+1).padStart(2,"0")+'</span><label class="vf-percent"><input aria-label="Degrana linha '+l.line+' caixa '+(i+1)+'" data-value="'+l.line+':'+i+'" type="text" inputmode="decimal" maxlength="9" placeholder="0,00" value="'+safe(b.value)+'"><span>%</span></label><button type="button" class="vf-edit" data-edit="'+l.line+':'+i+'" aria-label="Alterar classificação ou embalagem da caixa '+(i+1)+'">⋯</button></div><div class="vf-override" data-override="'+l.line+':'+i+'" '+(!b.override?'hidden':'')+'>'+field("Classificação",vfClasses,b.cls||d.cls,'data-extra="'+l.line+':'+i+':cls"')+field("Embalagem",vfPacks,b.pack||d.pack,'data-extra="'+l.line+':'+i+':pack"')+'</div>').join("")+'</section>').join("");
+        footer='<div class="vf-total"><span>Média parcial</span><strong data-average>'+(completed?vfPct(vfAvg(d.lines.flatMap(l=>l.boxes).filter(b=>vfValid(b.value)))):"—")+'</strong></div><button type="button" class="vf-primary" data-act="next" '+(!ready?'disabled':'')+'>Revisar relatório <span>→</span></button>';
+      }else{
+        const r=vfReport(d);body='<section class="vf-result"><span>MÉDIA GERAL DE DEGRANA</span><strong>'+vfPct(r.mean)+'</strong><div><span>'+r.rows.length+' caixas</span><span>'+r.groups.length+' linha(s)</span></div></section><section class="vf-block vf-summary"><div class="vf-overline">'+safe(d.date)+'</div><h3>'+safe([d.area?"Área "+d.area:"",d.variety].filter(Boolean).join(" · ")||"Amostragem de caixas")+'</h3><p>'+safe(d.evaluator)+'</p>'+r.groups.map(g=>'<div class="vf-summary-line"><strong>Linha '+g.line+'</strong><b>'+vfPct(vfAvg(g.rows))+'</b></div>'+g.rows.map(b=>'<div class="vf-summary-box"><span>Caixa '+String(b.index).padStart(2,"0")+' <small>'+safe(b.cls)+' · '+safe(b.pack)+'</small></span><strong>'+vfPct(vfNum(b.value))+'</strong></div>').join("")).join("")+'</section>';
+        footer='<div class="vf-actions"><button class="vf-primary" data-act="pdf" type="button">Gerar PDF</button><button class="vf-secondary" data-act="copy" type="button">Copiar WhatsApp</button></div>';
+      }
+      dialog.innerHTML=header+'<main class="vf-body">'+body+'</main><footer class="vf-footer"><div class="vf-notice" role="status">'+safe(notice)+'</div>'+footer+'</footer>';
+    }
+    const lookup=(s)=>{const [l,i]=s.split(":").map(Number);return d.lines.find(x=>x.line===l)?.boxes[i]};
+    function live(){const good=d.lines.flatMap(l=>l.boxes).filter(b=>vfValid(b.value));q("[data-progress]",dialog).textContent=good.length+"/"+count()+" preenchidas";q("[data-average]",dialog).textContent=good.length?vfPct(vfAvg(good)):"—";q('[data-act="next"]',dialog).disabled=good.length!==count();}
+    dialog.addEventListener("input",e=>{if(!permitted()){close();return;}const t=e.target;if(t.dataset.value){const b=lookup(t.dataset.value);b.value=t.value;t.setAttribute("aria-invalid",String(t.value!==""&&!vfValid(t.value)));live();}else if(["area","variety"].includes(t.dataset.meta)){d[t.dataset.meta]=t.value;}});
+    dialog.addEventListener("change",e=>{if(!permitted()){close();return;}const t=e.target;if(t.dataset.meta){d[t.dataset.meta]=t.value;if(t.tagName==="SELECT")render();}else if(t.dataset.count){const l=d.lines.find(x=>x.line===+t.dataset.count);const n=Number(t.value);l.count=Number.isInteger(n)&&n>=1?Math.min(n,100-(count()-l.count)):l.count;render();}else if(t.dataset.extra){const [l,i,k]=t.dataset.extra.split(":");lookup(l+":"+i)[k]=t.value||d[k];}});
+    dialog.addEventListener("click",async e=>{
+      const b=e.target.closest("button");if(!b||!permitted())return;notice="";
+      if(b.dataset.line){const line=+b.dataset.line;const existing=d.lines.find(l=>l.line===line);if(existing){if(existing.boxes?.some(x=>x.value)&&!confirm("Remover a linha e seus valores?"))return;d.lines=d.lines.filter(l=>l.line!==line);}else if(count()<100)d.lines.push({line,count:1,boxes:[]});render();return;}
+      if(b.dataset.qty){const l=d.lines.find(x=>x.line===+b.dataset.qty);l.count=Math.max(1,Math.min(100-(count()-l.count),l.count+Number(b.dataset.delta)));render();return;}
+      if(b.dataset.edit){const box=lookup(b.dataset.edit);box.override=!box.override;q('[data-override="'+b.dataset.edit+'"]',dialog).hidden=!box.override;return;}
+      const act=b.dataset.act;
+      if(act==="back"){if(step>1){step--;render();}else if(!d.lines.some(l=>l.boxes?.some(x=>x.value))||confirm("Descartar esta avaliação não exportada?"))close();}
+      if(act==="next"&&!b.disabled){if(step===1){for(const l of d.lines){if(l.boxes.slice(l.count).some(x=>x.value)&&!confirm("Remover valores das caixas excluídas?"))return;}for(const l of d.lines)l.boxes=Array.from({length:l.count},(_,i)=>l.boxes[i]||{value:""});}step++;render();q(".vf-body",dialog).scrollTop=0;}
+      if(act==="copy"){const v=vfText(d,vfReport(d));try{await navigator.clipboard.writeText(v);notice="Relatório copiado.";}catch{const t=document.createElement("textarea");t.value=v;dialog.append(t);t.select();const ok=document.execCommand("copy");t.remove();notice=ok?"Relatório copiado.":"Não foi possível copiar neste dispositivo.";}if(permitted())render();}
+      if(act==="pdf"){try{const blob=vfPdf(d,vfReport(d)),filename="VITRA-degrana-"+d.date.split("/").reverse().join("-")+".pdf",file=new File([blob],filename,{type:"application/pdf"});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"VITRA - Análise de degrana"});notice="PDF gerado.";}else{if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;dialog.append(a);a.click();a.remove();notice="PDF gerado. Confira os downloads do dispositivo.";}}catch(err){notice=err?.name==="AbortError"?"Compartilhamento cancelado.":"Não foi possível exportar o PDF neste dispositivo.";}if(permitted())render();}
+    });
+    render();
+  }
+
   function unlock() {
     root.innerHTML = "";
     document.documentElement.classList.remove("va-locked");
@@ -789,6 +885,7 @@
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      (vfAllowed()?'<button type="button" id="va-mobile-forms">Formulários</button>':'') +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -802,6 +899,7 @@
       account.open = false;
       openManagement();
     });
+    q("#va-mobile-forms", account)?.addEventListener("click",()=>{account.open=false;openFormsPilot();});
     q("#va-mobile-labels", account)?.addEventListener("click", () => {
       account.open = false;
       openLabelReview();
