@@ -764,6 +764,12 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 .brix-legend .vitra-delay-legend{display:inline-flex;align-items:center;gap:7px}
 .vitra-delay-dot{display:inline-block;flex:0 0 8px;width:8px;height:8px;
  border:0;border-radius:50%;background:#b66d15;box-shadow:0 0 0 2px #fff4df}
+
+/* Reavaliações: datas compactas, mais recente primeiro, sem arraste lateral. */
+#panel .field-reevaluation-nav{min-width:0;max-width:100%;margin:2px 0 12px}
+#panel .field-reevaluation-label{display:block;font-size:10px;font-weight:750;color:#5e7666;letter-spacing:.035em;margin:0 0 5px}
+#panel .field-reevaluation-tabs{display:flex!important;flex-wrap:wrap!important;gap:5px!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;overflow:visible!important;scrollbar-width:none}
+#panel .field-reevaluation-tabs button{flex:0 0 auto!important;max-width:100%;min-width:0!important;min-height:32px!important;white-space:nowrap!important;padding:5px 9px!important;font-size:11px!important;line-height:1.2!important;font-weight:700!important;border-radius:8px!important;font-variant-numeric:tabular-nums}
 </style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261224forms5"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261224forms5" defer></script><script src="./vitra-areas.js?v=20261217desktop10" defer></script><script src="./vitra-labels-smart.js?v=20261126cadernoV1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
@@ -1682,11 +1688,15 @@ function campoTabs(code,a,selected){
  const plan=campoPlano(a);
  const button=(index,label,extra="")=>'<button type="button" '+extra+' class="'+(index===selected?'on':'')+'" onclick="areaTab(\''+code+'\',\'c\','+index+')">'+label+'</button>';
  const main=plan.slots.filter(x=>x.index>=0).map(x=>button(x.index,String(x.stage).padStart(2,"0")+' dias','data-field-stage="'+x.stage+'" data-field-index="'+x.index+'"')).join("");
- const reavaliacoes=plan.extra.filter(x=>x.reavaliacao).sort((a,b)=>(campoDataUtc(a.date)||0)-(campoDataUtc(b.date)||0)||a.index-b.index);
- const revisits=reavaliacoes.map(x=>button(x.index,esc("Reavaliação"+(x.date?" · "+x.date:" · registro "+(x.index+1))), 'data-field-extra="'+x.index+'" data-field-reevaluation="'+x.index+'"')).join("");
+ const reavaliacoes=plan.extra.filter(x=>x.reavaliacao).sort((a,b)=>(campoDataUtc(b.date)||0)-(campoDataUtc(a.date)||0)||b.index-a.index);
+ const revisits=reavaliacoes.map(x=>{
+  const label="Reavaliação"+(x.date?" · "+x.date:" · registro "+(x.index+1));
+  const compact=x.date?x.date.replace(/\/(\d{2})(\d{2})$/,"/$2"):"Registro "+(x.index+1);
+  return button(x.index,esc(compact),'data-field-extra="'+x.index+'" data-field-reevaluation="'+x.index+'" aria-label="'+esc(label)+'" title="'+esc(label)+'" aria-pressed="'+(x.index===selected)+'"');
+ }).join("");
  const other=plan.extra.filter(x=>!x.reavaliacao);
  const extra=other.length?'<details class="field-history-extra"'+(other.some(x=>x.index===selected)?' open':'')+'><summary style="font-size:12px;margin:8px 0;cursor:pointer">Registros anteriores e adicionais ('+other.length+')</summary><div class="chips area-history-tabs">'+other.map(x=>button(x.index,esc(x.semCachos?"Sem cachos · previsão anterior "+a.priorForecastWithoutBunches:(x.stage?String(x.stage).padStart(2,"0")+" dias · registro adicional":"Avaliação adicional")+(x.date?" · "+x.date:" · registro "+(x.index+1))), 'data-field-extra="'+x.index+'"')).join("")+'</div></details>':"";
- return (main?'<div class="chips area-history-tabs">'+main+'</div>':"")+(revisits?'<div class="chips area-history-tabs">'+revisits+'</div>':"")+extra;
+ return (main?'<div class="chips area-history-tabs">'+main+'</div>':"")+(revisits?'<section class="field-reevaluation-nav" aria-label="Reavaliações"><span class="field-reevaluation-label">Reavaliações</span><div class="chips field-reevaluation-tabs">'+revisits+'</div></section>':"")+extra;
 }
 function areaTabs(code,items,kind,selected){if(kind==="c")return campoTabs(code,vitraCycleData(code),selected);if(!items||!items.length)return "";return '<div class="chips area-history-tabs">'+items.map((item,i)=>'<button class="'+(i===selected?'on':'')+'" onclick="areaTab(\''+code+'\',\''+kind+'\','+i+')">'+esc(kind==="t"?dataCompletaChip(item[0]):vitraRecepcaoData(item[0],vitraCycleData(code)))+'</button>').join("")+'</div>'}
 function areaStatusLabel(k){return {acomp:"EM ACOMPANHAMENTO",colh:"EM COLHEITA",pausa:"COLHEITA PAUSADA",fim:"FINALIZADA"}[k]||""}

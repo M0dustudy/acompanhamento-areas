@@ -51,6 +51,9 @@ function audit(){
  assert(rp.slots[0].index===-21&&rp.slots[1].index===-14&&rp.slots[2].index===0,"Primeira avaliação real de 07 dias sem etapas fictícias");
  assert(rp.extra.length===2&&rp.extra.every(x=>x.reavaliacao),"Após 07 dias, reavaliação mesmo com nova previsão");
  assert(campoTabs("TESTE",revisit,2).includes("Reavaliação · 09/12/2026")&&campoTabs("TESTE",revisit,2).includes("Reavaliação · 16/12/2026"),"Rótulo e data da reavaliação");
+ const reevalMarkup=campoTabs("TESTE",revisit,2);
+ assert(reevalMarkup.indexOf('data-field-reevaluation="2"')<reevalMarkup.indexOf('data-field-reevaluation="1"'),"Reavaliação mais recente deve aparecer primeiro");
+ assert(reevalMarkup.includes('field-reevaluation-tabs')&&reevalMarkup.includes('>16/12/26</button>'),"Data compacta e grupo responsivo de reavaliações");
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["Reavaliação · 24/11/2026"]]}).extra[0].reavaliacao,"Reavaliação explícita preservada");
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 09/12/2026"]]}).extra[0].reavaliacao,"Primeira avaliação após janela original de 07 dias");
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 01/12/2026"],["07 dias · 04/12/2026"]]}).extra[0].reavaliacao,"Nova avaliação após etapa de 07 dias na mesma semana");
