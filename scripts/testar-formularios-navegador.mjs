@@ -61,7 +61,7 @@ try{
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-contentor-entry.png'});
  await d.locator('[data-act=next]').click();assert.match(await d.locator('.vf-result').innerText(),/6,67%/);assert.doesNotMatch(await d.innerText(),/Linha [0-9]/);await d.locator('[data-act=copy]').click();assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Peso total da uva: 30,000 kg/);
  const [pdf2]=await Promise.all([page.waitForEvent('download'),d.locator('[data-act=pdf]').click()]);await pdf2.saveAs('teste-contentor.pdf');assert.equal(readFileSync('teste-contentor.pdf').subarray(0,8).toString(),'%PDF-1.4');
- await d.locator('.vf-visual-preview summary').click();assert.ok(await d.locator('.vf-preview-images img').count()>0);
+ await d.locator('.vf-visual-preview summary').click();await d.locator('.vf-preview-images img').first().waitFor({state:'visible'});assert.ok(await d.locator('.vf-preview-images img').count()>0);
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-contentor.png'});
  await d.locator('[data-act=history]').click();assert.equal(await d.locator('.vf-history-row').count(),3);
  await page.reload();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));const reopened=await open(page);await reopened.locator('[data-act=history]').click();assert.equal(await reopened.locator('.vf-history-row').count(),3);
