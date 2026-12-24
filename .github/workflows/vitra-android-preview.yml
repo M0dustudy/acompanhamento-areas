@@ -92,20 +92,22 @@ jobs:
           npx cap sync android
           cp native/*.java android/app/src/main/java/br/com/vitra/qualidade/
           node icon.mjs
+          sed -i '/^dependencies {/a\    implementation "androidx.webkit:webkit:1.14.0"\n    implementation "androidx.activity:activity:1.11.0"' android/app/build.gradle
 
       - name: Definir código de versão para atualização do aplicativo existente
         working-directory: android-app
         run: |
           grep -q "versionCode 1" android/app/build.gradle || { echo "Código Android inesperado"; exit 1; }
-          sed -i 's/versionCode 1/versionCode 7/' android/app/build.gradle
-          grep "versionCode 7" android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "7.0"/' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 8/' android/app/build.gradle
+          grep "versionCode 8" android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "8.0"/' android/app/build.gradle
 
       - name: Testar APK webview em navegador
         working-directory: android-app
         run: |
           npm install --no-save --no-package-lock playwright-core@1.56.1
           node test-native.mjs
+          node test-bridge-pdf.mjs
 
       - name: Compilar APK para assinatura local
         working-directory: android-app/android

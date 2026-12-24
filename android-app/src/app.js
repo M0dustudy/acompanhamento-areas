@@ -13,7 +13,8 @@ const STATUS=document.querySelector("#sync-status");
 const STATUS_LABEL=document.querySelector("#sync-label");
 const POLL_MS=90000; // a cada 90 segundos, e imediatamente ao puxar para baixo
 let snapshot=null,pending=null,mode="dashboard",syncing=false,lastCheck=0;
-let statusTimer=0,noticeToken=0;
+let statusTimer=0,noticeToken=0,formObserver=null;
+function suppressStatusForForms(){try{STATUS.toggleAttribute("data-form-open",!!FRAME.contentDocument?.querySelector("#va-management-modal.vf-dialog[open]"));}catch{STATUS.removeAttribute("data-form-open");}}
 const dbPromise=new Promise((resolve,reject)=>{
  const req=indexedDB.open("vitra-mobile-snapshot-v1",1);
  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("app"))req.result.createObjectStore("app")};
@@ -37,6 +38,7 @@ async function saveSnapshot(value){
  });
 }
 function indicator(message,hold=0){
+ suppressStatusForForms();
  clearTimeout(statusTimer);
  const token=++noticeToken;
  const state=message==="Sincronizando..."?"loading":message==="Atualizado"?"success":message?"notice":"";
@@ -87,8 +89,11 @@ function atTop(element,doc){
  return (doc.scrollingElement?.scrollTop||0)<5;
 }
 function installFrameHandlers(){
+ formObserver?.disconnect();formObserver=null;
  const doc=FRAME.contentDocument;
+ suppressStatusForForms();
  if(!doc)return;
+ if(doc.body){formObserver=new MutationObserver(suppressStatusForForms);formObserver.observe(doc.body,{childList:true});}
  doc.addEventListener("click",event=>{
   const a=event.target.closest?.("a[href]");
   if(!a)return;
@@ -107,7 +112,7 @@ function installFrameHandlers(){
   touchStart=null;
   if(event.touches.length!==1)return;
   const target=event.target;
-  if(target.closest?.("input,textarea,select,[contenteditable=true],.va-area-modal"))return;
+  if(target.closest?.("input,textarea,select,[contenteditable=true],.va-area-modal,.vf-dialog"))return;
   if(atTop(target,doc))touchStart={x:event.touches[0].clientX,y:event.touches[0].clientY};
  },{passive:true});
  doc.addEventListener("touchend",event=>{
@@ -241,5 +246,30 @@ getSaved().then(saved=>{
 }).catch(error=>console.warn("VITRA: dados locais preservados",error)).finally(()=>{
  if(navigator.onLine)check(false);
 });
-window.VitraNative={sync:()=>check(true)};
+// Native PDF channel belongs to the top-level trusted app shell, never iframe messages.
+const pdfPending=new Map();
+let pdfSeq=0;
+function pdfChannel(){
+ const c=window.VitraPdfChannel;
+ return c&&typeof c.postMessage==="function"?c:null;
+}
+function saveNativePdf(args,pick=false){
+ const c=pdfChannel();
+ if(!c)return Promise.reject(new Error("Canal nativo indisponível."));
+ return new Promise((resolve,reject)=>{
+  const id="pdf-"+Date.now()+"-"+(++pdfSeq),timer=setTimeout(()=>{
+   pdfPending.delete(id);reject(new Error(pick?"O seletor de arquivos não respondeu.":"O Android não confirmou o salvamento."));
+  },pick?180000:20000);
+  pdfPending.set(id,{resolve,reject,timer});
+  c.onmessage=e=>{
+   let r;try{r=JSON.parse(e.data);}catch{return;}
+   const p=pdfPending.get(r?.id);if(!p)return;
+   clearTimeout(p.timer);pdfPending.delete(r.id);p.resolve(r);
+  };
+  try{c.postMessage(JSON.stringify({id,mode:pick?"picker":"download",filename:args.filename,base64:args.base64}));}
+  catch(e){clearTimeout(timer);pdfPending.delete(id);reject(e);}
+ });
+}
+window.VitraNative={sync:()=>check(true),hasPdfChannel:()=>!!pdfChannel(),savePdf:saveNativePdf};
 })();
+

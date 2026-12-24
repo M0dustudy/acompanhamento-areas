@@ -20,6 +20,7 @@ body{display:flex;flex-direction:column;
  pointer-events:none;opacity:0;transform:translateY(5px);
  transition:opacity .14s ease,transform .14s ease}
 #sync-status.visible{opacity:.96;transform:translateY(0)}
+#sync-status[data-form-open]{display:none!important}
 #sync-status[data-mode="loading"]{width:30px;height:30px;min-width:30px;padding:0}
 #sync-status[data-mode="loading"] #sync-label{display:none}
 #sync-status[data-mode="loading"]::before{content:"";width:13px;height:13px;
@@ -33,3 +34,4 @@ body{display:flex;flex-direction:column;
 <div id="sync-status" role="status" aria-live="polite" aria-atomic="true"><span id="sync-label"></span></div>
 <script src="./app.js" defer></script>
 </body></html>
+

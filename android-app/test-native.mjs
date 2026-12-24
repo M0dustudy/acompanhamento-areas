@@ -34,6 +34,12 @@ try{
  assert(commits>0&&raw>0,"Fallback GitHub Raw não exercitado");
  assert.equal(await page.evaluate(()=>!!document.querySelector("#view").contentWindow.localStorage.getItem("vitra_offline_access_v1")),true);
  assert.equal(await page.frameLocator("#view").locator("#audit-revision").textContent(),"1");
+ // A later synchronization status must not cover modal footer controls.
+ await page.evaluate(()=>{const d=document.querySelector("#view").contentDocument,modal=d.createElement("dialog");modal.id="va-management-modal";modal.className="vf-dialog";d.body.append(modal);modal.showModal();});
+ await page.waitForFunction(()=>document.querySelector("#sync-status").hasAttribute("data-form-open"));
+ assert.equal(await page.locator("#sync-status").evaluate(el=>getComputedStyle(el).display),"none");
+ await page.evaluate(()=>document.querySelector("#view").contentDocument.querySelector("#va-management-modal").remove());
+ await page.waitForFunction(()=>!document.querySelector("#sync-status").hasAttribute("data-form-open"));
  await page.close();revision=2;page=await ctx.newPage();await page.goto(origin);
  await page.frameLocator("#view").locator(".va-account").waitFor();
  await page.evaluate(()=>window.VitraNative.sync());
@@ -65,3 +71,4 @@ try{
  console.log("PASSOU: autenticação, revisão B persistida offline, revisão C recusada, layout de áreas e estoque, fallback e sessão.");
  await ctx.close();
 }finally{await browser.close();server.close()}
+
