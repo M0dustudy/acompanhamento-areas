@@ -7,6 +7,7 @@ on:
       - "vitra-sw.js"
       - "vitra-offline.js"
       - "vitra-auto-update.js"
+      - "scripts/testar-formularios-navegador.mjs"
       - "scripts/testar-atualizacao-navegador.mjs"
       - "scripts/testar-snapshot-offline.mjs"
       - "vitra-areas.js"
@@ -29,6 +30,8 @@ on:
       - 'visualizador.html'
       - 'index.html'
       - 'scripts/testar-offline-navegador.mjs'
+      - 'scripts/testar-formularios-navegador.mjs'
+      - '.github/workflows/vitra-offline.yml'
 permissions:
   contents: read
 jobs:
@@ -54,6 +57,7 @@ jobs:
       - run: node scripts/vitra-auditoria.mjs
       - run: node scripts/validar-vitra.mjs
       - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: node scripts/testar-formularios-navegador.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs
 
