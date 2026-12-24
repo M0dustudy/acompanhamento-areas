@@ -58,6 +58,19 @@ jobs:
       - run: node scripts/validar-vitra.mjs
       - run: npm install --no-save --no-package-lock playwright-core@1.56.1
       - run: node scripts/testar-formularios-navegador.mjs
+        env:
+          VF_SCREENSHOTS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vitra-formularios-validacao-visual
+          path: |
+            setup.png
+            entry.png
+            report.png
+            report-*.png
+            teste-degrana.pdf
+          retention-days: 2
+          if-no-files-found: error
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs
 
