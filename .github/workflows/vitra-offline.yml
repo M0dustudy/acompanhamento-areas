@@ -9,6 +9,8 @@ on:
       - "vitra-auto-update.js"
       - "scripts/testar-formularios-navegador.mjs"
       - "scripts/testar-layout-acessos-local.mjs"
+      - "scripts/testar-gestao-redesign.mjs"
+      - "scripts/testar-desempenho-navegador.mjs"
       - "scripts/testar-permissoes-relatorios.mjs"
       - "tools/vitra-agenda/access-edge.ts"
       - "scripts/testar-atualizacao-navegador.mjs"
@@ -35,6 +37,8 @@ on:
       - 'scripts/testar-offline-navegador.mjs'
       - 'scripts/testar-formularios-navegador.mjs'
       - 'scripts/testar-layout-acessos-local.mjs'
+      - 'scripts/testar-gestao-redesign.mjs'
+      - 'scripts/testar-desempenho-navegador.mjs'
       - 'scripts/testar-permissoes-relatorios.mjs'
       - 'tools/vitra-agenda/access-edge.ts'
       - '.github/workflows/vitra-offline.yml'
@@ -79,6 +83,7 @@ jobs:
           retention-days: 2
           if-no-files-found: error
       - run: node scripts/testar-layout-acessos-local.mjs
+      - run: node scripts/testar-gestao-redesign.mjs
       - run: node scripts/testar-permissoes-relatorios.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs

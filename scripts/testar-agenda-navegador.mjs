@@ -7,7 +7,7 @@ const root=process.cwd(),types={".html":"text/html",".js":"text/javascript",".cs
 const sourceFiles=["vitra-agenda.js","vitra-agenda.css","vitra-access.js","vitra-access.css","index.html"];
 const [agendaJS,agendaCSS,accessJS,accessCSS,html]=sourceFiles.map(f=>readFileSync(f,"utf8"));
 assert(accessJS.startsWith(agendaJS),"Agenda precisa integrar o JS entregue ao APK instalado");
-assert(accessCSS.endsWith(agendaCSS),"Agenda precisa integrar o CSS entregue ao APK instalado");
+assert(accessCSS.includes(agendaCSS),"Agenda precisa integrar o CSS entregue ao APK instalado");
 assert(!/src="[^"]*vitra-agenda\.js|href="[^"]*vitra-agenda\.css/.test(html),"APK instalado não solicita arquivos novos");
 // Rotina assemble da versão Android existente, com a lista fixa de recursos.
 const CSS=["vitra-access.css","vitra-labels-smart.css","vitra-areas.css"];
@@ -91,52 +91,52 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
 
 async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  await page.setViewportSize({width,height:1000});
- // O menu muda de pai pelo evento matchMedia; aguardar o estado efetivo antes de medir.
  await page.waitForFunction(()=>{const brand=document.querySelector(".sidebar-logo"),account=document.querySelector(".va-account");const host=document.querySelector(innerWidth>900?".vitra-desktop-header":".vitra-sidebar");return !!host&&brand?.parentNode===host&&account?.parentNode===host});
  const result=await page.locator("#vitraKpis").evaluate(root=>{
-  const b=root.getBoundingClientRect(),visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
-  const items=visible.filter(el=>!el.classList.contains("vag-kpi")&&!el.classList.contains("vip-kpi"));
-  const tile=root.querySelector(".vag-kpi"),title=tile.querySelector(".vag-kpi-title"),sub=tile.querySelector(".vag-kpi-copy span");
-  const center=e=>{const a=e.getBoundingClientRect();return a.x+a.width/2};
-  const css=e=>getComputedStyle(e);
+  const box=e=>e.getBoundingClientRect(),css=e=>getComputedStyle(e),b=box(root);
+  const visible=[...root.querySelectorAll(":scope > .vitra-kpi")].filter(el=>el.getClientRects().length);
+  const metrics=visible.filter(e=>e.querySelector(".kpi-total")),tools=visible.filter(e=>!e.querySelector(".kpi-total"));
+  const calendar=root.querySelector(".vag-kpi"),title=calendar.querySelector(".vag-kpi-title"),sub=calendar.querySelector(".vag-kpi-copy span");
   const welcome=document.querySelector(".home-welcome"),sidebar=document.querySelector(".vitra-sidebar"),header=document.querySelector(".vitra-desktop-header"),brand=document.querySelector(".sidebar-logo"),account=document.querySelector(".va-account");
-  const box=e=>e.getBoundingClientRect(),rect=e=>({left:box(e).left,right:box(e).right,top:box(e).top,bottom:box(e).bottom});
-  const bad=visible.filter(e=>box(e).left<b.left-2||box(e).right>b.right+2||e.scrollWidth>e.clientWidth+2).map(e=>e.dataset.section);
-  const geometry=items.map(e=>{
-   const name=e.querySelector("small"),icon=e.querySelector(".kpi-icon"),value=e.querySelector("strong"),unit=value.nextElementSibling;
-   const [n,i,v,u]=[name,icon,value,unit].map(rect);
-   return {id:e.dataset.section,h:box(e).height,headerDelta:Math.abs(center(e)-(i.left+n.right)/2),metricDelta:Math.max(Math.abs(center(name)-center(value)),Math.abs(center(name)-center(unit))),
-     top:box(e).top,iconInset:i.left-box(e).left,iconY:(i.top+i.bottom)/2,nameY:(n.top+n.bottom)/2,valueY:(v.top+v.bottom)/2,unitY:(u.top+u.bottom)/2,
-     inline:i.right<=n.left&&i.bottom>=n.top&&i.top<=n.bottom,vBelow:Math.max(i.bottom,n.bottom)<=v.top+1&&v.bottom<=u.top+1,
-     labelFits:[name,value,unit].every(x=>x.scrollWidth<=x.clientWidth+1&&box(x).left>=box(e).left+1&&box(x).right<=box(e).right-1)&&u.bottom<=box(e).bottom-1&&i.left>=box(e).left+1,color:css(name).webkitTextFillColor,unit:unit.textContent,count:value.textContent};
-  });
   const bg=css(innerWidth<=900?sidebar:header).backgroundImage;
-  const open=!!welcome;
-  return {bad,geometry,viewport:document.documentElement.scrollWidth<=innerWidth+1,
+  const rect=e=>{const r=box(e);return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,w:r.width,h:r.height}};
+  const fits=(e,c)=>e.scrollWidth<=e.clientWidth+2&&box(e).left>=box(c).left-1&&box(e).right<=box(c).right+1&&box(e).bottom<=box(c).bottom+1;
+  const geometry=metrics.map(e=>{const label=e.querySelector("small"),icon=e.querySelector(".kpi-icon"),value=e.querySelector("strong"),unit=value.nextElementSibling;
+   return {...rect(e),iconInset:box(icon).left-box(e).left,count:value.textContent,unit:unit.textContent,icon:rect(icon),label:rect(label),value:rect(value),unitRect:rect(unit),labelsFit:[label,value,unit].every(x=>fits(x,e))};
+  });
+  const shortcuts=tools.map(e=>{const icon=e.querySelector(".kpi-icon"),label=e.querySelector(".vag-kpi-title,.vip-kpi-label,.vf-report-label");
+   return {...rect(e),icon:rect(icon),label:rect(label),fits:fits(label,e),key:e.dataset.section};
+  });
+  return {geometry,shortcuts,visibleCount:visible.length,visible:root.getClientRects().length>0,
+   bounds:{left:b.left,right:b.right},bad:visible.filter(e=>!fits(e,root)||e.scrollHeight>e.clientHeight+2).map(e=>e.dataset.section),viewport:document.documentElement.scrollWidth<=innerWidth+2,
    header:bg.includes("photo-1504279577054-acfeccf8fc52")&&bg.includes("gradient")&&bg.includes("data:image/svg+xml"),
-   mobileIdentity:innerWidth>900||css(sidebar).backgroundSize.split(",").every(x=>x.trim()==="cover")&&css(document.querySelector(".vitra-shell")).backgroundColor==="rgb(204, 220, 202)"&&css(document.querySelector(".vitra-shell")).backgroundImage.includes("repeating-linear-gradient")&&brand.querySelector("small").getClientRects().length>0&&box(brand.querySelector("small")).right<=box(account).left&&parseFloat(css(items[0]).borderTopWidth)>=3,
-   desktopIdentity:innerWidth<=900||css(header).backgroundSize.split(",").every(x=>x.trim()==="cover")&&box(header).height>=114&&css(document.querySelector(".vitra-shell")).backgroundColor==="rgb(204, 220, 202)"&&css(document.querySelector(".vitra-shell")).backgroundImage.includes("repeating-linear-gradient")&&css(items[0]).backgroundImage.includes("gradient")&&parseFloat(css(items[0]).borderTopWidth)>=3&&css(document.querySelector("#cards .card.active[data-main] .vitra-icon")).filter==="brightness(0)",
-   noOverlap:innerWidth>900?brand.parentNode===header&&account.parentNode===header&&box(header).left===0&&Math.abs(box(header).right-innerWidth)<2&&Math.abs(box(sidebar).top-box(header).bottom)<1&&Math.abs(box(sidebar).bottom-innerHeight)<2&&box(brand).right<box(account).left&&brand.querySelector("strong").textContent==="VITRA"&&brand.querySelector("strong").getClientRects().length>0&&box(brand).width>100:box(brand).right<box(account).left&&box(sidebar).height<=112&&box(sidebar).bottom<=b.top+1,
-   tileDelta:Math.abs(center(tile)-center(title)),tileSubDelta:Math.abs(center(tile)-center(sub)),tileTitle:css(title).webkitTextFillColor,tileSub:css(sub).webkitTextFillColor,
-   fullWidth:Math.abs(box(tile).width-b.width)<2,tileHeight:box(tile).height,title:title.textContent,sub:sub.textContent,selected:tile.classList.contains("is-active"),
-   redundant:!!document.querySelector(".vitra-hero,.vitra-footer"),welcome:open?box(welcome).height:0,welcomeText:welcome?.innerText||"",
-   welcomeFits:open&&welcome.children.length===1&&welcome.scrollWidth<=welcome.clientWidth+1&&welcome.querySelector("h2").scrollWidth<=welcome.querySelector("h2").clientWidth+1};
+   identity:css(innerWidth<=900?sidebar:header).backgroundSize.split(",").every(x=>x.trim()==="cover")&&brand.querySelector("strong").textContent==="VITRA"&&brand.querySelector("strong").getClientRects().length>0&&box(brand).right<=box(account).left&&brand.querySelector("small").getClientRects().length>0&&box(brand.querySelector("small")).right<=box(account).left,
+   noOverlap:innerWidth>900?brand.parentNode===header&&account.parentNode===header&&box(header).left===0&&Math.abs(box(header).right-innerWidth)<2&&Math.abs(box(sidebar).top-box(header).bottom)<1&&Math.abs(box(sidebar).bottom-innerHeight)<2:brand.parentNode===sidebar&&account.parentNode===sidebar&&box(sidebar).height<=112,
+   title:title.textContent,sub:sub.textContent,selected:calendar.classList.contains("is-active"),
+   redundant:!!document.querySelector(".vitra-hero,.vitra-footer"),welcomeText:welcome?.innerText||"",
+   welcomeFits:!!welcome&&welcome.children.length===1&&welcome.scrollWidth<=welcome.clientWidth+1&&welcome.querySelector("h2").scrollWidth<=welcome.querySelector("h2").clientWidth+1,
+   headings:[css(root,"::before"),css(root,"::after")].map(x=>x.content)
+  };
  });
- assert.deepEqual(result.bad,[],"Overflow dashboard "+width);
- const info=width+" "+JSON.stringify(result),cards=result.geometry,heights=cards.map(c=>c.h);
- assert.equal(cards.length,6);
- assert(cards.every(({count,unit})=>Number(count)===1?(unit==="área"||unit==="avaliação"):(unit==="áreas"||unit==="avaliações")),"Concordância dos indicadores");
- assert(Math.max(...heights)-Math.min(...heights)<2,"Altura irregular "+info);
- assert(cards.every(c=>c.headerDelta<2&&c.metricDelta<2&&c.inline&&c.vBelow&&c.labelFits),"Geometria dos cartões "+info);
- assert(cards.every(c=>Math.abs(c.iconInset-cards[0].iconInset)<1&&cards.filter(k=>Math.abs(k.top-c.top)<1).every(k=>["iconY","nameY","valueY","unitY"].every(key=>Math.abs(k[key]-c[key])<2))),"Eixos entre cartões da mesma linha "+info);
- assert(result.tileDelta<2&&result.tileSubDelta<2&&result.fullWidth&&result.tileHeight<=75,"Calendário compacto "+info);
- assert.equal(result.tileTitle,"rgb(255, 255, 255)");assert.equal(result.tileSub,"rgb(211, 233, 221)");assert(cards.every(c=>c.color==="rgb(49, 86, 71)"),"Contraste dos rótulos");
- assert(result.header&&result.desktopIdentity&&result.mobileIdentity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e fundo "+info);
- if(!active){
-  assert(result.welcome>=44&&result.welcome<=58&&result.welcomeFits,"Faixa inferior "+info);
-  assert.equal(result.welcomeText,"Qualidade em sua essência.");
- }
+ const info=width+" "+JSON.stringify(result),cards=result.geometry,tools=result.shortcuts;
+ assert(result.header&&result.identity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e largura "+info);
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
+ if(active){
+  // A agenda aberta continua acessível pelo menu de módulos no telefone; não impõe a composição exclusiva do início.
+  if(width<=900){assert(result.visible,"Navegação móvel desapareceu "+info);assert.deepEqual(result.bad,[],"Overflow na navegação móvel "+info);}
+ } else {
+  assert(result.visible);assert.deepEqual(result.bad,[],"Overflow dashboard "+info);
+  assert.equal(cards.length,6);assert.equal(tools.length,result.visibleCount-6);assert(tools.length>=1);
+  assert(cards.every(({count,unit})=>Number(count)===1?(unit==="área"||unit==="avaliação"):(unit==="áreas"||unit==="avaliações")),"Concordância dos indicadores");
+  assert(Math.max(...cards.map(c=>c.h))-Math.min(...cards.map(c=>c.h))<2,"Altura irregular "+info);
+  assert(cards.every(c=>c.labelsFit&&c.icon.right<=c.label.left+1&&Math.abs(c.iconInset-cards[0].iconInset)<2&&c.value.top>=c.icon.bottom-1&&c.unitRect.left>=c.value.right-1),"Métricas alinhadas e legíveis "+info);
+  assert.equal(new Set(cards.map(x=>Math.round(x.top))).size,width<=900?3:2);
+  assert(Math.max(...cards.map(c=>c.bottom))<Math.min(...tools.map(t=>t.top)),"Ferramentas separadas dos indicadores "+info);
+  assert(tools.every(t=>t.fits&&t.icon.bottom<=t.label.top+2&&Math.abs((t.icon.left+t.icon.right-t.left-t.right)/2)<2),"Atalhos compactos e legíveis "+info);
+  const rows=new Map();for(const item of [...cards,...tools]){const key=Math.round(item.top);rows.set(key,[...(rows.get(key)||[]),item]);}
+  assert([...rows.values()].every(row=>Math.abs(Math.min(...row.map(x=>x.left))-result.bounds.left)<2&&Math.abs(Math.max(...row.map(x=>x.right))-result.bounds.right)<2),"Linhas preenchidas "+info);
+  assert(result.welcomeFits);assert.equal(result.welcomeText,"Qualidade em sua essência.");
+ }
  if(snapshot){const jpg=active?await page.locator("#vitraKpis").screenshot({type:"jpeg",quality:45}):await page.screenshot({clip:{x:0,y:0,width,height:width>900?780:620},type:"jpeg",quality:68});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
 }
 
@@ -271,7 +271,7 @@ try{
  assert.deepEqual(mixed.errors,[]);await mixed.ctx.close();
  assert.equal(await denied.page.locator("#vitraKpis [data-section=\"acomp\"]").isVisible(),false);assert.equal(await denied.page.locator("#vitraKpis [data-section=\"stock\"]").isVisible(),true);
  assert.equal(await denied.page.locator(".vag-kpi,#va-mobile-agenda").count(),0);assert.equal(denied.requests(),0);
- assert.equal(await master.page.locator("#vitraKpis > :first-child").getAttribute("data-section"),"agenda");
+ assert.equal(await master.page.locator("#vitraKpis > .vitra-kpi:not(:has(.kpi-total))").first().getAttribute("data-section"),"agenda");
  assert.equal(await master.page.locator("#va-mobile-agenda").count(),0);
  assert.equal(await master.page.locator(".vag-kpi").count(),1);
  assert.equal(await member.page.locator("#va-mobile-agenda").count(),0);

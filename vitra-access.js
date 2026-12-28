@@ -488,7 +488,7 @@
     const tile=document.createElement("button");
     tile.type="button";tile.className="vitra-kpi vag-kpi";tile.dataset.section="agenda";tile.setAttribute("aria-label","Abrir calendário de poda");tile.setAttribute("aria-pressed","false");
     tile.innerHTML='<div class="kpi-icon">'+icon+'</div><div class="vag-kpi-copy"><strong class="vag-kpi-title">Calendário de poda</strong><span>Programação semanal</span></div><span class="vag-kpi-arrow" aria-hidden="true">›</span>';
-    tile.addEventListener("click",openAgenda);q("#vitraKpis")?.prepend(tile);
+    tile.addEventListener("click",openAgenda);q("#vitraKpis")?.appendChild(tile);
   }
   /* Índices de desempenho: somente dados publicados; nenhuma medição de duração do PDF.
      Acesso novo negado por padrão. O histórico de estoque permanece intacto. */
@@ -1624,30 +1624,28 @@
     if (me?.role !== "master" || !q(".vitra-shell.va-admin-view")) return;
     const active = userRows.filter(x => x.enabled).length;
     const recent = logRows.filter(x => x.event === "login").length;
-    const rows = userRows.map(u => '<tr><td><strong>' + safe(u.display_name || u.username) + '</strong><div class="va-subtle">@' +
-      safe(u.username) + '</div></td><td>' + (u.role === "master" ? '<span class="va-pill">Administrador</span>' :
-      (u.enabled ? '<span class="va-status-on">Ativo</span>' : '<span class="va-status-off">Bloqueado</span>')) +
-      '</td><td>' + safe(stamp(u.last_login_at)) + '</td><td>' +
-      (u.role === "master" ? '<span class="va-subtle">Conta principal</span>' :
-      '<button type="button" class="va-action" data-va-action="modules" data-id="' + safe(u.id) + '">Visualização</button>' +
-      '<button type="button" class="va-action" data-va-action="actions" data-id="' + safe(u.id) + '">Edições</button>' +
-       '<button type="button" class="va-action" data-va-action="edit" data-id="' + safe(u.id) + '">Editar</button>' +
-      '<button type="button" class="va-action" data-va-action="password" data-id="' + safe(u.id) + '">Senha</button>' +
-      '<button type="button" class="va-action" data-va-action="toggle" data-id="' + safe(u.id) + '">' + (u.enabled ? "Bloquear" : "Ativar") + '</button>' +
-      '<button type="button" class="va-action va-action-danger" data-va-action="remove" data-id="' + safe(u.id) + '">Excluir</button>') +
-      '</td></tr>').join("");
+    const selected=q(".va-management")?.dataset.activeTab||"users";
+    const expanded=new Set([...document.querySelectorAll(".va-person-more[open]")].map(x=>x.dataset.userId));
+    const icon=(name)=>'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+({users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',add:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M18 8v6M15 11h6"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/>',history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',view:'<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',edit:'<path d="m15 5 4 4M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15l-1 5Z"/>',arrow:'<path d="m12 19-7-7 7-7M5 12h14"/>'}[name]||"")+'</svg>';
+    const initials=name=>String(name||"").trim().split(/\s+/).slice(0,2).map(x=>x.charAt(0).toUpperCase()).join("");
+    const action=(u,k,label,glyph)=>'<button type="button" class="va-action" data-va-action="'+k+'" data-id="'+safe(u.id)+'">'+(glyph?icon(glyph):"")+'<span>'+label+'</span></button>';
+    const rows = userRows.map(u=>{
+      const master=u.role==="master",name=u.display_name||u.username;
+      return '<article class="va-person '+(master?'is-master-card':'')+'" aria-label="'+safe(name)+'"><div class="va-person-head"><span class="va-avatar" aria-hidden="true">'+safe(initials(name))+'</span><div class="va-person-name"><strong>'+safe(name)+'</strong><small>@'+safe(u.username)+'</small></div><span class="va-person-status '+(master?'is-master':u.enabled?'is-active':'is-blocked')+'">'+(master?'Titular':u.enabled?'Ativo':'Bloqueado')+'</span></div>'+
+        '<div class="va-person-meta">'+(master?'Conta principal':'Último acesso: '+safe(stamp(u.last_login_at)))+'</div>'+
+        (master?'':'<div class="va-person-permissions">'+action(u,"modules","Visualização","view")+action(u,"actions","Edições","edit")+'</div>'+
+        '<details class="va-person-more" data-user-id="'+safe(u.id)+'" '+(expanded.has(String(u.id))?'open':'')+'><summary>Mais ações <span aria-hidden="true">⌄</span></summary><div class="va-person-tools">'+action(u,"edit","Editar")+action(u,"password","Senha")+action(u,"toggle",u.enabled?"Bloquear":"Ativar")+action(u,"remove","Excluir")+'</div></details>')+
+        '</article>';
+    }).join("");
     const logs = logRows.map(x => '<tr><td>' + safe(stamp(x.occurred_at)) +
       '</td><td><strong>' + safe(x.username) + '</strong></td><td>' +
       safe(({login:"Entrou no VITRA",logout:"Saiu",create_user:"Usuário criado",
         update_user:"Acesso alterado",reset_password:"Senha redefinida",
         block_user:"Acesso bloqueado",unblock_user:"Acesso reativado",delete_user:"Acesso excluído",recovery_code_created:"Código de recuperação gerado",recovery_password_reset:"Senha recuperada",module_permissions:"Permissões de visualização alteradas",action_permissions:"Permissões de edição alteradas"}[x.event] || x.event)) +
       '</td></tr>').join("");
-    q("#panel").innerHTML = '<section class="va-management">' +
-      '<header class="va-heading"><h2>Gestão de acessos</h2><button class="va-admin-back" type="button" id="va-back-home">← Voltar</button></header>' +
-      '<div class="va-stats"><div class="va-stat"><small>Contas cadastradas</small><strong>' + userRows.length + '</strong></div>' +
-      '<div class="va-stat"><small>Contas ativas</small><strong>' + active + '</strong></div>' +
-      '<div class="va-stat"><small>Entradas no histórico</small><strong>' + recent + '</strong></div></div>' +
-      '<div id="va-notice" hidden></div>' +
+    const tabs=[["users","Usuários","users"],["create","Nova conta","add"],["account","Minha conta","account"],["history","Histórico","history"]];
+    const tab=(id,content)=>'<div class="va-tab-panel" id="va-tab-'+id+'" role="tabpanel" aria-labelledby="va-tabbtn-'+id+'" '+(selected===id?'':'hidden')+'>'+content+'</div>';
+    const account=
       '<section class="va-panel"><div class="va-panel-head"><h3>Minha conta</h3></div>' +
       '<form class="va-admin-form" id="va-self-form">' +
       '<label>Seu nome<input name="display_name" maxlength="80" required value="' + safe(me.display_name) + '"></label>' +
@@ -1659,20 +1657,41 @@
       '<div class="va-recovery-highlight"><div class="va-recovery-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9 2 2-2 2 1 1-3 3-2-2-3 3"/></svg></div>' +
       '<div class="va-recovery-content"><strong>Código de recuperação</strong>' +
       '<p>Gere e guarde um código para recuperar seu acesso se esquecer a senha.</p></div>' +
-      '<button type="button" id="va-generate-recovery" class="va-recovery-create">Gerar código <span aria-hidden="true">→</span></button></div>' +
+      '<button type="button" id="va-generate-recovery" class="va-recovery-create">Gerar código <span aria-hidden="true">→</span></button></div>';
+    const create=
       '<section class="va-panel"><div class="va-panel-head"><h3>Novo colaborador</h3></div>' +
       '<form class="va-admin-form" id="va-create-form">' +
       '<label>Nome da pessoa<input name="display_name" maxlength="80" required placeholder="Nome para identificação"></label>' +
       '<label>Nome de usuário<input name="username" minlength="3" maxlength="32" required pattern="[A-Za-z0-9._-]+" autocomplete="off" placeholder="ex.: equipe.cq"></label>' +
       '<label class="va-full">Senha inicial<input name="password" minlength="10" maxlength="128" type="password" required autocomplete="new-password" placeholder="Ao menos 10 caracteres"></label>' +
       '<div class="va-full"><button class="va-primary" type="submit">Criar usuário</button></div></form>' +
-      '<p class="va-subtle">As senhas não são exibidas depois de cadastradas. Você poderá redefini-las quando necessário.</p></section>' +
-      '<section class="va-panel"><div class="va-panel-head"><h3>Usuários autorizados</h3></div><p class="va-subtle">Visualização define o que cada pessoa pode consultar. Edições define as operações que ela pode executar. Somente a conta principal gerencia permissões.</p>' +
-      '<div class="va-table-wrap"><table class="va-table"><thead><tr><th>Pessoa / usuário</th><th>Situação</th><th>Última entrada</th><th>Gerenciar</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="va-empty">Nenhuma conta cadastrada.</td></tr>') + '</tbody></table></div></section>' +
+      '<p class="va-subtle">As senhas não são exibidas depois de cadastradas. Você poderá redefini-las quando necessário.</p></section>';
+    const history=
       '<section class="va-panel"><div class="va-panel-head"><h3>Histórico de acessos</h3><span class="va-subtle">Últimos 100 eventos</span></div>' +
       '<div class="va-table-wrap"><table class="va-table"><thead><tr><th>Data / hora</th><th>Conta</th><th>Atividade</th></tr></thead><tbody>' +
       (logs || '<tr><td colspan="3" class="va-empty">Nenhum evento registrado.</td></tr>') +
-      '</tbody></table></div></section></section>';
+      '</tbody></table></div></section>';
+    q("#panel").innerHTML = '<section class="va-management va-access-dashboard" data-active-tab="'+safe(selected)+'">'+
+      '<header class="va-heading"><div><span class="va-access-eyebrow">ADMINISTRAÇÃO</span><h2>Gestão de acessos</h2><p>Controle de contas e permissões.</p></div><button class="va-admin-back" type="button" id="va-back-home">'+icon("arrow")+'<span>Voltar</span></button></header>'+
+      '<div class="va-stats"><div class="va-stat"><small>Contas</small><strong>'+userRows.length+'</strong></div><div class="va-stat"><small>Ativas</small><strong>'+active+'</strong></div><div class="va-stat"><small>Entradas</small><strong>'+recent+'</strong></div></div>'+
+      '<div id="va-notice" hidden></div>'+
+      '<nav class="va-access-tabs" role="tablist" aria-label="Gestão de acessos">'+tabs.map(([id,label,glyph])=>'<button type="button" role="tab" id="va-tabbtn-'+id+'" data-va-tab="'+id+'" aria-controls="va-tab-'+id+'" aria-selected="'+String(selected===id)+'" tabindex="'+(selected===id?0:-1)+'">'+icon(glyph)+'<span>'+label+'</span></button>').join("")+'</nav>'+
+      tab("users",'<section class="va-users"><div class="va-users-title"><div><h3>Usuários autorizados</h3><p>Gerencie o que cada pessoa pode ver e fazer.</p></div><span>'+userRows.length+'</span></div><div class="va-people">'+(rows||'<p class="va-empty">Nenhuma conta cadastrada.</p>')+'</div></section>')+
+      tab("create",create)+tab("account",account)+tab("history",history)+'</section>';
+    const dashboard=q(".va-access-dashboard");
+    function chooseTab(id,focus=false){
+      if(!tabs.some(x=>x[0]===id))return;
+      dashboard.dataset.activeTab=id;
+      dashboard.querySelectorAll('[data-va-tab]').forEach(btn=>{const on=btn.dataset.vaTab===id;btn.setAttribute("aria-selected",String(on));btn.tabIndex=on?0:-1;if(on&&focus)btn.focus()});
+      dashboard.querySelectorAll(".va-tab-panel").forEach(panel=>panel.hidden=panel.id!=="va-tab-"+id);
+    }
+    dashboard.querySelectorAll('[data-va-tab]').forEach(btn=>{
+      btn.addEventListener("click",()=>chooseTab(btn.dataset.vaTab));
+      btn.addEventListener("keydown",e=>{
+        if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+        e.preventDefault();const i=tabs.findIndex(x=>x[0]===btn.dataset.vaTab),n=e.key==="Home"?0:e.key==="End"?tabs.length-1:(i+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;chooseTab(tabs[n][0],true);
+      });
+    });
     q("#va-back-home")?.addEventListener("click", () => { if (typeof window.showHome === "function") window.showHome(); window.scrollTo(0, 0); });
     q("#va-self-form").addEventListener("submit", updateMaster);
     q("#va-generate-recovery").addEventListener("click", showRecoveryGenerator);

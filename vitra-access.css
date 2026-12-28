@@ -2488,3 +2488,177 @@ html.va-no-reception .reception-column{display:none!important}
 }
 .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi)>.kpi-icon{justify-self:start!important;align-self:center!important}
 .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi) :is(.vag-kpi-copy,.vip-kpi-label,.vf-report-label){min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere}
+
+/* Gestão de acessos — painel administrativo, navegação por tarefas. */
+.vitra-shell.va-admin-view .va-access-dashboard{--va-ink:#163c2c;--va-muted:#6c7d72;--va-line:#dce5de;--va-surface:#f6f9f6;padding:2px!important;max-width:1120px;margin:0 auto;color:var(--va-ink)}
+.vitra-shell.va-admin-view .va-access-dashboard .va-heading{align-items:flex-start!important;justify-content:space-between;gap:10px;border:0!important;margin:0 0 15px!important;padding:0!important}
+.va-access-dashboard .va-access-eyebrow{display:block;font-size:10px;font-weight:800;letter-spacing:.1em;color:#927444;margin-bottom:5px}
+.vitra-shell.va-admin-view .va-access-dashboard .va-heading h2{font-size:clamp(19px,4.8vw,30px)!important;line-height:1.1!important;letter-spacing:-.04em;margin:0!important;color:#163c2c!important}
+.va-access-dashboard .va-heading p{font-size:12px!important;margin:5px 0 0!important;color:var(--va-muted)!important;line-height:1.4}
+.vitra-shell.va-admin-view .va-access-dashboard .va-admin-back{display:flex!important;align-items:center;justify-content:center;gap:5px;min-height:40px!important;padding:8px 10px!important;font-size:12px!important;flex:none;border:1px solid var(--va-line)!important;background:#fff!important;box-shadow:none!important;color:var(--va-ink)!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-admin-back svg{width:15px;height:15px}
+.vitra-shell.va-admin-view .va-access-dashboard .va-stats{gap:1px!important;overflow:hidden;border:1px solid var(--va-line);background:var(--va-line);border-radius:12px;margin:0 0 14px!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-stat{display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;border:0!important;border-radius:0!important;background:#f7faf7!important;min-height:60px;padding:10px 13px!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-stat small{font-size:11px!important;color:var(--va-muted)!important;font-weight:600;line-height:1.1;margin:0!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-stat strong{font-size:22px!important;line-height:1!important;color:#245940}
+.va-access-dashboard .va-access-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:#edf2ed;border:1px solid var(--va-line);border-radius:12px;padding:4px;margin-bottom:18px}
+.vitra-shell.va-admin-view .va-access-dashboard .va-access-tabs button{display:flex!important;align-items:center;justify-content:center;gap:6px;min-height:43px!important;min-width:0!important;width:auto!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;padding:6px 4px!important;color:#52685b!important;-webkit-text-fill-color:#52685b!important;font-weight:700!important;font-size:12px!important;white-space:normal!important;line-height:1.2!important}
+.va-access-dashboard .va-access-tabs button svg{width:16px;height:16px;flex:none}
+.vitra-shell.va-admin-view .va-access-dashboard .va-access-tabs button[aria-selected=true]{background:white!important;color:#184d35!important;-webkit-text-fill-color:#184d35!important;box-shadow:0 1px 4px #234c371c!important}
+.va-access-dashboard .va-access-tabs button:focus-visible,.va-access-dashboard summary:focus-visible{outline:2px solid #759d85!important;outline-offset:2px}
+.va-access-dashboard .va-tab-panel[hidden]{display:none!important}
+.va-access-dashboard .va-users-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;gap:8px}
+.va-access-dashboard .va-users-title h3{margin:0!important;font-size:17px!important;color:var(--va-ink)!important;letter-spacing:-.03em}
+.va-access-dashboard .va-users-title p{margin:4px 0 0!important;font-size:12px!important;line-height:1.3;color:var(--va-muted)!important}
+.va-access-dashboard .va-users-title>span{padding:5px 10px;border-radius:20px;background:#edf3ed;color:#456350;font-size:12px;font-weight:750}
+.va-access-dashboard .va-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px}
+.va-access-dashboard .va-person{display:flex;flex-direction:column;gap:8px;padding:13px;border:1px solid var(--va-line);border-radius:13px;background:#fff;min-width:0;box-shadow:0 2px 4px #233e2e05}
+.va-access-dashboard .va-person-head{display:flex;align-items:center;gap:10px;min-width:0}
+.va-access-dashboard .va-avatar{display:grid;place-items:center;background:#eaf1e9;color:#36664d;font-weight:750;letter-spacing:-.04em;font-size:15px;border-radius:10px;width:40px;height:40px;flex:none}
+.va-access-dashboard .va-person-name{min-width:0;flex:1;overflow-wrap:anywhere}
+.va-access-dashboard .va-person-name strong{display:block;color:#163c2c;font-size:14px;font-weight:750;line-height:1.2}
+.va-access-dashboard .va-person-name small{display:block;margin-top:4px;color:var(--va-muted);font-size:11px;line-height:1.2}
+.va-access-dashboard .va-person-status{font-size:10px;font-weight:700;border-radius:20px;padding:4px 8px;white-space:nowrap;flex:none;background:#eaf3ea;color:#346145}
+.va-access-dashboard .va-person-status.is-master{background:#f5efdf;color:#886b34}
+.va-access-dashboard .va-person-status.is-blocked{background:#fff1ed;color:#ad5d43}
+.va-access-dashboard .va-person-meta{font-size:11px;color:var(--va-muted);padding-left:50px}
+.va-access-dashboard .va-person-permissions,.va-access-dashboard .va-person-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.vitra-shell.va-admin-view .va-access-dashboard .va-person .va-action{display:flex!important;align-items:center;justify-content:center;gap:5px;width:100%!important;min-width:0!important;min-height:40px!important;font-size:12px!important;font-weight:700!important;margin:0!important;padding:7px 5px!important;line-height:1.2!important;border-radius:8px!important}
+.va-access-dashboard .va-person .va-action svg{flex:none;width:16px;height:16px}
+.va-access-dashboard .va-person-more{border-top:1px solid #edf0ed;margin-top:0}
+.va-access-dashboard .va-person-more summary{display:flex;align-items:center;justify-content:space-between;min-height:32px;color:#667b6e;font-size:11px;font-weight:700;cursor:pointer;list-style:none}
+.va-access-dashboard .va-person-more summary::-webkit-details-marker{display:none}
+.va-access-dashboard .va-person-more summary span{font-size:17px;line-height:1;transition:transform .15s}
+.va-access-dashboard .va-person-more[open] summary span{transform:rotate(180deg)}
+.va-access-dashboard .va-person-tools{padding-top:3px}
+.vitra-shell.va-admin-view .va-access-dashboard .va-person-tools .va-action[data-va-action=remove]{color:#a44943!important;-webkit-text-fill-color:#a44943!important;border-color:#ead4cf!important;background:#fff8f6!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-tab-panel .va-panel{padding:15px!important;border:1px solid var(--va-line)!important;border-radius:13px!important;box-shadow:none!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-admin-form{gap:12px!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-admin-form input{font-size:16px!important;min-height:42px!important}
+.vitra-shell.va-admin-view .va-access-dashboard .va-admin-form .va-primary{width:auto!important;padding:10px 16px!important}
+@media(max-width:620px){
+ .vitra-shell.va-admin-view .va-access-dashboard .va-access-tabs button{flex-direction:column;gap:4px;min-height:52px!important;font-size:10px!important}
+ .vitra-shell.va-admin-view .va-access-dashboard .va-stat{padding:9px 10px!important;min-height:55px}
+ .va-access-dashboard .va-person{padding:11px;gap:7px}
+ .va-access-dashboard .va-person-meta{padding-left:50px}
+ .vitra-shell.va-admin-view .va-access-dashboard .va-admin-form{grid-template-columns:minmax(0,1fr)!important}
+ .vitra-shell.va-admin-view .va-access-dashboard .va-admin-form .va-primary{width:100%!important}
+}
+
+/* Avoid generic app header styling and align compact user cards. */
+.vitra-shell.va-admin-view .va-access-dashboard .va-heading{display:flex!important}
+.va-access-dashboard .va-people{align-items:start}
+.va-access-dashboard .va-person.is-master-card{grid-column:1/-1;gap:3px}
+.va-access-dashboard .va-person.is-master-card .va-person-meta{padding-left:50px}
+.va-access-dashboard .va-users-title{padding:1px 0;margin-bottom:10px!important}
+.vitra-shell.va-admin-view{background-color:#f1f5f0!important;background-image:none!important}
+
+/* Home VITRA — dados operacionais e ferramentas têm hierarquia própria.
+   A divisão é semântica: todo novo cartão com .kpi-total pertence aos dados;
+   um atalho sem total entra nas ferramentas. Ocultos não ocupam espaço. */
+body:has(.vitra-shell[data-view="home"]),
+.vitra-shell[data-view="home"],
+.vitra-shell[data-view="home"] .vitra-main{
+ background:#f1f5f0!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis{
+ --vh-gap:10px;--vh-metric-cols:3;--vh-tool-cols:3;
+ display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;align-items:stretch!important;
+ gap:var(--vh-gap)!important;margin:0 auto 18px!important;max-width:1040px!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis::before,
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis::after{
+ display:none;flex:0 0 100%;box-sizing:border-box;min-height:25px;
+ font:700 11px/1.3 Inter,system-ui,sans-serif;letter-spacing:.10em;text-transform:uppercase;
+ align-items:center;color:#476459;padding:4px 1px 0;gap:10px;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis:has(>.vitra-kpi:not([hidden])>.kpi-total)::before{
+ display:flex;content:"Operação";order:1;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis:has(>.vitra-kpi:not([hidden])>.kpi-icon)::after{
+ display:flex;content:"Ferramentas";order:3;margin-top:7px;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi[hidden]{display:none!important}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total){
+ order:2;box-sizing:border-box;flex:1 1 calc((100% - (var(--vh-metric-cols) - 1)*var(--vh-gap))/var(--vh-metric-cols))!important;
+ width:auto!important;min-width:0!important;max-width:none!important;
+ display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:stretch!important;
+ height:auto!important;min-height:96px!important;max-height:none!important;
+ padding:12px 14px!important;gap:9px!important;margin:0!important;
+ border:1px solid #d6e0d7!important;border-radius:11px!important;background:#fff!important;
+ box-shadow:0 2px 4px #153e2907!important;color:#184631!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading{
+ display:grid!important;grid-template-columns:28px minmax(0,1fr)!important;gap:8px!important;
+ width:100%!important;min-width:0!important;align-items:center!important;justify-items:start!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading>small{
+ font:650 13px/1.2 Inter,system-ui,sans-serif!important;letter-spacing:-.01em!important;
+ color:#34584a!important;-webkit-text-fill-color:currentColor!important;text-align:left!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important;width:100%!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{
+ display:flex!important;align-items:baseline!important;justify-content:flex-start!important;align-self:stretch!important;
+ flex-flow:row wrap!important;gap:3px 6px!important;min-width:0!important;width:100%!important;
+ margin:0!important;padding-left:36px!important;box-sizing:border-box;text-align:left!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>strong{
+ display:inline!important;width:auto!important;font-size:31px!important;line-height:1!important;font-weight:760!important;letter-spacing:-.04em!important;
+ color:#123e2c!important;-webkit-text-fill-color:currentColor!important;text-align:left!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>span{
+ display:inline!important;width:auto!important;font-size:11px!important;line-height:1.2!important;font-weight:550!important;
+ color:#597064!important;-webkit-text-fill-color:currentColor!important;text-align:left!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total) .kpi-icon{
+ width:28px!important;height:28px!important;flex:0 0 28px!important;border-radius:8px!important;
+ border:0!important;box-shadow:none!important;background:var(--tile-tint,#e7efe8)!important;color:var(--tile-ink,#32634b)!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total) .kpi-icon .vitra-icon{
+ width:17px!important;height:17px!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)),
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+ order:4;box-sizing:border-box;flex:1 1 calc((100% - (var(--vh-tool-cols) - 1)*var(--vh-gap))/var(--vh-tool-cols))!important;
+ width:auto!important;min-width:0!important;max-width:none!important;
+ display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+ height:auto!important;min-height:84px!important;max-height:none!important;gap:7px!important;
+ padding:10px 8px!important;margin:0!important;text-align:center!important;
+ border:1px solid #c6d9c9!important;border-radius:10px!important;background:#e8f1e8!important;
+ box-shadow:none!important;color:#20583a!important;-webkit-text-fill-color:currentColor!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)) .kpi-icon{
+ display:grid!important;place-items:center!important;width:28px!important;height:28px!important;flex:0 0 28px!important;
+ align-self:center!important;justify-self:center!important;background:none!important;color:#316649!important;
+ border:0!important;box-shadow:none!important;border-radius:0!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)) .kpi-icon svg{
+ width:23px!important;height:23px!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)) :is(.vag-kpi-copy,.vag-kpi-title,.vip-kpi-label,.vf-report-label){
+ color:#214f39!important;-webkit-text-fill-color:currentColor!important;min-width:0!important;max-width:100%!important;
+ font:650 12px/1.25 Inter,system-ui,sans-serif!important;letter-spacing:0!important;white-space:normal!important;
+ overflow-wrap:anywhere!important;text-align:center!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vag-kpi:not([hidden]) .vag-kpi-copy{display:block!important}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vag-kpi:not([hidden]) .vag-kpi-copy span:not(.vag-kpi-title){display:none!important}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)) :is(.vag-kpi-arrow,.vip-kpi-arrow,.vf-report-arrow){display:none!important}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):focus-visible{outline:3px solid #6d9c7a!important;outline-offset:2px}
+@media(hover:hover){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):hover{border-color:#90b69a!important;box-shadow:0 3px 8px #123e2c12!important;background:#f9fcf8!important}
+}
+@media(max-width:900px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--vh-metric-cols:2;--vh-gap:9px;margin-bottom:12px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total){min-height:83px!important;padding:10px 9px!important;gap:7px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading{grid-template-columns:24px minmax(0,1fr)!important;gap:6px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading>small{font-size:11.5px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total) .kpi-icon{width:24px!important;height:24px!important;flex-basis:24px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{padding-left:30px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>strong{font-size:27px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>span{font-size:10.5px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)){min-height:84px!important}
+}
+@media(max-width:359px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--vh-tool-cols:2}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{padding-left:0!important;justify-content:center!important}
+}

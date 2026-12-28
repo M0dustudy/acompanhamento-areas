@@ -20,28 +20,31 @@ async function setup(p,width=390,touch=true){
 
 try {
  const {c,page}=await setup(profile);
- for(const width of [320,360,390,430,768,1024,1366,1920]){
+ for(const width of [320,360,390,412,430,768,1024,1366,1920]){
   await page.setViewportSize({width,height:900});await page.waitForTimeout(250);
   await page.locator('.vf-report-kpi').waitFor();
   const m=await page.locator('#vitraKpis').evaluate(e=>{
    const cards=Array.from(e.querySelectorAll('.vitra-kpi:not([hidden])')).filter(x=>getComputedStyle(x).display!=='none');
-   const rects=cards.map(x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,scroll:x.scrollWidth,client:x.clientWidth}});
-   const icons=cards.map(x=>{const box=x.getBoundingClientRect(),glyph=x.querySelector('.kpi-icon').getBoundingClientRect(),label=x.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label,.vf-report-label'),title=label.getBoundingClientRect();return {offset:glyph.left-box.left,width:glyph.width,height:glyph.height,overlap:title.left<glyph.right-1,clipped:label.scrollWidth>label.clientWidth+2||title.right>box.right+1}});const r=e.getBoundingClientRect();let rows={};for(const x of rects){(rows[Math.round(x.y)]??=[]).push(x);}
-   return {rects,icons,rows:Object.values(rows).map(rr=>({n:rr.length,center:Math.abs((rr[0].x+rr.at(-1).x+rr.at(-1).w)/2-(r.x+r.width/2))})),page:document.documentElement.scrollWidth,viewport:innerWidth};
+   const rects=cards.map(x=>{const r=x.getBoundingClientRect();const glyph=x.querySelector('.kpi-icon').getBoundingClientRect();const label=x.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label,.vf-report-label'),title=label.getBoundingClientRect();return {metric:!!x.querySelector('.kpi-total'),x:r.x,y:r.y,w:r.width,h:r.height,scroll:x.scrollWidth,client:x.clientWidth,sh:x.scrollHeight,ch:x.clientHeight,offset:glyph.left-r.left,icon:glyph.width,titleX:title.x,titleRight:title.right,clipped:label.scrollWidth>label.clientWidth+2||title.right>r.right+1}});
+   const metrics=rects.filter(x=>x.metric),tools=rects.filter(x=>!x.metric);return {metrics,tools,page:document.documentElement.scrollWidth,viewport:innerWidth};
   });
-  console.log('home',width,JSON.stringify(m.rows),m.rects.map(x=>[Math.round(x.w),Math.round(x.h)]));
-  assert(m.page<=m.viewport+2);assert(m.icons.every(i=>Math.abs(i.offset-m.icons[0].offset)<=1&&Math.abs(i.width-m.icons[0].width)<=1&&Math.abs(i.height-m.icons[0].height)<=1&&!i.overlap&&!i.clipped),JSON.stringify(m.icons));assert(m.rows.every(r=>r.n<=(width<=900?2:3)&&r.center<3));assert(m.rects.every(r=>r.scroll<=r.client+2));assert(Math.max(...m.rects.map(x=>x.w))-Math.min(...m.rects.map(x=>x.w))<2);assert(Math.max(...m.rects.map(x=>x.h))-Math.min(...m.rects.map(x=>x.h))<2);
-  if(width===390||width===1366)await page.screenshot({path:'new-home-'+width+'.png'});
+  console.log('home',width,m.metrics.map(x=>[Math.round(x.w),Math.round(x.h)]),m.tools.map(x=>[Math.round(x.w),Math.round(x.h)]));
+  assert(m.page<=m.viewport+2);assert.equal(m.metrics.length,6);assert.equal(m.tools.length,3);
+  assert(Math.max(...m.metrics.map(x=>x.y+x.h))<Math.min(...m.tools.map(x=>x.y)));
+  assert.equal(new Set(m.metrics.map(x=>Math.round(x.y))).size,width<=900?3:2);
+  assert.equal(new Set(m.tools.map(x=>Math.round(x.y))).size,width<360?2:1);
+  assert([...m.metrics,...m.tools].every(x=>x.scroll<=x.client+2&&x.sh<=x.ch+2&&!x.clipped));
+  assert(m.metrics.every(x=>Math.abs(x.offset-m.metrics[0].offset)<=1&&Math.abs(x.icon-m.metrics[0].icon)<=1));
+  if(width===390||width===412||width===1366)await page.screenshot({path:'premium-home-'+width+'.png'});
  }
 
- // Alteração da quantidade de módulos visíveis, sem reordenar nem inserir espaços.
+ // Permissões variáveis: cartões ocultos não reservam espaços, e linhas restantes ocupam a largura.
  await page.setViewportSize({width:390,height:900});await page.waitForTimeout(250);
  for(const n of [1,2,3,5,7,9]){
   const result=await page.locator('#vitraKpis').evaluate((e,n)=>{const cards=[...e.querySelectorAll('.vitra-kpi')];cards.forEach((x,i)=>x.hidden=i>=n);
-   const visible=cards.filter(x=>!x.hidden);const row=visible.filter(x=>Math.abs(x.getBoundingClientRect().top-visible.at(-1).getBoundingClientRect().top)<1);
-   const first=row[0].getBoundingClientRect(),last=row.at(-1).getBoundingClientRect(),host=e.getBoundingClientRect();
-   return {visible:visible.length,center:Math.abs((first.left+last.right)/2-(host.left+host.width/2))};
-  },n);assert.equal(result.visible,n);assert(result.center<2);
+   const visible=cards.filter(x=>!x.hidden);const r=e.getBoundingClientRect(),rows=new Map();for(const card of visible){const q=card.getBoundingClientRect(),k=Math.round(q.y);rows.set(k,[...(rows.get(k)||[]),q]);}
+   return {visible:visible.length,full:[...rows.values()].every(a=>Math.abs(Math.min(...a.map(x=>x.left))-r.left)<2&&Math.abs(Math.max(...a.map(x=>x.right))-r.right)<2)};
+  },n);assert.equal(result.visible,n);assert(result.full);
  }
  await page.locator('#vitraKpis').evaluate(e=>e.querySelectorAll('.vitra-kpi').forEach(x=>x.hidden=false));
  // Nos módulos operacionais, a navegação por cartões deve continuar acessível em celular.
@@ -53,13 +56,13 @@ try {
  await page.locator('.va-account summary').click();
  
  await page.locator('#va-mobile-access').click();
- await page.locator('.va-management .va-table').first().waitFor();
+ await page.locator('.va-management .va-people').waitFor();
  for(const width of [320,360,390,430,768,1024,1366,1920]){
   await page.setViewportSize({width,height:900});await page.waitForTimeout(250);
-  const m=await page.locator('.va-management').evaluate(e=>({w:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,page:document.documentElement.scrollWidth,viewport:innerWidth,btns:Array.from(e.querySelectorAll('[data-va-action]')).map(x=>{let r=x.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height}})}));
+  const m=await page.locator('.va-management').evaluate(e=>({w:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,page:document.documentElement.scrollWidth,viewport:innerWidth,btns:Array.from(e.querySelectorAll('[data-va-action]')).filter(x=>!x.closest("details:not([open])")&&x.getBoundingClientRect().height>0).map(x=>{let r=x.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height}})}));
   console.log('management',width,m.page,m.scroll,m.client,m.btns.length);
-  assert(m.page<=m.viewport+2); assert(m.scroll<=m.client+2); assert(m.btns.every(x=>x.left>=-1&&x.right<=m.viewport+1&&x.height>=40));assert.equal(m.btns.length,12);
-  if(width===390||width===1366){await page.locator('.va-table').first().scrollIntoViewIfNeeded();await page.screenshot({path:'new-access-'+width+'.png'});}
+  assert(m.page<=m.viewport+2); assert(m.scroll<=m.client+2); assert(m.btns.every(x=>x.left>=-1&&x.right<=m.viewport+1&&x.height>=40));assert.equal(m.btns.length,4);
+  if(width===390||width===1366){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'new-access-'+width+'.png'});}
   await page.locator('[data-va-action="modules"]').first().click();await page.locator('#va-management-modal .va-modal').waitFor();
   const dialog=await page.locator('#va-management-modal .va-modal').evaluate(e=>({w:e.clientWidth,scroll:e.scrollWidth,h:e.clientHeight,viewport:innerHeight}));
   assert(dialog.scroll<=dialog.w+1);assert(dialog.h<=dialog.viewport);await page.locator('#va-cancel').click();
