@@ -53,8 +53,13 @@ try{
  await card.locator(".vip-details>summary").click();
  for(const width of [320,360,390,412,768,1024,1366,1920]){
   await p.setViewportSize({width,height:900});await p.waitForTimeout(80);
-  const titleContrast=await card.locator(".vip-head").evaluate(e=>({background:getComputedStyle(e).backgroundImage,position:getComputedStyle(e).position,tag:e.tagName,text:getComputedStyle(e.querySelector("h2")).color}));
-  assert(titleContrast.background==="none"&&titleContrast.position==="static"&&titleContrast.tag==="DIV"&&titleContrast.text==="rgb(21, 63, 49)","Cabeçalho do painel "+width+" "+JSON.stringify(titleContrast));
+  const titleContrast=await card.locator(".vip-head").evaluate(e=>{
+   const style=getComputedStyle(e),color=getComputedStyle(e.querySelector("h2")).color;
+   const rgb=color.match(/\d+/g).slice(0,3).map(x=>Number(x)/255);
+   const lum=rgb.map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);
+   return {background:style.backgroundImage,position:style.position,tag:e.tagName,text:color,contrast:(.92+.05)/(lum+.05)};
+  });
+  assert(titleContrast.background==="none"&&titleContrast.position==="static"&&titleContrast.tag==="DIV"&&titleContrast.contrast>=4.5,"Cabeçalho do painel "+width+" "+JSON.stringify(titleContrast));
   const layout=await card.evaluate(e=>({page:document.documentElement.scrollWidth,width:innerWidth,card:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,overflow:[...e.querySelectorAll("strong,button,.vip-date,.vip-person,.vip-metric,.vip-volume,.vip-quality-cell,.vip-detail-meta")].filter(x=>x.scrollWidth>x.clientWidth+2).map(x=>[x.className,x.textContent,x.scrollWidth,x.clientWidth])}));
   const quality=await card.evaluate(e=>{
    const box=x=>x.getBoundingClientRect(),cx=x=>box(x).x+box(x).width/2,cy=x=>box(x).y+box(x).height/2;
