@@ -130,10 +130,10 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   assert.equal(cards.length,6);assert.equal(tools.length,result.visibleCount-6);assert(tools.length>=1);
   assert(cards.every(({count,unit})=>Number(count)===1?(unit==="área"||unit==="avaliação"):(unit==="áreas"||unit==="avaliações")),"Concordância dos indicadores");
   assert(Math.max(...cards.map(c=>c.h))-Math.min(...cards.map(c=>c.h))<2,"Altura irregular "+info);
-  assert(cards.every(c=>c.labelsFit&&c.icon.right<=c.value.left+1&&Math.abs(c.iconInset-cards[0].iconInset)<2&&c.label.top>=Math.max(c.icon.bottom,c.unitRect.bottom)-1&&Math.abs(c.value.right-c.unitRect.right)<2),"Métricas alinhadas e legíveis "+info);
+  assert(cards.every(c=>c.labelsFit&&c.icon.right<=c.label.left+1&&Math.abs(c.iconInset-cards[0].iconInset)<2&&Math.abs(c.label.left-c.value.left)<2&&c.label.bottom<=c.value.top+1&&(c.unitRect.left>=c.value.right-1||c.unitRect.top>=c.value.bottom-1)),"Métricas alinhadas e legíveis "+info);
   assert.equal(new Set(cards.map(x=>Math.round(x.top))).size,width<=900?3:2);
   assert(Math.max(...cards.map(c=>c.bottom))<Math.min(...tools.map(t=>t.top)),"Ferramentas separadas dos indicadores "+info);
-  assert(tools.every(t=>t.fits&&t.icon.bottom<=t.label.top+2&&Math.abs(t.icon.left-t.label.left)<2),"Atalhos compactos e legíveis "+info);
+  assert(tools.every(t=>t.fits&&t.icon.bottom<=t.label.top+2&&Math.abs((t.icon.left+t.icon.right-t.left-t.right)/2)<2),"Atalhos compactos e legíveis "+info);
   const rows=new Map();for(const item of [...cards,...tools]){const key=Math.round(item.top);rows.set(key,[...(rows.get(key)||[]),item]);}
   assert([...rows.values()].every(row=>Math.abs(Math.min(...row.map(x=>x.left))-result.bounds.left)<2&&Math.abs(Math.max(...row.map(x=>x.right))-result.bounds.right)<2),"Linhas preenchidas "+info);
   assert(result.welcomeFits);assert.equal(result.welcomeText,"Qualidade em sua essência.");
