@@ -2378,8 +2378,8 @@ html.va-no-reception .reception-column{display:none!important}
  --vk-gap:clamp(9px,1.2vw,15px);--vk-cols:3;
  display:flex!important;flex-flow:row wrap!important;justify-content:center!important;align-items:stretch!important;gap:var(--vk-gap)!important
 }
-.vitra-shell[data-view]:not([data-view="home"]) .vitra-main #vitraKpis,
 .vitra-shell.va-admin-view .vitra-main #vitraKpis{display:none!important}
+@media(min-width:901px){.vitra-shell[data-view]:not([data-view="home"]) .vitra-main #vitraKpis{display:none!important}}
 .vitra-shell .vitra-main #vitraKpis>.vitra-kpi[hidden]{display:none!important}
 .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not([hidden]){
  box-sizing:border-box;flex:0 0 calc((100% - (var(--vk-cols) - 1)*var(--vk-gap))/var(--vk-cols))!important;

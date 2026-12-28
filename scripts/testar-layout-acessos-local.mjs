@@ -44,6 +44,12 @@ try {
   },n);assert.equal(result.visible,n);assert(result.center<2);
  }
  await page.locator('#vitraKpis').evaluate(e=>e.querySelectorAll('.vitra-kpi').forEach(x=>x.hidden=false));
+ // Nos módulos operacionais, a navegação por cartões deve continuar acessível em celular.
+ for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
+   await page.locator('#vitraKpis [data-section="'+section+'"]').click();
+   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
+ }
+ await page.evaluate(()=>showHome());
  await page.locator('.va-account summary').click();
  
  await page.locator('#va-mobile-access').click();
