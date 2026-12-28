@@ -8,6 +8,9 @@ on:
       - "vitra-offline.js"
       - "vitra-auto-update.js"
       - "scripts/testar-formularios-navegador.mjs"
+      - "scripts/testar-layout-acessos-local.mjs"
+      - "scripts/testar-permissoes-relatorios.mjs"
+      - "tools/vitra-agenda/access-edge.ts"
       - "scripts/testar-atualizacao-navegador.mjs"
       - "scripts/testar-snapshot-offline.mjs"
       - "vitra-areas.js"
@@ -31,6 +34,9 @@ on:
       - 'index.html'
       - 'scripts/testar-offline-navegador.mjs'
       - 'scripts/testar-formularios-navegador.mjs'
+      - 'scripts/testar-layout-acessos-local.mjs'
+      - 'scripts/testar-permissoes-relatorios.mjs'
+      - 'tools/vitra-agenda/access-edge.ts'
       - '.github/workflows/vitra-offline.yml'
 permissions:
   contents: read
@@ -50,6 +56,7 @@ jobs:
             /manifest.webmanifest
             /imagens/
             /scripts/
+            /tools/vitra-agenda/access-edge.ts
             /relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1796212766254-pt_BR.pdf
       - uses: actions/setup-node@v4
         with:
@@ -71,6 +78,8 @@ jobs:
             teste-degrana.pdf
           retention-days: 2
           if-no-files-found: error
+      - run: node scripts/testar-layout-acessos-local.mjs
+      - run: node scripts/testar-permissoes-relatorios.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs
 

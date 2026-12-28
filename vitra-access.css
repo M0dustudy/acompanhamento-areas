@@ -2370,3 +2370,121 @@ html.va-no-reception .reception-column{display:none!important}
 @media(hover:hover){.vitra-shell .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):hover{background:#e8f4eb!important;border-color:#739b80!important;box-shadow:0 6px 15px #153e2929!important}}
 .vitra-sidebar .vf-report-nav .vf-report-nav-icon{display:inline-flex;align-items:center;flex:none}
 .vitra-sidebar .vf-report-nav b{display:flex;align-items:center;gap:8px;white-space:normal}
+
+/* VITRA — malha de módulos responsiva e gestão de acessos sem rolagem lateral.
+   A largura de cada cartão é fixa por linha; permissões ocultas não reservam
+   espaço. A última linha se centraliza naturalmente para qualquer quantidade. */
+.vitra-shell .vitra-main #vitraKpis{
+ --vk-gap:clamp(9px,1.2vw,15px);--vk-cols:3;
+ display:flex!important;flex-flow:row wrap!important;justify-content:center!important;align-items:stretch!important;gap:var(--vk-gap)!important
+}
+.vitra-shell[data-view]:not([data-view="home"]) .vitra-main #vitraKpis,
+.vitra-shell.va-admin-view .vitra-main #vitraKpis{display:none!important}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi[hidden]{display:none!important}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not([hidden]){
+ box-sizing:border-box;flex:0 0 calc((100% - (var(--vk-cols) - 1)*var(--vk-gap))/var(--vk-cols))!important;
+ width:calc((100% - (var(--vk-cols) - 1)*var(--vk-gap))/var(--vk-cols))!important;
+ min-width:0!important;max-width:none!important;min-height:112px!important;height:auto!important;max-height:none!important;margin:0!important;
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi):not([hidden]){
+ display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;
+ gap:7px!important;padding:12px 8px!important;text-align:center!important;min-height:112px!important;max-height:none!important;
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi) .kpi-icon{flex:none!important;align-self:center!important}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi) :is(.vag-kpi-arrow,.vip-kpi-arrow,.vf-report-arrow){display:none!important}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi) :is(.vag-kpi-title,.vip-kpi-label,.vf-report-label){
+ display:block!important;min-width:0!important;max-width:100%!important;font-size:clamp(12px,1.4vw,17px)!important;line-height:1.22!important;overflow-wrap:anywhere;text-align:center!important
+}
+.vitra-shell .vitra-main #vitraKpis>.vag-kpi .vag-kpi-copy{flex:0 0 auto!important;max-width:100%;gap:2px!important}
+.vitra-shell .vitra-main #vitraKpis>.vag-kpi .vag-kpi-copy span{font-size:10px!important}
+@media(max-width:900px){
+ .vitra-shell .vitra-main #vitraKpis{--vk-cols:2}
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not([hidden]){min-height:106px!important}
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi):not([hidden]){min-height:106px!important}
+}
+@media(max-width:359px){
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi):not([hidden]){padding-inline:5px!important}
+}
+
+/* Mantém as ações e os formulários existentes; os registros se adaptam a
+   qualquer largura sem transferir dados ou modificar permissões. */
+.vitra-shell.va-admin-view .va-management,
+.vitra-shell.va-admin-view .va-management .va-panel,
+.vitra-shell.va-admin-view .va-management .va-table-wrap{min-width:0;max-width:100%;box-sizing:border-box}
+.vitra-shell.va-admin-view .va-management .va-table-wrap{overflow:visible!important}
+.vitra-shell.va-admin-view .va-management .va-table{table-layout:fixed;width:100%!important;min-width:0!important;max-width:100%!important}
+.vitra-shell.va-admin-view .va-management .va-table :is(td,th){white-space:normal!important;overflow-wrap:anywhere}
+.vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) th:nth-child(1){width:24%}
+.vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) th:nth-child(2){width:15%}
+.vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) th:nth-child(3){width:18%}
+.vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) td:nth-child(4){text-align:left}
+.vitra-shell.va-admin-view .va-management .va-action{
+ box-sizing:border-box;min-height:40px!important;padding:8px 12px!important;white-space:normal!important;line-height:1.2!important;
+ font-size:12px!important;font-weight:650!important;max-width:100%;border-radius:9px!important;margin:3px!important
+}
+.vitra-shell.va-admin-view .va-management .va-action:is([data-va-action="modules"],[data-va-action="actions"]){
+ background:#e8f2eb!important;border-color:#bdd5c5!important;color:#1f6040!important;-webkit-text-fill-color:#1f6040!important
+}
+.vitra-shell.va-admin-view .va-management .va-action[data-va-action="remove"]{color:#a44943!important;-webkit-text-fill-color:#a44943!important}
+.vitra-shell.va-admin-view .va-management .va-action:focus-visible{outline:3px solid #94af9b!important;outline-offset:2px}
+@media(max-width:900px){
+ .vitra-shell.va-admin-view .va-management .va-table,
+ .vitra-shell.va-admin-view .va-management .va-table tbody{display:block!important;width:100%!important;min-width:0!important}
+ .vitra-shell.va-admin-view .va-management .va-table thead{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)}
+ .vitra-shell.va-admin-view .va-management .va-table tbody tr{
+  box-sizing:border-box;display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 8px;
+  border:1px solid #d1dfd4;border-radius:12px;padding:12px 10px;margin:0 0 8px;background:#f8faf7;
+ }
+ .vitra-shell.va-admin-view .va-management .va-table tbody td{display:block!important;padding:0!important;border:0!important;min-width:0!important;width:auto!important}
+ .vitra-shell.va-admin-view .va-management .va-table tbody td[colspan]{grid-column:1/-1}
+ .vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) tbody td:nth-child(1)>strong{font-size:15px;line-height:1.25;color:#174d37}
+ .vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) tbody td:nth-child(2){text-align:right}
+ .vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) tbody td:nth-child(3){grid-column:1/-1;color:#5f7467;font-size:11px}
+ .vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) tbody td:nth-child(3)::before{content:"Última entrada: ";font-weight:650}
+ .vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) tbody td:nth-child(4){
+  grid-column:1/-1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:5px!important;padding-top:8px!important;border-top:1px solid #e1e9df!important
+ }
+ .vitra-shell.va-admin-view .va-management .va-table:has(th:nth-child(4)) tbody td:nth-child(4)>.va-subtle{grid-column:1/-1}
+ .vitra-shell.va-admin-view .va-management .va-action{width:100%!important;min-height:44px!important;margin:0!important;padding:7px 4px!important;font-size:12px!important}
+ .vitra-shell.va-admin-view .va-management .va-table:not(:has(th:nth-child(4))) tbody td:nth-child(1){grid-column:1/-1;font-size:11px;color:#64786b}
+ .vitra-shell.va-admin-view .va-management .va-table:not(:has(th:nth-child(4))) tbody td:nth-child(2){grid-column:1/-1}
+ .vitra-shell.va-admin-view .va-management .va-table:not(:has(th:nth-child(4))) tbody td:nth-child(3){grid-column:1/-1;font-size:12px}
+ .vitra-shell.va-admin-view .va-management .va-panel-head{flex-wrap:wrap}
+ .vitra-shell.va-admin-view .va-management .va-admin-form input{min-width:0;max-width:100%}
+}
+#va-management-modal:not(.vf-dialog)>.va-modal{
+ box-sizing:border-box;min-width:0;max-width:100%;width:min(540px,100%);max-height:calc(100dvh - 30px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain
+}
+#va-management-modal:not(.vf-dialog) .va-modal :is(.va-module-choice,.va-module-choices){min-width:0;overflow-wrap:anywhere}
+#va-management-modal:not(.vf-dialog) .va-modal .va-module-choice{min-height:44px;box-sizing:border-box}
+#va-management-modal:not(.vf-dialog) .va-modal-buttons{position:sticky;bottom:0;background:#fff;padding-top:9px;padding-bottom:2px;z-index:1;flex-wrap:wrap}
+#va-management-modal:not(.vf-dialog) .va-modal-buttons button{min-height:44px}
+@media(max-width:420px){
+ #va-management-modal:not(.vf-dialog)>.va-modal{padding:16px!important}
+ #va-management-modal:not(.vf-dialog) .va-modal-buttons{justify-content:stretch}
+ #va-management-modal:not(.vf-dialog) .va-modal-buttons button{flex:1 1 0;min-width:0;padding-inline:9px!important}
+}
+/* Uma altura comum também na última linha incompleta. */
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not([hidden]),
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+ min-height:122px!important;height:122px!important;max-height:122px!important
+}
+@media(max-width:900px){
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi:not([hidden]),
+ .vitra-shell .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+  min-height:112px!important;height:112px!important;max-height:112px!important
+ }
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+ display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:7px!important
+}
+/* Preserva o mesmo recuo e tamanho dos símbolos em todos os módulos,
+   inclusive nos atalhos sem indicador numérico. */
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi):not([hidden]),
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+ display:grid!important;grid-template-columns:var(--kpi-symbol-size) minmax(0,1fr)!important;
+ align-items:center!important;align-content:center!important;justify-content:stretch!important;justify-items:stretch!important;
+ padding-inline:var(--kpi-symbol-inset)!important;column-gap:var(--kpi-symbol-gap)!important;row-gap:0!important
+}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi)>.kpi-icon{justify-self:start!important;align-self:center!important}
+.vitra-shell .vitra-main #vitraKpis>.vitra-kpi:is(.vag-kpi,.vip-kpi,.vf-report-kpi) :is(.vag-kpi-copy,.vip-kpi-label,.vf-report-label){min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere}

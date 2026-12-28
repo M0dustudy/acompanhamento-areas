@@ -263,7 +263,7 @@
   const root = document.createElement("div");
   root.id = "vitra-access-root";
   document.body.appendChild(root);
-  let session = null, me = null, userRows = [], actionCatalog = [], logRows = [], working = false, checkInProgress = false, managementRequestId = 0, labelAccessReserved = 0;
+  let session = null, me = null, userRows = [], actionCatalog = [], moduleCatalog = [], logRows = [], working = false, checkInProgress = false, managementRequestId = 0, labelAccessReserved = 0;
   const q = (selector, base = document) => base.querySelector(selector);
   const safe = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, s =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
@@ -740,10 +740,12 @@
     }
   }
   desktopLayout.addEventListener("change",placeDesktopHeader);
-  // Relatórios — piloto local exclusivo da conta titular já autenticada.
-  // Não ampliar por nome de exibição, função master genérica ou concessão implícita.
-  const vfCarlos=p=>p?.enabled===true&&p.role==="master"&&p.username==="carlos.chagas";
-  const vfAllowed=()=>!offlineMode&&!!session?.access_token&&vfCarlos(me)&&navigator.onLine;
+  // Relatórios — conta titular e colaboradores com concessão explícita.
+  // Histórico local permanece separado por conta; sem autorização implícita.
+  const vfOwner=p=>p?.role==="master"&&p.username==="carlos.chagas";
+  const vfGrant=p=>p?.enabled===true&&(vfOwner(p)||p.role==="member"&&p.module_access?.reports===true);
+  const vfAction=(key,p=me)=>vfGrant(p)&&(vfOwner(p)||p.action_access?.[key]===true);
+  const vfAllowed=()=>!offlineMode&&!!session?.access_token&&vfGrant(me)&&navigator.onLine;
   function reportsNavigation(){
     if(!vfAllowed())return;
     const icon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h6"/></svg>';
@@ -953,20 +955,25 @@
   async function openFormsPilot(){
     if(!vfAllowed()||q("#va-management-modal"))return;
     const owner=me;
-    try{const info=await call("me");if(!vfAllowed()||!sameAccount(owner,me)||!sameAccount(owner,info.profile)||!vfCarlos(info.profile))return;}catch{return;}
+    try{const info=await call("reports_permission",{operation:"view"});if(!vfAllowed()||!sameAccount(owner,me)||!sameAccount(owner,info.profile)||!vfGrant(info.profile))return;}catch{return;}
     if(q("#va-management-modal"))return;
     const fresh=mode=>({date:vfDate(),mode,area:"",variety:"",pack:"",cls:"",selectedClasses:[],selectedLines:[],lines:mode==="contentor"?[{line:1,count:1,boxes:[]}]:[]});
     let d=fresh("box"),step=0,notice="",url=null,filename="",closed=false,exported=false,draftId=null,viewing=null,historySelected=[],picker=null,pickValues=[];
     const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Relatórios VITRA");
     document.body.append(dialog);dialog.showModal();
     const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
+    const actionAllowed=key=>permitted()&&vfAction(key);
+    let actionBusy=false;
+    const denyAction=()=>{notice="Ação não autorizada ou não foi possível verificar a permissão. Atualize a conexão e tente novamente.";const n=q(".vf-notice",dialog);if(n)n.textContent=notice;return false;};
+    const verifyAction=async key=>{if(!actionAllowed(key))return denyAction();try{const info=await call("reports_permission",{operation:key});return permitted()&&sameAccount(owner,info.profile)&&vfAction(key,info.profile)||denyAction();}catch{return denyAction();}};
+    const authChanged=()=>{if(!permitted()||([1,2,5].includes(step)&&!actionAllowed("reports_write")))close();else render();};
     const report=()=>viewing?.report||vfReport(d);
     const resetPdf=()=>{if(url){const old=url;setTimeout(()=>URL.revokeObjectURL(old),60000);}url=null;filename="";};
-    const saveCurrent=()=>{if(!permitted()||viewing)return false;try{draftId ||= vfHistoryId();vfHistorySave(owner,draftId,d,report());exported=true;notice="Avaliação salva no histórico deste aparelho.";return true;}catch{notice="Não foi possível salvar no histórico. Baixe o PDF ou copie o texto antes de sair.";return false;}};
+    const saveCurrent=async()=>{if(viewing||!await verifyAction("reports_write"))return false;try{draftId ||= vfHistoryId();vfHistorySave(owner,draftId,d,report());exported=true;notice="Avaliação salva no histórico deste aparelho.";return true;}catch{notice="Não foi possível salvar no histórico. Baixe o PDF ou copie o texto antes de sair.";return false;}};
     let fullHeight=Math.max(window.innerHeight,window.visualViewport?.height||0);
     const viewport=()=>{if(closed)return;const height=window.visualViewport?.height||window.innerHeight;const editing=dialog.contains(document.activeElement)&&document.activeElement.matches("input:not([readonly]):not([type=checkbox])");if(!editing)fullHeight=Math.max(window.innerHeight,height,fullHeight);const keyboard=editing&&fullHeight-height>120;dialog.classList.toggle("vf-keyboard",keyboard);dialog.style.setProperty("--vf-height",height+"px");if(keyboard)document.activeElement.scrollIntoView({block:"nearest",inline:"nearest"});};
-    function close(){if(closed)return;closed=true;resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:logout",close);window.removeEventListener("offline",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
-    window.addEventListener("vitra:logout",close);window.addEventListener("offline",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
+    function close(){if(closed)return;closed=true;resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:authenticated",authChanged);window.removeEventListener("vitra:logout",close);window.removeEventListener("offline",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
+    window.addEventListener("vitra:authenticated",authChanged);window.addEventListener("vitra:logout",close);window.addEventListener("offline",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
     const hasMeasurement=b=>[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!=="");
     const hasValues=()=>d.lines.some(l=>l.boxes?.some(hasMeasurement));
     const askClose=()=>{if(!hasValues()||exported||confirm("Descartar esta avaliação ainda não salva?"))close();};
@@ -1046,6 +1053,12 @@
       dialog.dataset.step=String(step);
       dialog.innerHTML=header+'<div class="vf-body">'+body+'</div><div class="vf-footer"><div class="vf-notice" role="status">'+safe(notice)+'</div>'+footer+'</div>';
       q(".vf-body",dialog).scrollTop=scroll;viewport();if(step===2)live();
+      for(const [selector,key] of [
+        ['[data-open-mode],[data-act="new"],[data-act="next"]','reports_write'],
+        ['[data-act="pdf"],[data-act="pdf-picker"],[data-act="copy"],[data-act="backup-copy"],.vf-pdf-link','reports_export'],
+        ['[data-act="backup-restore"],[data-backup-input]','reports_restore']]){
+        dialog.querySelectorAll(selector).forEach(el=>{if(!actionAllowed(key)){el.hidden=true;el.style.setProperty("display","none","important");if("disabled" in el)el.disabled=true;}});
+      }
       q(".vf-visual-preview",dialog)?.addEventListener("toggle",e=>{if(!e.target.open||!permitted())return;const host=q(".vf-preview-images",e.target);if(host.childElementCount)return;try{for(const canvas of vfVisualPages(d,report())){const img=document.createElement("img");img.alt="Relatório visual VITRA";img.src=canvas.toDataURL("image/png");host.append(img);}}catch{host.textContent="Não foi possível renderizar a prévia.";}});
     }
     const lookup=s=>{const [l,i]=s.split(":").map(Number);return d.lines.find(x=>x.line===l)?.boxes[i]};
@@ -1061,52 +1074,53 @@
     function startNew(mode="box"){resetPdf();d=fresh(mode);draftId=null;viewing=null;historySelected=[];picker=null;pickValues=[];exported=false;}
     dialog.addEventListener("focusin",()=>requestAnimationFrame(viewport));
     dialog.addEventListener("focusout",()=>requestAnimationFrame(viewport));
-    dialog.addEventListener("input",e=>{if(!permitted()){close();return;}const t=e.target;if(t.dataset.boxNumber){lookup(t.dataset.boxNumber).boxNumber=t.value;exported=false;resetPdf();live();}else if(t.dataset.weight){const [l,i,k]=t.dataset.weight.split(":");lookup(l+":"+i)[k]=vfMask(t,3,e);exported=false;resetPdf();live();}else if(t.dataset.value){const b=lookup(t.dataset.value);b.value=vfMask(t,2,e);exported=false;resetPdf();t.setAttribute("aria-invalid",String(t.value!==""&&!vfValid(t.value)));live();}else if(t.dataset.meta==="area"){d.area=t.value;exported=false;resetPdf();}});
+    dialog.addEventListener("input",e=>{if(!permitted()){close();return;}if(actionBusy||step>=1&&step<=2&&!actionAllowed("reports_write"))return;const t=e.target;if(t.dataset.boxNumber){lookup(t.dataset.boxNumber).boxNumber=t.value;exported=false;resetPdf();live();}else if(t.dataset.weight){const [l,i,k]=t.dataset.weight.split(":");lookup(l+":"+i)[k]=vfMask(t,3,e);exported=false;resetPdf();live();}else if(t.dataset.value){const b=lookup(t.dataset.value);b.value=vfMask(t,2,e);exported=false;resetPdf();t.setAttribute("aria-invalid",String(t.value!==""&&!vfValid(t.value)));live();}else if(t.dataset.meta==="area"){d.area=t.value;exported=false;resetPdf();}});
     dialog.addEventListener("change",e=>{
-      if(!permitted()){close();return;}const t=e.target;
+      if(!permitted()){close();return;}if(actionBusy||step!==4&&!actionAllowed("reports_write"))return;const t=e.target;
       if(t.hasAttribute("data-pick-value")){const v=t.dataset.pickValue;pickValues=t.checked?[...new Set([...pickValues,v])]:pickValues.filter(x=>x!==v);q("[data-picked]",dialog).textContent=pickValues.length;return;}
       if(t.dataset.meta){d[t.dataset.meta]=t.value;exported=false;resetPdf();liveSetup();}
       else if(t.dataset.count)commitCount(t);
       else if(t.dataset.extra){const [l,i,k]=t.dataset.extra.split(":"),box=lookup(l+":"+i);box[k]=t.value||d[k];exported=false;resetPdf();q('[data-edit="'+l+':'+i+'"]',dialog).classList.toggle("has-override",!!(box.pack&&box.pack!==d.pack));}
     });
-    dialog.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const t=e.target;if(t.dataset.weight||t.dataset.value){e.preventDefault();if(t.dataset.weight?!Number.isFinite(vfNum(t.value)):!vfValid(t.value))return;const inputs=[...dialog.querySelectorAll(t.dataset.weight?"[data-weight]":"[data-value]")],next=inputs[inputs.indexOf(t)+1];if(next){next.focus();next.scrollIntoView({block:"nearest"});}else t.blur();}else if(t.dataset.count){e.preventDefault();commitCount(t);t.blur();}});
+    dialog.addEventListener("keydown",e=>{if(e.key!=="Enter"||actionBusy)return;const t=e.target;if(t.dataset.weight||t.dataset.value){e.preventDefault();if(t.dataset.weight?!Number.isFinite(vfNum(t.value)):!vfValid(t.value))return;const inputs=[...dialog.querySelectorAll(t.dataset.weight?"[data-weight]":"[data-value]")],next=inputs[inputs.indexOf(t)+1];if(next){next.focus();next.scrollIntoView({block:"nearest"});}else t.blur();}else if(t.dataset.count){e.preventDefault();commitCount(t);t.blur();}});
     dialog.addEventListener("click",async e=>{
-      const b=e.target.closest("button");if(!b||!permitted())return;notice="";const act=b.dataset.act;
-      if(b.dataset.openMode){startNew(b.dataset.openMode);step=1;render(true);return;}
-      if(b.dataset.pick){picker=b.dataset.pick;pickValues=picker==="classes"?d.selectedClasses.slice():d.selectedLines.map(String);step=5;render(true);return;}
-      if(b.dataset.qty){const l=d.lines.find(x=>x.line===+b.dataset.qty);l.count=Math.max(vfContainer(d)?1:0,Math.min(100-(count()-l.count),l.count+Number(b.dataset.delta)));exported=false;resetPdf();render();return;}
-      if(b.dataset.edit){const box=lookup(b.dataset.edit);box.override=!box.override;b.setAttribute("aria-expanded",String(box.override));q('[data-override="'+b.dataset.edit+'"]',dialog).hidden=!box.override;return;}
+      const b=e.target.closest("button");if(!b||!permitted()||actionBusy)return;actionBusy=true;notice="";const act=b.dataset.act;
+      try{
+      if(b.dataset.openMode){if(!await verifyAction("reports_write"))return;startNew(b.dataset.openMode);step=1;render(true);return;}
+      if(b.dataset.pick){if(!actionAllowed("reports_write"))return;picker=b.dataset.pick;pickValues=picker==="classes"?d.selectedClasses.slice():d.selectedLines.map(String);step=5;render(true);return;}
+      if(b.dataset.qty){if(!actionAllowed("reports_write"))return;const l=d.lines.find(x=>x.line===+b.dataset.qty);l.count=Math.max(vfContainer(d)?1:0,Math.min(100-(count()-l.count),l.count+Number(b.dataset.delta)));exported=false;resetPdf();render();return;}
+      if(b.dataset.edit){if(!actionAllowed("reports_write"))return;const box=lookup(b.dataset.edit);box.override=!box.override;b.setAttribute("aria-expanded",String(box.override));q('[data-override="'+b.dataset.edit+'"]',dialog).hidden=!box.override;return;}
       if(b.dataset.histToggle){const id=b.dataset.histToggle;historySelected=historySelected.includes(id)?historySelected.filter(x=>x!==id):[...historySelected.slice(-1),id];render();return;}
       if(b.dataset.histOpen){try{const record=vfHistoryRead(owner).find(h=>h.id===b.dataset.histOpen);if(!record)throw Error();resetPdf();viewing=record;draftId=null;d=vfClone(record.d);exported=true;step=3;render(true);}catch{notice="Não foi possível abrir a avaliação.";render();}return;}
-      if(act==="pick-confirm"||act==="pick-cancel"){if(act==="pick-confirm"&&!applyPicker())return;picker=null;step=1;render(true);return;}
-      if(act==="history"){if(step===3&&!viewing&&!exported&&!saveCurrent()){render();return;}resetPdf();viewing=null;historySelected=[];step=4;render(true);return;}
+      if(act==="pick-confirm"||act==="pick-cancel"){if(!actionAllowed("reports_write"))return;if(act==="pick-confirm"&&!applyPicker())return;picker=null;step=1;render(true);return;}
+      if(act==="history"){if(step===3&&!viewing&&!exported&&!await saveCurrent()){render();return;}resetPdf();viewing=null;historySelected=[];step=4;render(true);return;}
       if(act==="back"){if(step===5){picker=null;step=1;render(true);}else if(step===4){startNew();step=0;render(true);}else if(step===3&&viewing){viewing=null;resetPdf();step=4;render(true);}else if(step>1){resetPdf();step--;render(true);}else if(step===1){if(hasValues()&&!exported&&!confirm("Voltar aos formulários e descartar a avaliação?"))return;startNew();step=0;render(true);}else askClose();return;}
-      if(act==="next"&&!b.disabled&&ready()){
+      if(act==="next"&&!b.disabled&&ready()){if(!await verifyAction("reports_write"))return;
         if(step===1){for(const l of d.lines){if(l.boxes.slice(l.count).some(hasMeasurement)&&!confirm("Remover valores das caixas excluídas?"))return;}for(const l of d.lines)l.boxes=Array.from({length:l.count},(_,i)=>l.boxes[i]||{value:"",full:"",empty:"",loose:"",boxNumber:String(i+1).padStart(2,"0")});}
-        step++;if(step===3)saveCurrent();render(true);return;
+        step++;if(step===3)await saveCurrent();render(true);return;
       }
-      if(act==="new"){if(!viewing&&!exported&&hasValues()&&!confirm("Começar outra avaliação sem salvar esta?"))return;startNew();step=0;render(true);return;}
-      if(act==="backup-copy"){
+      if(act==="new"){if(!await verifyAction("reports_write"))return;if(!viewing&&!exported&&hasValues()&&!confirm("Começar outra avaliação sem salvar esta?"))return;startNew();step=0;render(true);return;}
+      if(act==="backup-copy"){if(!await verifyAction("reports_export"))return;
         try{const data=JSON.stringify({version:1,account:[owner.username,owner.id||null],records:vfHistoryRead(owner)});if(data.length>1000000)throw Error("Backup muito grande");let ok=false;
           try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(data);ok=true;}}catch{}
           if(!ok&&permitted()){const t=document.createElement("textarea");t.value=data;t.setAttribute("readonly","");dialog.append(t);try{t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=!!document.execCommand("copy");}finally{t.remove();}}
           notice=ok?"Backup copiado. Guarde em local privado.":"Não foi possível copiar o backup.";
         }catch{notice="Não foi possível exportar o backup.";}if(permitted())render();return;
       }
-      if(act==="backup-restore"){
+      if(act==="backup-restore"){if(!await verifyAction("reports_restore"))return;
         try{const raw=q("[data-backup-input]",dialog)?.value||"";if(raw.length>1000000)throw Error();const backup=JSON.parse(raw);
           if(backup?.version!==1||JSON.stringify(backup.account)!==JSON.stringify([owner.username,owner.id||null])||!Array.isArray(backup.records)||backup.records.length>500)throw Error();
           const valid=h=>h?.version===1&&/^[a-zA-Z0-9-]{1,100}$/.test(h.id)&&Number.isFinite(h.at)&&Number.isFinite(h.updatedAt)&&Array.isArray(h.d?.lines)&&Array.isArray(h.report?.rows)&&h.report.rows.length>0&&h.report.rows.length<=100&&Array.isArray(h.report.groups)&&Number.isFinite(h.report.mean)&&Number.isFinite(h.report.min)&&Number.isFinite(h.report.max)&&h.report.groups.every(g=>Array.isArray(g.rows)&&g.rows.length&&typeof g.label==="string")&&h.report.rows.every(b=>typeof b.index==="string"&&Number.isFinite(vfNum(b.value))&&vfNum(b.value)>=0&&vfNum(b.value)<=100&&(!h.report.contentor||[b.full,b.empty,b.loose,b.net].every(Number.isFinite)));
           if(!backup.records.every(valid))throw Error();const prefix=vfHistoryPrefix(owner);let added=0;for(const h of backup.records){const k=prefix+h.id;if(localStorage.getItem(k)!==null)continue;try{localStorage.setItem(k,JSON.stringify(h));added++;}catch{notice=added+" avaliações restauradas; espaço insuficiente para o restante. Nenhum registro foi apagado.";render();return;}}notice=added+" avaliações restauradas. As existentes foram preservadas.";
         }catch{notice="Backup inválido ou de outra conta. Nenhum registro foi alterado.";}render();return;
       }
-      if(act==="copy"){
+      if(act==="copy"){if(!await verifyAction("reports_export"))return;
         const v=vfText(d,report());let ok=false;
         try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(v);ok=true;}}catch{}
         if(!ok&&permitted()){const t=document.createElement("textarea");t.value=v;t.setAttribute("readonly","");t.style.cssText="position:absolute;left:0;top:0;opacity:0;width:1px;height:1px";dialog.append(t);try{t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=!!document.execCommand("copy");}catch{}finally{t.remove();}}
         if(!permitted())return;exported=ok||exported;notice=ok?"Relatório copiado. Cole na conversa do WhatsApp.":"Não foi possível copiar automaticamente. Selecione o texto na prévia.";render();if(!ok){const preview=q(".vf-whatsapp-preview",dialog);preview.open=true;preview.scrollIntoView({block:"nearest"});const manual=q(".vf-copy-source",dialog);manual.hidden=false;manual.focus();manual.select();manual.setSelectionRange(0,manual.value.length);}return;
       }
-      if(act==="pdf"||act==="pdf-picker"){
+      if(act==="pdf"||act==="pdf-picker"){if(!await verifyAction("reports_export"))return;
         const pick=act==="pdf-picker",status=m=>{notice=m;const n=q(".vf-notice",dialog);if(n)n.textContent=m;};
         const controls=[...dialog.querySelectorAll('[data-act="pdf"],[data-act="pdf-picker"]')];
         controls.forEach(x=>x.disabled=true);
@@ -1129,7 +1143,7 @@
           const nativeSave=host?.hasPdfChannel?.()&&typeof host.savePdf==="function"?args=>host.savePdf(args,pick):fallback;
           if(nativeSave){
             status(pick?"Escolha a pasta e confirme o salvamento.":"Gravando PDF em Downloads/VITRA…");
-            const bytes=new Uint8Array(await blob.arrayBuffer());if(bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70||bytes[4]!==45)throw Error("PDF inválido.");
+            const bytes=new Uint8Array(await blob.arrayBuffer());if(!permitted()||!actionAllowed("reports_export"))return;if(bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70||bytes[4]!==45)throw Error("PDF inválido.");
             let bin="";for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
             let timer;let result;
             try{result=await Promise.race([Promise.resolve(nativeSave({filename,base64:btoa(bin)})),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("O Android não respondeu ao pedido.")),pick?180000:22000);})]);}
@@ -1152,6 +1166,7 @@
         }
         if(permitted())render();return;
       }
+      }finally{actionBusy=false;}
     });
     render(true);
   }
@@ -1227,7 +1242,7 @@
     });
     if (me?.role !== "master" && q("#panel .vl-module") && typeof window.showHome === "function") window.showHome();
     window.VITRA_ACTION_ALLOWED = key => !offlineMode && !!me && (me.role==="master"||me.action_access?.[key]===true);
-    window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():key==="performance"?canPerformance():key==="reports"?vfAllowed():me?.role==="master"||me?.module_access?.[key]!==false;
+    window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():key==="performance"?canPerformance():key==="reports"?vfAllowed():!!me&&(me.role==="master"||(["field","harvest","paused","finished","reception","titulation","stock"].includes(key)?me.module_access?.[key]!==false:me.module_access?.[key]===true));
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
     document.documentElement.classList.toggle("va-no-reception",!window.VITRA_MODULE_ALLOWED("reception"));
     applyModuleVisibility();
@@ -1596,7 +1611,7 @@
       const logs = (await call("logs")).logs || [];
       if (requestId !== managementRequestId || !q(".vitra-shell.va-admin-view")) return;
       userRows = users;
-      actionCatalog = Array.isArray(listing.action_catalog)?listing.action_catalog:[];
+      actionCatalog = Array.isArray(listing.action_catalog)?listing.action_catalog:[];moduleCatalog=Array.isArray(listing.module_catalog)?listing.module_catalog:[];
       logRows = logs;
     } catch (e) {
       if (requestId === managementRequestId && q(".vitra-shell.va-admin-view") && panel)
@@ -1667,7 +1682,7 @@
   async function refreshManagement(message) {
     const listing=await call("list");
     userRows = listing.users || [];
-    actionCatalog=Array.isArray(listing.action_catalog)?listing.action_catalog:[];
+    actionCatalog=Array.isArray(listing.action_catalog)?listing.action_catalog:[];moduleCatalog=Array.isArray(listing.module_catalog)?listing.module_catalog:[];
     logRows = (await call("logs")).logs || [];
     renderManagement();
     if (message) notify(message);
@@ -1772,10 +1787,10 @@
     const u = userRows.find(x => String(x.id) === btn.dataset.id);
     if (!u || u.role === "master") return;
     if (action === "modules") {
-      const fields=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"],["performance","Índices de desempenho"]];
+      const fields=moduleCatalog.length?moduleCatalog.filter(x=>typeof x.key==="string"&&/^[a-z][a-z0-9_]{1,63}$/.test(x.key)&&typeof x.label==="string").map(x=>[x.key,x.label]):[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"],["performance","Índices de desempenho"]];
       const current=u.module_access||{};
       modal("Permissões de visualização","Escolha os módulos que @"+u.username+" poderá abrir.",
-        '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+label+'</label>').join("")+'</div>',
+        '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+safe(label)+'</label>').join("")+'</div>',
         f=>call("modules",{id:u.id,modules:Object.fromEntries(fields.map(([key])=>[key,f.has(key)]))}));
     } else if (action === "actions") {
       const fields=actionCatalog.filter(x=>typeof x.key==="string"&&/^[a-z][a-z0-9_]{2,63}$/.test(x.key));

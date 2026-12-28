@@ -19,6 +19,13 @@ const options = { auth: { autoRefreshToken: false, persistSession: false, detect
 const db = createClient(URL, SECRET, options);
 const newAuthClient = () => createClient(URL, PUB, options);
 const USER = "vitra_access_users", EVENT = "vitra_access_events";
+// Catálogo de visualização: novas chaves são opt-in, nunca concedidas por omissão.
+const moduleCatalog = [
+  ["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],
+  ["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],
+  ["agenda","Calendário de poda"],["performance","Índices de desempenho"],["reports","Relatórios"]
+].map(([key,label])=>({key,label}));
+const reportActions = new Set(["reports_write","reports_export","reports_restore"]);
 const userField = "id, username, display_name, role, enabled, module_access, action_access, last_login_at, created_at";
 const CORS = {
   "Access-Control-Allow-Origin": ORIGIN,
@@ -167,6 +174,14 @@ async function handle(req, payload) {
   const caller = await sessionUser(req);
   if (!caller) return fail("Sessão inválida ou acesso bloqueado.", 401);
   if (action === "me") return respond({ok:true,profile:caller});
+  if (action === "reports_permission") {
+    const operation=payload.operation;
+    if(operation!=="view"&&!reportActions.has(operation))return fail("Operação de relatórios inválida.",400);
+    if(!(caller.role==="master"&&caller.username==="carlos.chagas")&&(caller.role!=="member"||caller.module_access?.reports!==true||
+       (operation!=="view"&&caller.action_access?.[operation]!==true)))
+      return fail("Sem autorização para esta operação de relatórios.",403);
+    return respond({ok:true,profile:caller});
+  }
   if (action === "logout") {
     await logEvent(caller, "logout", caller.id);
     return respond({ok:true});
@@ -235,7 +250,7 @@ async function handle(req, payload) {
     if (error) throw new Error("Não foi possível listar os usuários.");
     const catalog=await db.from("vitra_action_catalog").select("key,label,description,module_label,sort_order").order("sort_order").order("key");
     if(catalog.error)throw new Error("Não foi possível consultar as permissões de edição.");
-    return respond({ok:true, users:data, action_catalog:catalog.data||[]});
+    return respond({ok:true, users:data, module_catalog:moduleCatalog, action_catalog:catalog.data||[]});
   }
   if (action === "logs") {
     const { data, error } = await db.from(EVENT).select("username,event,occurred_at")
@@ -271,7 +286,7 @@ async function handle(req, payload) {
   }
   if (action === "modules") {
     const required=["field","harvest","paused","finished","reception","titulation","stock","labels"];
-    const allowed=[...required,"agenda"];
+    const allowed=moduleCatalog.map(x=>x.key);
     const next=payload.modules;
     if(!next||typeof next!=="object"||Array.isArray(next)||!required.every(k=>typeof next[k]==="boolean")||
        Object.keys(next).some(k=>!allowed.includes(k)||typeof next[k]!=="boolean"))
@@ -286,8 +301,8 @@ async function handle(req, payload) {
     const catalog=await db.from("vitra_action_catalog").select("key");
     if(catalog.error)throw new Error("Catálogo de permissões indisponível.");
     const allowed=(catalog.data||[]).map(x=>x.key), next=payload.actions;
-    if(!next||typeof next!=="object"||Array.isArray(next)||Object.keys(next).length!==allowed.length||!allowed.every(k=>typeof next[k]==="boolean")||Object.keys(next).some(k=>!allowed.includes(k)))return fail("Permissões de edição inválidas. Atualize a tela.");
-    const updated=await db.from(USER).update({action_access:next}).eq("id",target.id).eq("role","member").select("id").single();
+    if(!next||typeof next!=="object"||Array.isArray(next)||Object.keys(next).length===0||Object.keys(next).some(k=>!allowed.includes(k)||typeof next[k]!=="boolean"))return fail("Permissões de edição inválidas. Atualize a tela.");
+    const updated=await db.from(USER).update({action_access:{...target.action_access,...next}}).eq("id",target.id).eq("role","member").select("id").single();
     if(updated.error||!updated.data)return fail("Não foi possível salvar as permissões de edição.");
     await logEvent(target,"action_permissions",caller.id);
     return respond({ok:true});
