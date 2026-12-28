@@ -989,7 +989,7 @@
     document.body.append(dialog);dialog.showModal();
     const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
     // PDF é parte da consulta: usa a autorização de visualização verificada no servidor.
-    // Edição, cópia de texto/backup e restauração continuam independentes.
+    // Edição, cópia de texto e backup/restauração continuam independentes.
     const actionAllowed=key=>permitted()&&(key==="view"||vfActionAllowed(key));
     let actionBusy=false;
     const denyAction=()=>{notice="Ação não autorizada ou não foi possível verificar a permissão. Atualize a conexão e tente novamente.";const n=q(".vf-notice",dialog);if(n)n.textContent=notice;return false;};
@@ -1084,8 +1084,8 @@
       for(const [selector,key] of [
         ['[data-open-mode],[data-act="new"],[data-act="next"]','reports_write'],
         ['[data-act="pdf"],[data-act="pdf-picker"],.vf-pdf-link','view'],
-        ['[data-act="copy"],[data-act="backup-copy"]','reports_export'],
-        ['[data-act="backup-restore"],[data-backup-input]','reports_restore']]){
+        ['[data-act="copy"]','reports_export'],
+        ['.vf-history-backup,[data-act="backup-copy"],[data-act="backup-restore"],[data-backup-input]','reports_restore']]){
         dialog.querySelectorAll(selector).forEach(el=>{if(!actionAllowed(key)){el.hidden=true;el.style.setProperty("display","none","important");if("disabled" in el)el.disabled=true;}});
       }
       q(".vf-visual-preview",dialog)?.addEventListener("toggle",e=>{if(!e.target.open||!permitted())return;const host=q(".vf-preview-images",e.target);if(host.childElementCount)return;try{for(const canvas of vfVisualPages(d,report())){const img=document.createElement("img");img.alt="Relatório visual VITRA";img.src=canvas.toDataURL("image/png");host.append(img);}}catch{host.textContent="Não foi possível renderizar a prévia.";}});
@@ -1129,7 +1129,7 @@
         step++;if(step===3)await saveCurrent();render(true);return;
       }
       if(act==="new"){if(!await verifyAction("reports_write"))return;if(!viewing&&!exported&&hasValues()&&!confirm("Começar outra avaliação sem salvar esta?"))return;startNew();step=0;render(true);return;}
-      if(act==="backup-copy"){if(!await verifyAction("reports_export"))return;
+      if(act==="backup-copy"){if(!await verifyAction("reports_restore"))return;
         try{const data=JSON.stringify({version:1,account:[owner.username,owner.id||null],records:vfHistoryRead(owner)});if(data.length>1000000)throw Error("Backup muito grande");let ok=false;
           try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(data);ok=true;}}catch{}
           if(!ok&&permitted()){const t=document.createElement("textarea");t.value=data;t.setAttribute("readonly","");dialog.append(t);try{t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=!!document.execCommand("copy");}finally{t.remove();}}
@@ -1896,7 +1896,7 @@
       if(!fields.length){notify("Catálogo de edições indisponível. Atualize os dados.",true);return;}
       const current=u.action_access||{};
       modal("Permissões de edição","Escolha as ações que @"+u.username+" poderá executar. As demais permanecem bloqueadas.",
-        '<div class="va-module-choices">'+fields.map(x=>'<label class="va-module-choice" style="align-items:flex-start"><input type="checkbox" name="'+safe(x.key)+'" '+(current[x.key]===true?"checked":"")+'><span><strong>'+safe(x.key==="reports_export"?"Copiar texto e backup":x.label)+'</strong><small class="va-subtle" style="display:block;margin-top:3px">'+safe(x.module_label)+' · '+safe(x.key==="reports_export"?"WhatsApp e backup do próprio histórico. PDF já incluído no acesso ao módulo.":x.description)+'</small></span></label>').join("")+'</div>',
+        '<div class="va-module-choices">'+fields.map(x=>'<label class="va-module-choice" style="align-items:flex-start"><input type="checkbox" name="'+safe(x.key)+'" '+(current[x.key]===true?"checked":"")+'><span><strong>'+safe(x.key==="reports_export"?"Copiar para WhatsApp":x.key==="reports_restore"?"Backup e restauração do histórico":x.label)+'</strong><small class="va-subtle" style="display:block;margin-top:3px">'+safe(x.module_label)+' · '+safe(x.key==="reports_export"?"Copiar o relatório em texto. PDF já incluído no acesso ao módulo.":x.key==="reports_restore"?"Copiar ou restaurar somente o histórico da própria conta. Não é necessário para baixar PDF nem copiar para WhatsApp.":x.description)+'</small></span></label>').join("")+'</div>',
         f=>call("actions",{id:u.id,actions:Object.fromEntries(fields.map(x=>[x.key,f.has(x.key)]))}));
     } else if (action === "edit") {
       modal("Editar acesso", "Altere o nome e o usuário deste colaborador.",
