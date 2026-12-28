@@ -421,6 +421,9 @@ try{
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
   await page.locator('#vitraKpis [data-section="'+section+'"]').click();
   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
+  assert.equal(await page.locator('#vitraKpis').isVisible(),false,'A grade inicial não deve ocupar o módulo');
+  await page.locator('.vitra-module-return').click();
+  assert.equal(await page.locator('#vitraKpis').isVisible(),true,'Retorno deve restaurar a grade inicial');
  }
  for(const width of [360,412,768,1024,1366,1920]){
   await page.setViewportSize({width,height:900});

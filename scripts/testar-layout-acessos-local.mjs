@@ -47,10 +47,13 @@ try {
   },n);assert.equal(result.visible,n);assert(result.full);
  }
  await page.locator('#vitraKpis').evaluate(e=>e.querySelectorAll('.vitra-kpi').forEach(x=>x.hidden=false));
- // Nos módulos operacionais, a navegação por cartões deve continuar acessível em celular.
+ // Navegação móvel por módulo: grade somente no início, com retorno explícito.
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
    await page.locator('#vitraKpis [data-section="'+section+'"]').click();
    await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
+   assert.equal(await page.locator('#vitraKpis').isVisible(),false,'A grade inicial não deve ocupar o módulo');
+   await page.locator('.vitra-module-return').click();
+   assert.equal(await page.locator('#vitraKpis').isVisible(),true,'Retorno deve restaurar a grade inicial');
  }
  await page.evaluate(()=>showHome());
  await page.locator('.va-account summary').click();
