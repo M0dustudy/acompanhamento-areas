@@ -869,7 +869,11 @@
     const units=(n,contentor)=>n+" "+(contentor?(n===1?"contentor":"contentores"):(n===1?"caixa":"caixas"));
     return sections.map((page,pageIndex)=>{
       const canvas=document.createElement("canvas");canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);const x=canvas.getContext("2d");x.scale(scale,scale);let pdf="";
-      const f=n=>Number(n).toFixed(3),rgb=c=>[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(" "),win=v=>String(v).replace(/[\u2013\u2014]/g,"-").replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/[\\()]/g,"\\$&");
+      const f=n=>Number(n).toFixed(3),rgb=c=>[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(" ");
+      const clean=v=>String(v).replace(/[\r\n\t]+/g," ").replace(/[\u2013\u2014]/g,"-").replace(/[^\x20-\x7e\xa0-\xff]/g,"?");
+      const win=v=>clean(v).replace(/[\\()]/g,ch=>"\\"+ch);
+      const widths=[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,0,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,0,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,761,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]];
+      const pdfWidth=(v,size,bold)=>[...clean(v)].reduce((acc,c)=>acc+widths[bold?1:0][c.charCodeAt(0)],0)*size/1000;
       const rect=(l,t,w,h,fill,radius=0)=>{
         x.fillStyle=fill;x.beginPath();if(radius&&x.roundRect)x.roundRect(l,t,w,h,radius);else x.rect(l,t,w,h);x.fill();
         const y=H-t-h;pdf+=rgb(fill)+' rg ';
@@ -877,9 +881,10 @@
         else pdf+=f(l)+' '+f(y)+' '+f(w)+' '+f(h)+' re f\n';
       };
       const text=(v,l,t,size,color=C.ink,weight=500,align="left",maxWidth)=>{
-        x.fillStyle=color;x.font=weight+" "+size+"px Arial, sans-serif";x.textAlign=align;x.textBaseline="middle";if(maxWidth)x.fillText(String(v),l,t,maxWidth);else x.fillText(String(v),l,t);
-        const width=x.measureText(String(v)).width,drawWidth=maxWidth?Math.min(width,maxWidth):width,tx=l-(align==="right"?drawWidth:align==="center"?drawWidth/2:0),tz=width?100*drawWidth/width:100;
-        pdf+=rgb(color)+' rg BT /'+(weight>=650?'F2':'F1')+' '+f(size)+' Tf '+f(tz)+' Tz '+f(tx)+' '+f(H-t-size*.34)+' Td ('+win(v)+') Tj ET\n';
+        const plain=clean(v),bold=weight>=650,available=Math.max(1,align==="right"?l-margin:align==="center"?2*Math.min(l-margin,W-margin-l):W-margin-l),limit=Math.min(available,maxWidth||available);
+        x.fillStyle=color;x.font=weight+" "+size+"px Arial, sans-serif";x.textAlign=align;x.textBaseline="middle";x.fillText(plain,l,t,limit);
+        const width=pdfWidth(plain,size,bold),drawWidth=Math.min(width,limit),tx=l-(align==="right"?drawWidth:align==="center"?drawWidth/2:0),tz=width?100*drawWidth/width:100;
+        pdf+=rgb(color)+' rg BT /'+(bold?'F2':'F1')+' '+f(size)+' Tf '+f(tz)+' Tz '+f(tx)+' '+f(H-t-size*.34)+' Td ('+win(plain)+') Tj ET\n';
       };
       const rule=(l,t,w)=>rect(l,t,w,1,C.line);
 
@@ -926,7 +931,7 @@
           text(g.label,margin+10,y0+12.5,14,C.dark,700,"left",inner-220);
           text(units(g.rows.length,false),right-112,y0+12.5,11,C.muted,550,"right");
           text("Média "+vfPct(vfAvg(g.rows)),right-10,y0+12.5,14,C.green,750,"right");
-          text("Caixa",cols[0],y0+35,11,C.muted,700);if(g.rows.some(b=>vfSpecific(b,shared)))text("Identificação complementar",cols[1],y0+35,11,C.muted,700);text("Degrana (%)",cols[2],y0+35,11,C.muted,700,"right");
+          text("Caixa",cols[0],y0+35,11,C.muted,700);if(g.rows.some(b=>vfSpecific(b,shared)))text("Identificação complementar",cols[1],y0+35,11,C.muted,700);text("Degrana (%)",cols[2],y0+35,11,C.muted,700,"right",128);
           rule(margin,y0+45,inner);rowNo=0;y+=item.height;continue;
         }
         const b=item.row;

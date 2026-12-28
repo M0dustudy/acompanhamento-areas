@@ -40,7 +40,7 @@ function assemble(fetched){
  }).join("\n");
  html=html.replace(/<head>/i,'<head><base href="'+location.origin+'/"><style>#va-update-data{display:none!important}html{overscroll-behavior-y:contain}</style>');
  if(!html.includes("</body>"))throw Error("Página VITRA incompleta");
- return html.replace(/<\/body>/i,inline+"</body>");
+ return html.replace(/<\/body>/i,()=>inline+"</body>");
 }
 
 const server=createServer((req,res)=>{
