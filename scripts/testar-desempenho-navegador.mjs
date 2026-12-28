@@ -33,8 +33,13 @@ try{
  await tile.waitFor({state:"visible"});assert.equal(await card.count(),0,"Painel fechado na entrada");
  for(const width of [320,360,390,412,768,1024,1366,1920]){
   await p.setViewportSize({width,height:900});await p.waitForTimeout(60);
-  const g=await tile.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect(),t=el.querySelector(".vip-kpi-label").getBoundingClientRect();return {full:Math.abs(a.width-b.width)<2,center:Math.abs(a.x+a.width/2-t.x-t.width/2)<2,height:a.height,overflow:el.scrollWidth>el.clientWidth+2}});
-  assert(g.full&&g.center&&g.height>=44&&g.height<=80&&!g.overflow,"Botão de entrada "+width+" "+JSON.stringify(g));
+  const g=await tile.evaluate(el=>{
+   const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect(),t=el.querySelector(".vip-kpi-label").getBoundingClientRect(),i=el.querySelector(".kpi-icon").getBoundingClientRect();
+   const cards=[...el.parentElement.querySelectorAll(".vitra-kpi:not([hidden])")].filter(x=>getComputedStyle(x).display!=="none").map(x=>x.getBoundingClientRect());
+   const row=cards.filter(x=>Math.abs(x.top-a.top)<1),left=Math.min(...row.map(x=>x.left)),right=Math.max(...row.map(x=>x.right));
+   return {equal:cards.every(x=>Math.abs(x.width-a.width)<2&&Math.abs(x.height-a.height)<2),center:Math.abs((left+right)/2-(b.left+b.width/2))<3,cols:row.length,height:a.height,labelOverlap:t.left<i.right-1,overflow:el.scrollWidth>el.clientWidth+2||el.querySelector(".vip-kpi-label").scrollWidth>el.querySelector(".vip-kpi-label").clientWidth+2};
+  });
+  assert(g.equal&&g.center&&g.cols<=(width<=900?2:3)&&g.height>=44&&g.height<=130&&!g.labelOverlap&&!g.overflow,"Cartão de entrada responsivo "+width+" "+JSON.stringify(g));
  }
  await p.setViewportSize({width:360,height:900});const tileShot=await tile.screenshot({type:"jpeg",quality:78});console.log("VIP_TILE_360 "+tileShot.toString("base64"));await tile.click();await card.waitFor({state:"visible"});assert.equal(await p.locator("#vitraKpis").isVisible(),false);await card.locator("[data-perf-period=day]").click();await card.locator("input[type=date]").fill("2026-12-18");assert.equal(await card.locator("[data-vip-total]").innerText(),"33");
  assert.equal(await card.locator("[data-vip-rate]").innerText(),"2,58");assert.equal(await card.locator("[data-vip-daily]").innerText(),"33");assert.equal(await card.locator(".vip-foot").count(),0);
