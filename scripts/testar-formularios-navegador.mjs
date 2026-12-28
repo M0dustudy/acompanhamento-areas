@@ -15,7 +15,7 @@ async function setup(p,width=390,touch=true,sw='block'){
  const page=await c.newPage();await page.goto(origin);await page.locator('#va-user').fill(p.username);await page.locator('#va-password').fill('teste');await page.locator('#va-submit').click();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));return {c,page};
 }
 async function open(page,mode){
- assert.equal(await page.locator('#va-mobile-forms').count(),0);await page.locator('.vf-report-kpi').click();const d=page.locator('.vf-dialog');await d.waitFor();if(mode)await d.locator('[data-open-mode='+mode+']').click();return d;
+ assert.equal(await page.locator('#va-mobile-forms').count(),0);await page.locator('.vf-report-kpi').click();const d=page.locator('.vf-dialog');await d.waitFor();assert(await d.evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left)<2&&Math.abs(r.top)<2&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-(visualViewport?.height||innerHeight))<2;}),'Relatórios devem ocupar a tela inteira');if(mode)await d.locator('[data-open-mode='+mode+']').click();return d;
 }
 async function pick(d,type,values){
  await d.locator('[data-pick='+type+']').click();

@@ -168,3 +168,5 @@ Todo bloco novo deve nascer acessível exclusivamente pela conta titular, aparec
 ## Identidade visual permanente — confirmação de 28/12/2026
 - Preservar o fundo verde-sálvia ilustrado com cachos de uva e linhas diagonais nas telas de desktop e Android, inclusive Início e ferramentas abertas. Não substituir por branco ou cor plana durante mudanças de layout. Cabeçalho fotográfico e superfícies de leitura permanecem distintos; o fundo aparece nas margens e espaços entre cartões.
 - Manter a distribuição e navegação aprovadas do Início móvel; o desktop usa a largura disponível, rótulos e indicadores legíveis, e acabamento coerente. Testes devem verificar o fundo efetivamente calculado no navegador e que a superfície principal não oculta as ilustrações.
+
+- Estação responsiva: validar PC em alturas úteis menores (600–720 px), Android em retrato e paisagem (600–900 px de largura), mantendo a identidade de videiras e a grade automática por concessão. Relatórios devem ocupar toda a tela em todos os formatos, sem janela pequena sobreposta ao painel. Preservar histórico, permissões, PDF, navegação de retorno e offline.
