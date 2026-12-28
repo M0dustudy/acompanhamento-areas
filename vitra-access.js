@@ -988,7 +988,9 @@
     const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Relatórios VITRA");
     document.body.append(dialog);dialog.showModal();
     const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
-    const actionAllowed=key=>permitted()&&vfActionAllowed(key);
+    // PDF é parte da consulta: usa a autorização de visualização verificada no servidor.
+    // Edição, cópia de texto/backup e restauração continuam independentes.
+    const actionAllowed=key=>permitted()&&(key==="view"||vfActionAllowed(key));
     let actionBusy=false;
     const denyAction=()=>{notice="Ação não autorizada ou não foi possível verificar a permissão. Atualize a conexão e tente novamente.";const n=q(".vf-notice",dialog);if(n)n.textContent=notice;return false;};
     const verifyAction=async key=>actionAllowed(key)&&await vfVerify(owner,key)&&permitted()||denyAction();
@@ -1081,7 +1083,8 @@
       q(".vf-body",dialog).scrollTop=scroll;viewport();if(step===2)live();
       for(const [selector,key] of [
         ['[data-open-mode],[data-act="new"],[data-act="next"]','reports_write'],
-        ['[data-act="pdf"],[data-act="pdf-picker"],[data-act="copy"],[data-act="backup-copy"],.vf-pdf-link','reports_export'],
+        ['[data-act="pdf"],[data-act="pdf-picker"],.vf-pdf-link','view'],
+        ['[data-act="copy"],[data-act="backup-copy"]','reports_export'],
         ['[data-act="backup-restore"],[data-backup-input]','reports_restore']]){
         dialog.querySelectorAll(selector).forEach(el=>{if(!actionAllowed(key)){el.hidden=true;el.style.setProperty("display","none","important");if("disabled" in el)el.disabled=true;}});
       }
@@ -1146,7 +1149,7 @@
         if(!ok&&permitted()){const t=document.createElement("textarea");t.value=v;t.setAttribute("readonly","");t.style.cssText="position:absolute;left:0;top:0;opacity:0;width:1px;height:1px";dialog.append(t);try{t.focus();t.select();t.setSelectionRange(0,t.value.length);ok=!!document.execCommand("copy");}catch{}finally{t.remove();}}
         if(!permitted())return;exported=ok||exported;notice=ok?"Relatório copiado. Cole na conversa do WhatsApp.":"Não foi possível copiar automaticamente. Selecione o texto na prévia.";render();if(!ok){const preview=q(".vf-whatsapp-preview",dialog);preview.open=true;preview.scrollIntoView({block:"nearest"});const manual=q(".vf-copy-source",dialog);manual.hidden=false;manual.focus();manual.select();manual.setSelectionRange(0,manual.value.length);}return;
       }
-      if(act==="pdf"||act==="pdf-picker"){if(!await verifyAction("reports_export"))return;
+      if(act==="pdf"||act==="pdf-picker"){if(!await verifyAction("view"))return;
         const pick=act==="pdf-picker",status=m=>{notice=m;const n=q(".vf-notice",dialog);if(n)n.textContent=m;};
         const controls=[...dialog.querySelectorAll('[data-act="pdf"],[data-act="pdf-picker"]')];
         controls.forEach(x=>x.disabled=true);
@@ -1169,7 +1172,7 @@
           const nativeSave=host?.hasPdfChannel?.()&&typeof host.savePdf==="function"?args=>host.savePdf(args,pick):fallback;
           if(nativeSave){
             status(pick?"Escolha a pasta e confirme o salvamento.":"Gravando PDF em Downloads/VITRA…");
-            const bytes=new Uint8Array(await blob.arrayBuffer());if(!permitted()||!actionAllowed("reports_export"))return;if(bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70||bytes[4]!==45)throw Error("PDF inválido.");
+            const bytes=new Uint8Array(await blob.arrayBuffer());if(!actionAllowed("view"))return;if(bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70||bytes[4]!==45)throw Error("PDF inválido.");
             let bin="";for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
             let timer;let result;
             try{result=await Promise.race([Promise.resolve(nativeSave({filename,base64:btoa(bin)})),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("O Android não respondeu ao pedido.")),pick?180000:22000);})]);}
@@ -1886,14 +1889,14 @@
       const fields=moduleCatalog.length?moduleCatalog.filter(x=>typeof x.key==="string"&&/^[a-z][a-z0-9_]{1,63}$/.test(x.key)&&typeof x.label==="string").map(x=>[x.key,x.label]):[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"],["performance","Índices de desempenho"]];
       const current=u.module_access||{};
       modal("Permissões de visualização","Escolha os módulos que @"+u.username+" poderá abrir.",
-        '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+safe(label)+'</label>').join("")+'</div>',
+        '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+safe(key==="reports"?label+" (consulta e PDF)":label)+'</label>').join("")+'</div>',
         f=>call("modules",{id:u.id,modules:Object.fromEntries(fields.map(([key])=>[key,f.has(key)]))}));
     } else if (action === "actions") {
       const fields=actionCatalog.filter(x=>typeof x.key==="string"&&/^[a-z][a-z0-9_]{2,63}$/.test(x.key));
       if(!fields.length){notify("Catálogo de edições indisponível. Atualize os dados.",true);return;}
       const current=u.action_access||{};
       modal("Permissões de edição","Escolha as ações que @"+u.username+" poderá executar. As demais permanecem bloqueadas.",
-        '<div class="va-module-choices">'+fields.map(x=>'<label class="va-module-choice" style="align-items:flex-start"><input type="checkbox" name="'+safe(x.key)+'" '+(current[x.key]===true?"checked":"")+'><span><strong>'+safe(x.label)+'</strong><small class="va-subtle" style="display:block;margin-top:3px">'+safe(x.module_label)+' · '+safe(x.description)+'</small></span></label>').join("")+'</div>',
+        '<div class="va-module-choices">'+fields.map(x=>'<label class="va-module-choice" style="align-items:flex-start"><input type="checkbox" name="'+safe(x.key)+'" '+(current[x.key]===true?"checked":"")+'><span><strong>'+safe(x.key==="reports_export"?"Copiar texto e backup":x.label)+'</strong><small class="va-subtle" style="display:block;margin-top:3px">'+safe(x.module_label)+' · '+safe(x.key==="reports_export"?"WhatsApp e backup do próprio histórico. PDF já incluído no acesso ao módulo.":x.description)+'</small></span></label>').join("")+'</div>',
         f=>call("actions",{id:u.id,actions:Object.fromEntries(fields.map(x=>[x.key,f.has(x.key)]))}));
     } else if (action === "edit") {
       modal("Editar acesso", "Altere o nome e o usuário deste colaborador.",
