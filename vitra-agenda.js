@@ -37,7 +37,7 @@
  function minimal(data){
   const {id,first_week,last_harvest,area_count}=data.calendar;
   return {
-   calendar:{id,first_week,last_harvest,area_count}, current_week:data.current_week,
+   calendar:{id,first_week,last_harvest,area_count}, current_week:data.current_week,can_copy:data.can_copy===true,
    cycles:data.cycles.map(({id,calendar_id,area,variety,pruning_date,harvest_date,cycle_days})=>({id,calendar_id,area,variety,pruning_date,harvest_date,cycle_days})),
    checks:data.checks.map(({cycle_id,stage,completed})=>({cycle_id,stage,completed}))
   };
@@ -72,7 +72,7 @@
    const {at,data}=JSON.parse(new TextDecoder().decode(body));
    const age=Date.now()-at;
    if(!Number.isFinite(age)||age<0||age>=ttl)return null;
-   return {...minimal(validate(data)),current_week:mondayHere(),saved_at:at,can_edit:false,can_manage_copy:false,can_copy:false};
+   return {...minimal(validate(data)),current_week:mondayHere(),saved_at:at,can_edit:false,can_manage_copy:false,can_copy:data.can_copy===true};
   }
  };
  let disposer=null;

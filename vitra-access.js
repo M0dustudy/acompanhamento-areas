@@ -37,7 +37,7 @@
  function minimal(data){
   const {id,first_week,last_harvest,area_count}=data.calendar;
   return {
-   calendar:{id,first_week,last_harvest,area_count}, current_week:data.current_week,
+   calendar:{id,first_week,last_harvest,area_count}, current_week:data.current_week,can_copy:data.can_copy===true,
    cycles:data.cycles.map(({id,calendar_id,area,variety,pruning_date,harvest_date,cycle_days})=>({id,calendar_id,area,variety,pruning_date,harvest_date,cycle_days})),
    checks:data.checks.map(({cycle_id,stage,completed})=>({cycle_id,stage,completed}))
   };
@@ -72,7 +72,7 @@
    const {at,data}=JSON.parse(new TextDecoder().decode(body));
    const age=Date.now()-at;
    if(!Number.isFinite(age)||age<0||age>=ttl)return null;
-   return {...minimal(validate(data)),current_week:mondayHere(),saved_at:at,can_edit:false,can_manage_copy:false,can_copy:false};
+   return {...minimal(validate(data)),current_week:mondayHere(),saved_at:at,can_edit:false,can_manage_copy:false,can_copy:data.can_copy===true};
   }
  };
  let disposer=null;
@@ -221,6 +221,7 @@
   };
   const calendar=window.VITRA_AGENDA;
   const grantFor=p=>p?.enabled===true&&(p.role==="master"||p.module_access?.agenda===true);
+  const labelGrant=p=>p?.enabled===true&&(p.role==="master"||p.module_access?.labels===true);
   const sameAccount=(p,q)=>!!p?.username&&p.username===q?.username&&(p.id||null)===(q.id||null);
   let generation=0, listPending=null, lastList=null, lastSync=0;
   function resetAgenda(){
@@ -244,8 +245,9 @@
     const old=offlineGrant(),same=sameAccount(p,old?.profile);
     if(!same||(!grantFor(p)&&old?.agendaKey))forgetOffline();
     try{
-      const {id,username,display_name,role,module_access}=p;
-      const g={profile:{id,username,display_name,role,module_access:module_access||{},enabled:true},verifiedAt:Date.now()};
+      const {id,username,display_name,role,module_access,action_access}=p;
+      const g={profile:{id,username,display_name,role,module_access:module_access||{},action_access:Object.fromEntries(Object.entries(action_access||{}).filter(([k,v])=>["reports_write","reports_export","reports_restore"].includes(k)&&v===true)),enabled:true},verifiedAt:Date.now()};
+      if(labelGrant(p))g.labelKey=(same&&labelGrant(old.profile)&&old.labelKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       if(grantFor(p))g.agendaKey=(same&&grantFor(old.profile)&&old.agendaKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       localStorage.setItem(OFFLINE_KEY,JSON.stringify(g));
     }catch{forgetOffline()}
@@ -255,7 +257,7 @@
     if(!profile||me&&!sameAccount(profile,me))return false;
     if(offlineMode&&me)return true;
     me=profile;offlineMode=true;
-    if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module"))window.showHome?.();
+    if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module,#panel .vl2"))window.showHome?.();
     unlock();return true;
   }
   function lockLocal(message){offlineMode=false;session=null;me=null;remember();forgetOffline();window.VITRA_IS_MASTER=false;window.dispatchEvent(new Event("vitra:logout"));removeManagement();window.showHome?.();loginPage(message)}
@@ -401,7 +403,7 @@
     let saved;
     try{saved=await calendar.cache.read(key,OFFLINE_TTL)}catch{}
     if(!saved||key!==localKey()||!canAgenda())throw Error("Calendário sem cópia válida neste dispositivo. Conecte-se para sincronizar.");
-    return {...saved,can_copy:me.role==="master"};
+    return {...saved,can_copy:me.role==="master"||saved.can_copy===true};
   }
   async function sendAgenda(payload,owner){
     if(!canAgenda()||offlineMode||!navigator.onLine)throw serviceError("Conecte-se para sincronizar o calendário.",503);
@@ -473,7 +475,7 @@
     window.markMain?.("agenda");
     const host=q("#panel");if(!host)return;
     window.VITRA_AGENDA.mount({host,api:agendaRequest,canAccess:canAgenda,canAction:key=>window.VITRA_ACTION_ALLOWED?.(key)===true,back:()=>window.showHome?.()});
-    if(window.innerWidth<=900)host.scrollIntoView({block:"start",behavior:"smooth"});
+    window.scrollTo?.(0,0);
   }
   function agendaNavigation(){
     if(!canAgenda()||!window.VITRA_AGENDA)return;
@@ -653,7 +655,7 @@
     if(!sameAccount(me,owner)||!canPerformance())return;
     window.showHome?.();window.markMain?.("performance");
     const host=q("#panel");if(!host)return;host.innerHTML="";performanceBlock(host);
-    if(window.innerWidth<=900)host.scrollIntoView({block:"start",behavior:"smooth"});
+    window.scrollTo?.(0,0);
   }
   function openPerformance(){
     if(!canPerformance())return;
@@ -708,7 +710,7 @@
       q("#va-user").value = username;
     } finally { working = false; }
   }
-  function removeManagement() {
+  function removeManagement(preserveReports=false) {
     q("#cards .va-admin-nav")?.remove();
     q("#cards .vl-nav")?.remove();
     q("#cards .vag-nav")?.remove();
@@ -721,7 +723,7 @@
     stopLabelCamera();
     revokeLabelPhoto();
     q(".va-account")?.remove();
-    q("#va-management-modal")?.remove();
+    const modal=q("#va-management-modal");if(!preserveReports||!modal?.classList.contains("vf-dialog"))modal?.remove();
   }
   // A single brand and account menu, reparented at the desktop breakpoint.
   const desktopLayout=window.matchMedia("(min-width:901px)");
@@ -745,7 +747,26 @@
   const vfOwner=p=>p?.role==="master"&&p.username==="carlos.chagas";
   const vfGrant=p=>p?.enabled===true&&(vfOwner(p)||p.role==="member"&&p.module_access?.reports===true);
   const vfAction=(key,p=me)=>vfGrant(p)&&(vfOwner(p)||p.action_access?.[key]===true);
-  const vfAllowed=()=>!offlineMode&&!!session?.access_token&&vfGrant(me)&&navigator.onLine;
+  const vfLocal=()=>offlineMode||!navigator.onLine;
+  const vfAllowed=()=>vfGrant(me)&&(vfLocal()?sameAccount(me,offlineProfile())&&vfGrant(offlineProfile()):!!session?.access_token);
+  const vfActionAllowed=key=>vfAllowed()&&vfAction(key,vfLocal()?offlineProfile():me);
+  async function vfVerify(owner,key){
+    const locallyAllowed=()=>sameAccount(owner,me)&&vfAllowed()&&(key==="view"||vfActionAllowed(key));
+    if(!locallyAllowed())return false;
+    if(vfLocal())return true;
+    try{
+      const info=await call("reports_permission",{operation:key});
+      return locallyAllowed()&&sameAccount(owner,info.profile)&&vfGrant(info.profile)&&(key==="view"||vfAction(key,info.profile));
+    }catch(err){
+      if(temporaryFailure(err)&&sameAccount(owner,me)&&enterOffline())return locallyAllowed();
+      if((err.status===401||err.status===403)&&sameAccount(owner,me)){
+        if(err.status===401){lockLocal("Sessão encerrada. Entre novamente.");return false;}
+        const g=offlineGrant();if(g&&sameAccount(g.profile,owner)){if(vfOwner(owner)){forgetOffline();await checkSession();return false;}if(key==="view")g.profile.module_access.reports=false;else delete g.profile.action_access?.[key];try{localStorage.setItem(OFFLINE_KEY,JSON.stringify(g));}catch{forgetOffline()}}
+        await checkSession();
+      }
+      return false;
+    }
+  }
   function reportsNavigation(){
     if(!vfAllowed())return;
     const icon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h6"/></svg>';
@@ -955,25 +976,25 @@
   async function openFormsPilot(){
     if(!vfAllowed()||q("#va-management-modal"))return;
     const owner=me;
-    try{const info=await call("reports_permission",{operation:"view"});if(!vfAllowed()||!sameAccount(owner,me)||!sameAccount(owner,info.profile)||!vfGrant(info.profile))return;}catch{return;}
+    if(!await vfVerify(owner,"view"))return;
     if(q("#va-management-modal"))return;
     const fresh=mode=>({date:vfDate(),mode,area:"",variety:"",pack:"",cls:"",selectedClasses:[],selectedLines:[],lines:mode==="contentor"?[{line:1,count:1,boxes:[]}]:[]});
     let d=fresh("box"),step=0,notice="",url=null,filename="",closed=false,exported=false,draftId=null,viewing=null,historySelected=[],picker=null,pickValues=[];
     const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Relatórios VITRA");
     document.body.append(dialog);dialog.showModal();
     const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
-    const actionAllowed=key=>permitted()&&vfAction(key);
+    const actionAllowed=key=>permitted()&&vfActionAllowed(key);
     let actionBusy=false;
     const denyAction=()=>{notice="Ação não autorizada ou não foi possível verificar a permissão. Atualize a conexão e tente novamente.";const n=q(".vf-notice",dialog);if(n)n.textContent=notice;return false;};
-    const verifyAction=async key=>{if(!actionAllowed(key))return denyAction();try{const info=await call("reports_permission",{operation:key});return permitted()&&sameAccount(owner,info.profile)&&vfAction(key,info.profile)||denyAction();}catch{return denyAction();}};
-    const authChanged=()=>{if(!permitted()||([1,2,5].includes(step)&&!actionAllowed("reports_write")))close();else render();};
+    const verifyAction=async key=>actionAllowed(key)&&await vfVerify(owner,key)&&permitted()||denyAction();
+    const authChanged=()=>{if(!permitted()||([1,2,5].includes(step)&&!actionAllowed("reports_write")))close();else {if(!actionBusy)render();}};
     const report=()=>viewing?.report||vfReport(d);
     const resetPdf=()=>{if(url){const old=url;setTimeout(()=>URL.revokeObjectURL(old),60000);}url=null;filename="";};
     const saveCurrent=async()=>{if(viewing||!await verifyAction("reports_write"))return false;try{draftId ||= vfHistoryId();vfHistorySave(owner,draftId,d,report());exported=true;notice="Avaliação salva no histórico deste aparelho.";return true;}catch{notice="Não foi possível salvar no histórico. Baixe o PDF ou copie o texto antes de sair.";return false;}};
     let fullHeight=Math.max(window.innerHeight,window.visualViewport?.height||0);
     const viewport=()=>{if(closed)return;const height=window.visualViewport?.height||window.innerHeight;const editing=dialog.contains(document.activeElement)&&document.activeElement.matches("input:not([readonly]):not([type=checkbox])");if(!editing)fullHeight=Math.max(window.innerHeight,height,fullHeight);const keyboard=editing&&fullHeight-height>120;dialog.classList.toggle("vf-keyboard",keyboard);dialog.style.setProperty("--vf-height",height+"px");if(keyboard)document.activeElement.scrollIntoView({block:"nearest",inline:"nearest"});};
-    function close(){if(closed)return;closed=true;resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:authenticated",authChanged);window.removeEventListener("vitra:logout",close);window.removeEventListener("offline",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
-    window.addEventListener("vitra:authenticated",authChanged);window.addEventListener("vitra:logout",close);window.addEventListener("offline",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
+    function close(){if(closed)return;closed=true;resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:authenticated",authChanged);window.removeEventListener("vitra:logout",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
+    window.addEventListener("vitra:authenticated",authChanged);window.addEventListener("vitra:logout",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
     const hasMeasurement=b=>[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!=="");
     const hasValues=()=>d.lines.some(l=>l.boxes?.some(hasMeasurement));
     const askClose=()=>{if(!hasValues()||exported||confirm("Descartar esta avaliação ainda não salva?"))close();};
@@ -1051,7 +1072,7 @@
         footer='<button class="vf-primary" data-act="pdf" type="button">'+icon("file")+'Baixar PDF</button>'+((window.parent?.VitraNative||window.Capacitor?.isNativePlatform?.())?'<button class="vf-secondary" data-act="pdf-picker" type="button">Salvar em…</button>':'')+(url?'<a class="vf-pdf-link" href="'+safe(url)+'" download="'+safe(filename)+'">Toque aqui para baixar o arquivo PDF</a>':'')+'<div class="vf-actions"><button class="vf-secondary" data-act="copy" type="button">'+icon("copy")+'Copiar para WhatsApp</button><button class="vf-secondary" data-act="history" type="button">Histórico</button></div><button class="vf-new" data-act="new" type="button">Nova avaliação</button>';
       }
       dialog.dataset.step=String(step);
-      dialog.innerHTML=header+'<div class="vf-body">'+body+'</div><div class="vf-footer"><div class="vf-notice" role="status">'+safe(notice)+'</div>'+footer+'</div>';
+      dialog.innerHTML=header+'<div class="vf-body">'+body+'</div><div class="vf-footer"><div class="vf-notice" role="status">'+safe(notice||(vfLocal()?"Modo offline · dados salvos neste aparelho.":""))+'</div>'+footer+'</div>';
       q(".vf-body",dialog).scrollTop=scroll;viewport();if(step===2)live();
       for(const [selector,key] of [
         ['[data-open-mode],[data-act="new"],[data-act="next"]','reports_write'],
@@ -1174,7 +1195,7 @@
   function unlock() {
     root.innerHTML = "";
     document.documentElement.classList.remove("va-locked");
-    removeManagement();
+    removeManagement(true);
 
     if (!offlineMode && me?.role === "master") {
       const nav = document.createElement("div");
@@ -1189,7 +1210,7 @@
       nav.classList.toggle("active", !!q(".vitra-shell.va-admin-view"));
       q("#cards")?.appendChild(nav);
     }
-    if (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)) {
+    if (labelAllowed()) {
       const navLabels = document.createElement("div");
       navLabels.className = "card vl-nav";
       navLabels.dataset.main = "labels";
@@ -1222,7 +1243,7 @@
       '<svg class="va-account-chevron" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>' +
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
-      (!offlineMode && (me?.role==="master"||me?.module_access?.labels===true)?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      (labelAllowed()?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -1240,7 +1261,7 @@
       account.open = false;
       openLabelReview();
     });
-    if (me?.role !== "master" && q("#panel .vl-module") && typeof window.showHome === "function") window.showHome();
+    if (!labelAllowed() && q("#panel .vl-module,#panel .vl2") && typeof window.showHome === "function") window.showHome();
     window.VITRA_ACTION_ALLOWED = key => !offlineMode && !!me && (me.role==="master"||me.action_access?.[key]===true);
     window.VITRA_MODULE_ALLOWED = key => key==="agenda"?canAgenda():key==="performance"?canPerformance():key==="reports"?vfAllowed():!!me&&(me.role==="master"||(["field","harvest","paused","finished","reception","titulation","stock"].includes(key)?me.module_access?.[key]!==false:me.module_access?.[key]===true));
     document.documentElement.classList.toggle("va-no-titulation",!window.VITRA_MODULE_ALLOWED("titulation"));
@@ -1249,7 +1270,7 @@
     document.documentElement.classList.toggle("vitra-offline-mode",offlineMode);
     if(offlineMode){const note=document.createElement("div");note.setAttribute("role","status");note.style.cssText="font-size:12px;padding:6px 10px;color:inherit";note.textContent=navigator.onLine?"Consulta local · sincronização pendente":"Sem internet · consulta local disponível";q(".va-account-options",account)?.prepend(note);if(!session?.access_token){const b=document.createElement("button");b.type="button";b.textContent="Reconectar conta";b.addEventListener("click",()=>{if(navigator.onLine)loginPage("Entre para sincronizar novamente.");});q(".va-account-options",account)?.prepend(b);}}
     window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:offlineMode?"member":me?.role||"member",offline:offlineMode}}));
-    prepareCalendar();
+    prepareCalendar();prepareLabels();
   }
   const moduleKeys={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished","external-reception":"reception",stock:"stock",recep:"reception",titul:"titulation",estoque:"stock"};
   function applyModuleVisibility(){
@@ -1292,9 +1313,9 @@
         const keepAgenda=sameAccount(me,info.profile)&&grantFor(info.profile);
         const keepPerformance=sameAccount(me,info.profile)&&perfGrant(info.profile);
         me = info.profile; offlineMode=false;
-        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module")||(!keepAgenda&&q("#panel .vag-module"))||(!keepPerformance&&q("#panel .vip-card")))window.showHome?.();
+        if(q(".vitra-shell.va-admin-view")||q("#panel .vl-module,#panel .vl2")||(!keepAgenda&&q("#panel .vag-module"))||(!keepPerformance&&q("#panel .vip-card")))window.showHome?.();
         unlock();
-      }else if(Date.now()-lastSync>120000)prepareCalendar();
+      }else {if(Date.now()-lastSync>120000)prepareCalendar();prepareLabels();}
     } catch (err) {
       if(working||!session)return;
       if (temporaryFailure(err) && enterOffline()) return;
@@ -1499,15 +1520,17 @@
     return {fields,checklist:result,review_status:result.some(x=>x[0]==="atencao")?"atencao":"pendente"};
   }
   function labelRender(){
-    const p=q("#panel");if(!p||(me?.role!=="master"&&me?.module_access?.labels!==true))return;
+    const p=q("#panel");if(!p||!labelAllowed())return;
     if(typeof window.VITRA_LABEL_SMART?.mount!=="function"){
       p.innerHTML='<section class="va-error" role="alert">O leitor de etiquetas não foi carregado. Atualize a página para tentar novamente.</section>';return;
     }
+    const owner=me;
     window.VITRA_LABEL_SMART.mount({
-      canAccess:()=>(me?.role==="master"||me?.module_access?.labels===true)&&!!session?.access_token,
-      isMaster:()=>me?.role==="master",
+      canAccess:()=>sameAccount(owner,me)&&labelAllowed(),
+      isOffline:()=>offlineMode||!navigator.onLine,
+      isMaster:()=>!offlineMode&&navigator.onLine&&me?.role==="master",
       canAction:key=>window.VITRA_ACTION_ALLOWED?.(key)===true,
-      api:labelApi,stamp,
+      api:(action,payload)=>{if(!sameAccount(owner,me))throw Error("Conta alterada.");return labelApi(action,payload)},stamp,
       back:()=>{if(typeof window.showHome==="function")window.showHome();}
     });
     return;
@@ -1542,17 +1565,65 @@
     q("#vl-save").addEventListener("click",labelSave);
     labelCheck();labelHistory();
   }
+  const labelLocal=()=>offlineMode||!navigator.onLine;
+  const labelAllowed=()=>labelGrant(me)&&(labelLocal()?sameAccount(me,offlineProfile())&&labelGrant(offlineProfile()):!!session?.access_token);
+  const labelKey=()=>{const g=offlineGrant();return sameAccount(me,g?.profile)&&labelGrant(g.profile)&&labelGrant(me)?g.labelKey:null;};
+  const labelCachedActions=new Set(["patterns","references","notebook_references","history","detail"]);
+  let labelWarm=null,labelWarmAt=0,labelWarmKey=null;
+  async function labelStore(mode,fn){
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("vitra-label-offline-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("reads");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    try{return await new Promise((resolve,reject)=>{const tx=db.transaction("reads",mode);tx.onabort=()=>reject(tx.error||Error("Cache indisponível"));const req=fn(tx.objectStore("reads"));tx.oncomplete=()=>resolve(req?.result);});}finally{db.close();}
+  }
+  const labelCrypto=k=>crypto.subtle.importKey("raw",Uint8Array.from(atob(k),c=>c.charCodeAt(0)),"AES-GCM",false,["encrypt","decrypt"]);
+  const labelSlot=async(key,action,payload)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)))).map(x=>x.toString(16).padStart(2,"0")).join("")+":"+action+(action==="detail"?":"+String(payload?.id||""):"");
+  async function labelCached(key,action,payload){
+    if(!key||!labelCachedActions.has(action))throw Error("Esta operação precisa de conexão.");
+    const slot=await labelSlot(key,action,payload);const row=await labelStore("readonly",st=>st.get(slot));
+    if(!row)throw Error("Ainda não há uma cópia local desta informação.");
+    const bytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:row.iv},await labelCrypto(key),row.cipher);
+    const {at,data}=JSON.parse(new TextDecoder().decode(bytes));
+    if(Date.now()-at<0||Date.now()-at>=OFFLINE_TTL||key!==labelKey()||!labelAllowed())throw Error("Cópia local indisponível.");
+    return {...data,offline:true,saved_at:at};
+  }
+  async function labelKeep(key,action,payload,data){
+    if(!key||!labelCachedActions.has(action)||(action==="detail"?!data?.review:!Array.isArray(data?.rows)))return;
+    const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},await labelCrypto(key),new TextEncoder().encode(JSON.stringify({at:Date.now(),data})));
+    if(key!==labelKey()||!labelAllowed())return;
+    const slot=await labelSlot(key,action,payload);await labelStore("readwrite",st=>{if(key!==labelKey())throw Error("Conta alterada");return st.put({iv,cipher},slot);});
+  }
+  async function prepareLabels(){
+    const key=labelKey();
+    if(!key||labelLocal()||!labelAllowed()||labelWarm||(key===labelWarmKey&&Date.now()-labelWarmAt<300000))return;
+    const owner=me;labelWarmKey=key;labelWarmAt=Date.now();
+    labelWarm=Promise.allSettled(["patterns","references","notebook_references","history"].map(action=>labelApi(action))).finally(()=>{labelWarm=null;});
+    await labelWarm;
+    if(sameAccount(owner,me)&&labelKey()!==key)labelWarmAt=0;
+  }
   async function labelApi(action,payload={}){
-    if(me?.role!=="master"&&me?.module_access?.labels!==true)throw Error("Acesso restrito");
-    await freshSession();
+    if(!labelAllowed())throw Error("Acesso restrito");
+    const key=labelKey(),owner=me,read=labelCachedActions.has(action);
+    if(labelLocal())return labelCached(key,action,payload);
     const isUpload=action==="save";
     if((isUpload&&!window.VITRA_ACTION_ALLOWED?.("label_save"))||(["hide","restore","archived"].includes(action)&&!window.VITRA_ACTION_ALLOWED?.("label_archive")))throw Error("Sem permissão para executar esta ação.");
-    const response=await fetch(settings.url+"/functions/v1/vitra-etiquetas",{
-      method:"POST",headers:{apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token,...(!isUpload?{"Content-Type":"application/json"}:{})},
-      body:isUpload?payload:JSON.stringify({action,...payload}),cache:"no-store"
-    });
-    if(!response.ok){let x={};try{x=await response.json();}catch{}throw Error(x.message||"Não foi possível processar a conferência.");}
-    return response.json();
+    try{
+      await freshSession();if(!sameAccount(owner,me)||!labelAllowed()||labelLocal())throw serviceError("Conecte-se novamente.",503);
+      const response=await timedFetch(settings.url+"/functions/v1/vitra-etiquetas",{
+        method:"POST",headers:{apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token,...(!isUpload?{"Content-Type":"application/json"}:{})},
+        body:isUpload?payload:JSON.stringify({action,...payload}),cache:"no-store"
+      });
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data||data.ok===false)throw serviceError(data?.message||"Não foi possível processar a conferência.",response.ok?503:response.status);
+      if(!sameAccount(owner,me)||!labelAllowed())throw Error("Conta alterada.");
+      if(read)await labelKeep(key,action,payload,data).catch(()=>{});
+      if(!sameAccount(owner,me)||!labelAllowed())throw Error("Conta alterada.");
+      return data;
+    }catch(e){
+      if(read&&(e.status===401||e.status===403)&&sameAccount(owner,me)){
+        const g=offlineGrant();if(g&&sameAccount(g.profile,owner)){delete g.labelKey;if(g.profile.role!=="master")g.profile.module_access.labels=false;try{localStorage.setItem(OFFLINE_KEY,JSON.stringify(g))}catch{forgetOffline()}}
+      }
+      if(read&&temporaryFailure(e)&&sameAccount(owner,me)&&labelAllowed())return labelCached(key,action,payload);
+      throw e;
+    }
   }
   async function labelHistory(){
     try{
@@ -1582,16 +1653,17 @@
     finally{if(btn.isConnected)btn.disabled=false;}
   }
   async function openLabelReview(){
-    if(offlineMode||!navigator.onLine||(me?.role!=="master"&&me?.module_access?.labels!==true))return;
+    if(!labelAllowed())return;
     const requestId=++labelRequestId;
     q(".va-account")?.removeAttribute("open");
     if(typeof window.markMain==="function")window.markMain("labels");
     q("#panel").innerHTML='<div class="vl-loading">Verificando acesso ao módulo de etiquetas…</div>';
+    if(labelLocal()){labelRender();return;}
     try{
       const info=await call("me");
       if(info.profile?.enabled!==true||(info.profile.role!=="master"&&info.profile.module_access?.labels!==true))throw Error("Sem permissão para verificar etiquetas.");
       await labelApi("history");
-      if(requestId!==labelRequestId||(me?.role!=="master"&&me?.module_access?.labels!==true))return;
+      if(requestId!==labelRequestId||!labelAllowed())return;
       labelRender();
       if(window.innerWidth<=900)q(".vitra-main")?.scrollIntoView({block:"start"});
     }catch(e){if(requestId===labelRequestId)q("#panel").innerHTML='<div class="va-error" role="alert">'+safe(e.message||"Acesso não autorizado")+'</div>';}
@@ -1870,7 +1942,7 @@
   window.addEventListener("storage",event=>{
     if(event.key===OFFLINE_KEY&&me&&!working){
       const other=offlineProfile();
-      if(!sameAccount(me,other)||grantFor(me)&&!grantFor(other)||perfGrant(me)&&!perfGrant(other)){
+      if(!sameAccount(me,other)||grantFor(me)&&!grantFor(other)||perfGrant(me)&&!perfGrant(other)||vfGrant(me)&&(!vfGrant(other)||["reports_write","reports_export","reports_restore"].some(k=>vfAction(k,me)&&!vfAction(k,other)))||JSON.stringify(me.module_access||{})!==JSON.stringify(other?.module_access||{})){
         // Fechar esta visualização sem apagar a autorização verificada em outra aba.
         generation++;lastList=null;listPending=null;me=null;session=null;offlineMode=false;
         try{sessionStorage.removeItem(KEY)}catch{}

@@ -9,9 +9,9 @@ const server=createServer((req,res)=>{try{const p=resolve(root,'.'+(new URL(req.
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
 const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/opt/google/chrome/chrome'].find(p=>p&&existsSync(p));const browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox','--disable-dev-shm-usage']});
 const profile={username:'carlos.chagas',display_name:'Carlos',role:'master',enabled:true,module_access:{},action_access:{}};
-async function setup(p,width=390,touch=true){
- const c=await browser.newContext({viewport:{width,height:844},hasTouch:touch,acceptDownloads:true,serviceWorkers:'block',permissions:['clipboard-read','clipboard-write']});
- await c.route('https://**.supabase.co/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});let a;try{a=req.postDataJSON()?.action}catch{}const body=a==='login'?{ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:(a==='me'||a==='reports_permission')?{ok:true,profile:p}:{ok:true,events:[]};await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});});
+async function setup(p,width=390,touch=true,sw='block'){
+ const c=await browser.newContext({viewport:{width,height:844},hasTouch:touch,acceptDownloads:true,serviceWorkers:sw,permissions:['clipboard-read','clipboard-write']});
+ await c.route('https://**.supabase.co/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});let a;try{a=req.postDataJSON()?.action}catch{}if(req.url().includes('/vitra-etiquetas')){const rows=a==='history'?[{id:'12345678-1234-1234-1234-123456789abc',client:'caco',variety:'vitoria',label_kind:'caixa',created_at:'2026-12-28T12:00:00Z',review_status:'pendente'}]:[];return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({ok:true,rows})});}const body=a==='login'?{ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:(a==='me'||a==='reports_permission')?{ok:true,profile:p}:{ok:true,events:[]};await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});});
  const page=await c.newPage();await page.goto(origin);await page.locator('#va-user').fill(p.username);await page.locator('#va-password').fill('teste');await page.locator('#va-submit').click();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));return {c,page};
 }
 async function open(page,mode){
@@ -78,5 +78,36 @@ try{
  const view=await setup(onlyView);const vd=await open(view.page);assert.equal(await vd.locator('[data-open-mode=box]').isVisible(),false);assert.equal(await vd.locator('[data-open-mode=contentor]').isVisible(),false);
  await vd.locator('[data-act=history]').click();assert.equal(await vd.locator('.vf-history-row').count(),0);
  await vd.locator('.vf-history-backup summary').click();assert.equal(await vd.locator('[data-act=backup-copy]').isVisible(),false);assert.equal(await vd.locator('[data-act=backup-restore]').isVisible(),false);await view.c.close();
+
+ // Real site worker: first login, no previous report visit, network cut, full report and re-open.
+ const off=await setup(profile,390,true,'allow');
+ await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
+ await off.page.waitForFunction(async()=>{try{return await new Promise(resolve=>{const req=indexedDB.open('vitra-label-offline-v1',1);req.onsuccess=()=>{const db=req.result;if(!db.objectStoreNames.contains('reads')){db.close();return resolve(false)}const tx=db.transaction('reads'),count=tx.objectStore('reads').count();count.onsuccess=()=>{db.close();resolve(count.result>=4)}};req.onerror=()=>resolve(false)})}catch{return false}},{},{timeout:15000});
+ await off.c.setOffline(true);
+ await off.page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));
+ await off.page.reload();await off.page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
+ assert(await off.page.locator('.vag-kpi').isVisible());assert(await off.page.locator('.vip-kpi').isVisible());assert(await off.page.locator('.vf-report-kpi').isVisible());
+ const od=await open(off.page,'contentor');await identify(od);await od.locator('[data-act=next]').click();
+ for(const [k,v] of [['full','12000'],['empty','2000'],['loose','800']])await od.locator('[data-weight="1:0:'+k+'"]').fill(v);
+ await od.locator('[data-act=next]').click();await od.locator('.vf-result').waitFor();assert.match(await od.locator('.vf-result').innerText(),/8,00%/);
+ assert.match(await od.locator('.vf-notice').innerText(),/salva no histórico/);
+ await od.locator('[data-act=copy]').click();await off.page.waitForFunction(()=>document.querySelector('.vf-notice')?.textContent.includes('copiado'));
+ await off.page.evaluate(()=>Object.defineProperty(window,"showSaveFilePicker",{configurable:true,value:undefined}));
+ const [offlinePdf]=await Promise.all([off.page.waitForEvent('download'),od.locator('[data-act=pdf]').click()]);
+ assert.match(offlinePdf.suggestedFilename(),/contentor/);
+ await off.page.reload();await off.page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));const history=await open(off.page);await history.locator('[data-act=history]').click();assert.equal(await history.locator('.vf-history-row').count(),1);
+ await off.page.reload();await off.page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
+ await off.page.locator('.va-account-toggle').click();await off.page.locator('#va-mobile-labels').click();await off.page.locator('.vl2').waitFor();assert.match(await off.page.locator('.vl2').innerText(),/Modo offline/);assert.equal(await off.page.locator('#vitraKpis').isVisible(),false);
+ await off.page.locator('.vl3-history summary').first().click();await off.page.waitForFunction(()=>document.querySelector('#vl2-history')?.textContent.includes('Cópia local'));
+ assert.match(await off.page.locator('#vl2-history').innerText(),/Vitória/);await off.c.close();
+ // Local actions remain independently permissioned and the in-progress evaluation survives a network switch.
+ const writer={...onlyView,id:'writer-1',username:'writer',action_access:{reports_write:true,reports_export:false}};
+ const ow=await setup(writer);const wd=await open(ow.page,'contentor');await identify(wd);await wd.locator('[data-act=next]').click();await wd.locator('[data-weight="1:0:full"]').fill('12000');
+ await ow.c.setOffline(true);await ow.page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));assert.equal(await wd.locator('[data-weight="1:0:full"]').inputValue(),'12,000');
+ await wd.locator('[data-weight="1:0:empty"]').fill('2000');await wd.locator('[data-weight="1:0:loose"]').fill('800');await wd.locator('[data-act=next]').click();await wd.locator('.vf-result').waitFor();assert.equal(await wd.locator('[data-act=pdf]').isVisible(),false);
+ await ow.c.close();
+ const ov=await setup(onlyView);await ov.c.setOffline(true);await ov.page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));const vd2=await open(ov.page);assert.equal(await vd2.locator('[data-open-mode=box]').isVisible(),false);await vd2.locator('[data-act=history]').click();assert.equal(await vd2.locator('.vf-history-row').count(),0);await ov.c.close();
+ const no=await setup({...onlyView,module_access:{reports:false}});await no.c.setOffline(true);await no.page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));assert.equal(await no.page.locator('.vf-report-kpi').count(),0);await no.c.close();
+ console.log('PASSOU: reabertura offline real, relatório local, PDF, WhatsApp, etiquetas sincronizadas, concessões separadas e perda de rede durante preenchimento.');
  console.log('PASSOU: multisseleção de classes e linhas, máscara percentual/kg, histórico/consulta/comparação, PDF e cópia, ponte nativa simulada e acesso privado mobile/desktop.');
 }finally{await browser.close();server.close();}

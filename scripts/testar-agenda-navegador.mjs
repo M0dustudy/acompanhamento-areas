@@ -59,16 +59,16 @@ const cycles=[[7,3],[14,1],[21,4],[28,2]].flatMap(([n,num],g)=>Array.from({lengt
 }));
 const calendar={id,source_file:"CALENDARIO FICTICIO.pdf",published_on:base,first_week:base,last_harvest:plus(base,28),row_count:4,area_count:cycles.length};
 const session={access_token:"fixture-token",refresh_token:"fixture-refresh",expires_at:9999999999};
-async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copyState=null,moduleOverrides={},clock=null}={}){
+async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copyState=null,moduleOverrides={},clock=null,username="teste"}={}){
  const ctx=await browser.newContext({viewport:{width:412,height:900},serviceWorkers:"block",hasTouch:native,permissions:["clipboard-read","clipboard-write"]});
- const profile={id:"fixture",username:"teste",display_name:actor,role,enabled:true,module_access:{agenda:view,field:true,harvest:true,paused:true,finished:true,reception:true,stock:true,titulation:true,labels:false,...moduleOverrides},action_access:{agenda_complete:edit}};
+ const profile={id:"fixture",username,display_name:actor,role,enabled:true,module_access:{agenda:view,field:true,harvest:true,paused:true,finished:true,reception:true,stock:true,titulation:true,labels:false,...moduleOverrides},action_access:{agenda_complete:edit}};
  let week=base,checks=shared||new Map(),requests=0,listFailure=false;
  const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"POST,OPTIONS"};
  await ctx.route("https://**.supabase.co/**",async route=>{
   const req=route.request(),send=(body,status=200)=>route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
   const b=req.postDataJSON()||{},url=req.url(),action=b.action;
-  if(url.includes("/vitra-access"))return send(action==="me"?{ok:true,profile}:action==="login"?{ok:true,profile,session}:{ok:true,users:[],logs:[],action_catalog:[]});
+  if(url.includes("/vitra-access"))return send((action==="me"||action==="reports_permission")?{ok:true,profile}:action==="login"?{ok:true,profile,session}:{ok:true,users:[],logs:[],action_catalog:[]});
   if(url.includes("/vitra-areas"))return send({ok:true,events:[],can_change:false});
   if(url.includes("/vitra-agenda")){
    requests++;
@@ -122,8 +122,8 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  assert(result.header&&result.identity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e largura "+info);
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
  if(active){
-  // A agenda aberta continua acessível pelo menu de módulos no telefone; não impõe a composição exclusiva do início.
-  if(width<=900){assert(result.visible,"Navegação móvel desapareceu "+info);assert.deepEqual(result.bad,[],"Overflow na navegação móvel "+info);}
+  // Ferramenta em tela própria: os cartões do início não aparecem nem mudam de formato.
+  assert.equal(result.visible,false,"Grade não deve aparecer na agenda "+info);assert.equal(await page.locator(".vag-module").isVisible(),true);
  } else {
   assert(result.visible);assert.deepEqual(result.bad,[],"Overflow dashboard "+info);
   assert.equal(cards.length,6);assert.equal(tools.length,result.visibleCount-6);assert(tools.length>=1);
@@ -137,7 +137,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   assert([...rows.values()].every(row=>Math.abs(Math.min(...row.map(x=>x.left))-result.bounds.left)<2&&Math.abs(Math.max(...row.map(x=>x.right))-result.bounds.right)<2),"Linhas preenchidas "+info);
   assert(result.welcomeFits);assert.equal(result.welcomeText,"Qualidade em sua essência.");
  }
- if(snapshot){const jpg=active?await page.locator("#vitraKpis").screenshot({type:"jpeg",quality:45}):await page.screenshot({clip:{x:0,y:0,width,height:width>900?780:620},type:"jpeg",quality:68});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
+ if(snapshot){const jpg=active?await page.locator(".vag-module .vag-head").screenshot({type:"jpeg",quality:45}):await page.screenshot({clip:{x:0,y:0,width,height:width>900?780:620},type:"jpeg",quality:68});console.log("HOME_VISUAL_"+width+(active?"_ACTIVE":"_INACTIVE")+" "+jpg.toString("base64"));}
 }
 
 try{
@@ -328,7 +328,7 @@ try{
  console.log("PASSOU: painel em 11 larguras, agenda em 7 larguras, acesso negado por padrão, leitura delegada, conclusão e reabertura, permissão revogada, semana seguinte e cópia vertical.");
  // Cenário do aplicativo instalado. Nenhuma consulta ao Supabase real.
  const fakeChecks=new Map([[cycles[0].id+":7",{cycle_id:cycles[0].id,stage:7,completed:true,actor_name:"Autor privado",changed_at:"2026-12-17T12:34:00Z"}]]);
- const handset=await setup("master",false,false,{native:true,shared:fakeChecks,clock:"2026-12-21T02:59:50Z"});
+ const handset=await setup("master",false,false,{native:true,shared:fakeChecks,clock:"2026-12-21T02:59:50Z",username:"carlos.chagas"});
  const device=handset.page;
  await device.waitForFunction(async()=>{
   const g=JSON.parse(localStorage.getItem("vitra_offline_access_v1"));
@@ -340,13 +340,20 @@ try{
  // A WebView reabre o HTML montado do próprio armazenamento, com o navegador sem rede.
  await handset.ctx.route(origin+"/native-snapshot",r=>r.fulfill({contentType:"text/html; charset=utf-8",body:assemble(nativeFiles)}));
  await device.reload();
+ await device.locator(".vf-report-kpi").tap({timeout:8000});
+ const form=device.locator(".vf-dialog");await form.locator("[data-open-mode=contentor]").tap();await form.locator("[data-act=next]").tap();
+ for(const [k,v] of [["full","12000"],["empty","2000"],["loose","800"]])await form.locator('[data-weight="1:0:'+k+'"]').fill(v);
+ await form.locator("[data-act=next]").tap();assert.match(await form.locator(".vf-result").innerText(),/8,00%/);
+ await device.evaluate(()=>{window.Capacitor={Plugins:{VitraPdfExport:{savePdf:async data=>{window.vfOfflineNativePdf=data;return {saved:true}}}}};});
+ await form.locator("[data-act=pdf]").tap();await device.waitForFunction(()=>window.vfOfflineNativePdf?.base64&&document.querySelector(".vf-notice")?.textContent.includes("Downloads/VITRA"));assert.match(await device.evaluate(()=>atob(window.vfOfflineNativePdf.base64).slice(0,8)),/%PDF-1.4/);
+ await device.reload();await device.locator(".vf-report-kpi").tap({timeout:8000});await device.locator(".vf-dialog [data-act=history]").tap();assert.equal(await device.locator(".vf-history-row").count(),1);await device.reload();
  await device.locator(".vip-kpi").tap({timeout:8000});await device.locator(".vip-card").waitFor();
  await device.locator("[data-perf-period=day]").click();await device.locator(".vip-card input[type=date]").fill("2026-12-18");
  assert.equal(await device.locator("[data-vip-total]").innerText(),"33");
  assert((await device.locator(".vip-heading p").innerText()).includes("offline"));
  await device.locator(".vip-back").tap();
  await device.locator(".vag-kpi").tap({timeout:8000});
- await device.locator(".vag-snapshot").waitFor({timeout:8000});
+ await device.locator(".vag-snapshot").waitFor({timeout:8000});assert.equal(await device.locator("#vitraKpis").isVisible(),false);
  assert.equal(await device.locator("#vag-week").inputValue(),base);
  assert.equal(await device.locator(".vag-task:disabled").count(),8);
  assert.equal(await device.locator(".vag-completed").count(),1);
@@ -371,7 +378,7 @@ try{
  assert.equal(await device.locator(".vag-completed:disabled").count(),1);
  await device.locator(".va-account-toggle").tap();await device.locator("#va-signout").tap();await device.locator("#va-user").waitFor();
  assert.equal(await device.evaluate(()=>localStorage.getItem("vitra_offline_access_v1")),null);
- assert.equal(await device.locator(".vag-kpi,.vag-row").count(),0);
+ assert.equal(await device.locator(".vag-kpi,.vag-row,.vf-report-kpi,.vf-dialog").count(),0);
  assert.deepEqual(handset.errors,[]);await handset.ctx.close();
  const viewer=await setup("member",true,true,{clock:"2026-12-18T10:10:00Z"});
  await viewer.page.locator(".vag-kpi").click();await viewer.page.locator(".vag-task").first().waitFor();

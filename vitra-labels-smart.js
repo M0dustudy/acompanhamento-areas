@@ -493,10 +493,11 @@ function computeIssues(){
  for(const item of registry.rows)if(item.type!=="ok")out.push([item.type,item.title,item.body]); 
  return out;
 }
+const staticCatalogCount=catalog.length;
 async function loadPatterns(){
  if(!ctx?.canAccess?.())return;
  try{
-  const data=await ctx.api("patterns");
+  const adapter=ctx,data=await adapter.api("patterns");if(ctx!==adapter||!adapter.canAccess())return;
   for(const p of Array.isArray(data.rows)?data.rows:[]){
    if(!eanValid(p.barcode)||!clients.some(x=>x[0]===p.client)||!kinds.some(x=>x[0]===p.label_kind)||!varieties.some(x=>x[0]===p.variety))continue;
    if(catalog.some(x=>x.barcode===p.barcode&&x.client===p.client&&x.variety===p.variety&&x.kind===p.label_kind&&x.klass===(p.label_class||"")))continue;
@@ -510,14 +511,14 @@ async function loadPatterns(){
 async function loadNotebookReferences(){
  if(!ctx?.canAccess?.())return;
  try{
-  const response=await ctx.api("notebook_references");
+  const adapter=ctx,response=await adapter.api("notebook_references");if(ctx!==adapter||!adapter.canAccess())return;
   state.notebookReferences=(Array.isArray(response.rows)?response.rows:[]).filter(x=>x.status==="historical_candidate"&&eanValid(x.barcode));
  }catch{state.notebookReferences=[];}
  if(state.photo&&state.scanCompleted)showResult();
 }
 async function loadEntities(){
  if(!ctx?.canAccess?.())return;
- try{const response=await ctx.api("references");state.entities=Array.isArray(response.rows)?response.rows:[];state.refsLoaded=state.entities.length>0;}
+ try{const adapter=ctx,response=await adapter.api("references");if(ctx!==adapter||!adapter.canAccess())return;state.entities=Array.isArray(response.rows)?response.rows:[];state.refsLoaded=state.entities.length>0;}
  catch{state.entities=[];state.refsLoaded=false;notice("Base privada de produtores indisponível; dados institucionais não serão aprovados automaticamente.",true);}
  if(state.photo)showResult();
 }
@@ -1873,9 +1874,9 @@ async function fetchHistory(){
  if(!ctx?.canAccess?.())return;
  const pane=el("vl2-history");if(!pane)return;
  try{
-  const data=await ctx.api("history");state.history=Array.isArray(data.rows)?data.rows:[];
+  const adapter=ctx,data=await adapter.api("history");if(ctx!==adapter||!adapter.canAccess())return;state.history=Array.isArray(data.rows)?data.rows:[];
   if(!el("vl2-history"))return;
-  pane.innerHTML=state.history.length?renderHistoryRows(state.history.slice(0,30)):'<p class="vl2-hint">Nenhuma conferência registrada.</p>';
+  pane.innerHTML=(data.offline?'<p class="vl2-hint">Cópia local da última sincronização.</p>':"")+(state.history.length?renderHistoryRows(state.history.slice(0,30)):'<p class="vl2-hint">Nenhuma conferência registrada.</p>');
   bindHistoryActions(pane);
  }catch{pane.textContent="Não foi possível carregar o histórico.";}
 }
@@ -2062,10 +2063,12 @@ function bindFrame(){
 }
 function mount(adapter){
  ctx=adapter;if(!ctx?.canAccess?.())return;
+ catalog.splice(staticCatalogCount);state.history=[];state.entities=[];state.notebookReferences=[];state.catalogLoaded=false;state.refsLoaded=false;
  releasePhoto();resetScan();state.documental=true;
  const p=el("panel");if(!p)return;
  p.innerHTML='<section class="vl2" aria-label="Conferência de etiquetas">'+
   '<header class="vl2-header"><div><span class="vl2-kicker">CONTROLE DE QUALIDADE · ETIQUETAS</span><h2>Conferência de etiquetas</h2></div><button id="vl2-back" class="vl2-back" type="button">Voltar ao painel</button></header>'+
+  (ctx.isOffline?.()?'<p class="vl2-hint">Modo offline: consulta e análise local com as referências sincronizadas. Registros oficiais, fotos remotas e modelos ainda não disponíveis exigem conexão.</p>':'')+
   '<div class="vl2-grid"><details class="vl2-capture" open><summary class="vl4-capture-summary">Fotografia da etiqueta</summary>'+
   '<div class="vl2-photo" id="vl2-stage"><div class="vl2-photo-empty" id="vl2-empty"><strong>Enquadre a etiqueta</strong><small>Use a câmera traseira ou escolha uma foto salva.</small></div><video id="vl2-video" autoplay playsinline muted hidden></video><img id="vl2-image" alt="Etiqueta recortada" hidden><div id="vl2-frame" class="vl2-frame" hidden><span>DESLIZE PARA POSICIONAR</span><i class="vl2-resize-grip" aria-hidden="true"></i></div></div>'+
   '<div id="vl2-crop-tools" class="vl2-crop-tools" hidden><div><button id="vl2-square" type="button">Quadrado</button><button id="vl2-rectangle" class="active" type="button">Horizontal</button><button id="vl2-portrait" type="button">Vertical</button></div><button id="vl2-center" type="button" class="vl2-center-btn">Centralizar quadro</button><label>Tamanho<input id="vl2-zoom" type="range" min="35" max="98" value="85"></label></div>'+

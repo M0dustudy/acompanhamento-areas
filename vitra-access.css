@@ -2680,3 +2680,14 @@ body:has(.vitra-shell[data-view="home"]),
  .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>strong{font-size:25px!important}
  .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>span{font-size:10px!important;white-space:nowrap!important}
 }
+
+/* Ferramentas em tela própria, com a mesma superfície neutra do início.
+   A grade principal pertence exclusivamente à visão geral ao abrir ferramentas. */
+.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"]) .vitra-main #vitraKpis{display:none!important}
+body:has(.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"])),
+.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"]),
+.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"]) .vitra-main{background:#f1f5f0!important}
+.vitra-shell[data-view="agenda"] .vitra-main #panel{margin-top:0!important}
+.vitra-shell[data-view="agenda"] .vitra-main #panel .vag-module{
+ background:#f1f5f0!important;border:none!important;box-shadow:none!important;
+}
