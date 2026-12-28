@@ -2931,3 +2931,8 @@ html.va-no-reception .reception-column{display:none!important}
  .vitra-shell[data-view="home"] .vitra-main{padding-block:3px 2px!important}
  .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--vh-gap:5px;margin-bottom:2px!important}
 }
+/* Variação de fonte instalada: evitar corte em aparelhos estreitos. */
+@media (min-width:356px) and (max-width:400px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--dash-label:clamp(10.5px,2.85vw,11.5px)}
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading>small{overflow-wrap:anywhere!important}
