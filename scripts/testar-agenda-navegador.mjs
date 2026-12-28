@@ -109,7 +109,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
   });
   return {geometry,shortcuts,visibleCount:visible.length,visible:root.getClientRects().length>0,
    bounds:{left:b.left,right:b.right},bad:visible.filter(e=>!fits(e,root)||e.scrollHeight>e.clientHeight+2).map(e=>e.dataset.section),viewport:document.documentElement.scrollWidth<=innerWidth+2,
-   header:bg.includes("photo-1504279577054-acfeccf8fc52")&&bg.includes("gradient")&&bg.includes("data:image/svg+xml"),
+   canvas:css(document.querySelector(".vitra-shell")).backgroundImage,mainCanvas:css(document.querySelector(".vitra-main")).backgroundColor,header:bg.includes("photo-1504279577054-acfeccf8fc52")&&bg.includes("gradient")&&bg.includes("data:image/svg+xml"),
    identity:css(innerWidth<=900?sidebar:header).backgroundSize.split(",").every(x=>x.trim()==="cover")&&brand.querySelector("strong").textContent==="VITRA"&&brand.querySelector("strong").getClientRects().length>0&&box(brand).right<=box(account).left&&brand.querySelector("small").getClientRects().length>0&&box(brand.querySelector("small")).right<=box(account).left,
    noOverlap:innerWidth>900?brand.parentNode===header&&account.parentNode===header&&box(header).left===0&&Math.abs(box(header).right-innerWidth)<2&&Math.abs(box(sidebar).top-box(header).bottom)<1&&Math.abs(box(sidebar).bottom-innerHeight)<2:brand.parentNode===sidebar&&account.parentNode===sidebar&&box(sidebar).height<=112,
    title:title.textContent,sub:sub.textContent,selected:calendar.classList.contains("is-active"),
@@ -120,6 +120,7 @@ async function checkDashboard(page,width,{active=false,snapshot=false}={}){
  });
  const info=width+" "+JSON.stringify(result),cards=result.geometry,tools=result.shortcuts;
  assert(result.header&&result.identity&&result.noOverlap&&result.viewport&&!result.redundant,"Marca, conta e largura "+info);
+ assert(result.canvas.includes("radial-gradient")&&result.canvas.includes("repeating-linear-gradient"),"Fundo ilustrado preservado: "+info);assert.equal(result.mainCanvas,"rgba(0, 0, 0, 0)","Conteúdo não pode ocultar o fundo de videiras");
  assert.equal(result.title,"Calendário de poda");assert.equal(result.sub,"Programação semanal");assert.equal(result.selected,active);
  if(active){
   // Ferramenta em tela própria: os cartões do início não aparecem nem mudam de formato.

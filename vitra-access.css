@@ -2551,16 +2551,12 @@ html.va-no-reception .reception-column{display:none!important}
 .va-access-dashboard .va-person.is-master-card{grid-column:1/-1;gap:3px}
 .va-access-dashboard .va-person.is-master-card .va-person-meta{padding-left:50px}
 .va-access-dashboard .va-users-title{padding:1px 0;margin-bottom:10px!important}
-.vitra-shell.va-admin-view{background-color:#f1f5f0!important;background-image:none!important}
+.vitra-shell.va-admin-view .vitra-main{background:transparent!important}
 
 /* Home VITRA — dados operacionais e ferramentas têm hierarquia própria.
    A divisão é semântica: todo novo cartão com .kpi-total pertence aos dados;
    um atalho sem total entra nas ferramentas. Ocultos não ocupam espaço. */
-body:has(.vitra-shell[data-view="home"]),
-.vitra-shell[data-view="home"],
-.vitra-shell[data-view="home"] .vitra-main{
- background:#f1f5f0!important;
-}
+.vitra-shell[data-view="home"] .vitra-main{background:transparent!important}
 .vitra-shell[data-view="home"] .vitra-main #vitraKpis{
  --vh-gap:10px;--vh-metric-cols:3;--vh-tool-cols:3;
  display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;align-items:stretch!important;
@@ -2684,10 +2680,60 @@ body:has(.vitra-shell[data-view="home"]),
 /* Ferramentas em tela própria, com a mesma superfície neutra do início.
    A grade principal pertence exclusivamente à visão geral ao abrir ferramentas. */
 .vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"]) .vitra-main #vitraKpis{display:none!important}
-body:has(.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"])),
-.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"]),
-.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"]) .vitra-main{background:#f1f5f0!important}
+.vitra-shell:is([data-view="agenda"],[data-view="performance"],[data-view="labels"]) .vitra-main{background:transparent!important}
 .vitra-shell[data-view="agenda"] .vitra-main #panel{margin-top:0!important}
 .vitra-shell[data-view="agenda"] .vitra-main #panel .vag-module{
- background:#f1f5f0!important;border:none!important;box-shadow:none!important;
+ background:transparent!important;border:none!important;box-shadow:none!important;
+}
+
+/* Estação VITRA — a identidade do vinhedo permanece visível atrás dos módulos.
+   Somente o acabamento de desktop muda; dimensões móveis aprovadas continuam. */
+@media(min-width:901px){
+ .vitra-shell[data-view="home"] .vitra-main{padding-top:clamp(24px,3vw,42px)!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{
+   --vh-gap:clamp(12px,1.2vw,18px);max-width:1120px!important;margin-bottom:24px!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis::before,
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis::after{
+   font-size:12px;letter-spacing:.115em;color:#284a38;min-height:26px;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total){
+   min-height:122px!important;padding:17px clamp(14px,1.4vw,22px)!important;gap:12px!important;
+   border-radius:13px!important;border-color:#9fb6a1!important;
+   background:linear-gradient(132deg,#fffefa 0%,#f6f9f4 82%,var(--tile-tint,#e6efe5))!important;
+   box-shadow:0 4px 10px #193b2720,inset 0 1px #fff!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading{
+   grid-template-columns:34px minmax(0,1fr)!important;gap:10px!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total) .kpi-icon{
+   width:34px!important;height:34px!important;flex-basis:34px!important;border-radius:9px!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total) .kpi-icon .vitra-icon{
+   width:21px!important;height:21px!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading>small{
+   font-size:clamp(12px,1.15vw,15px)!important;font-weight:700!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{
+   padding-left:44px!important;gap:4px 7px!important;flex-wrap:wrap!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>strong{
+   font-size:clamp(32px,3vw,43px)!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>span{font-size:12px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)),
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+   min-height:100px!important;padding:13px!important;gap:10px!important;border-radius:13px!important;
+   border-color:#9fba9f!important;background:linear-gradient(135deg,#f4f8ed,#dcebdd)!important;
+   box-shadow:0 3px 9px #193b2717!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)) :is(.vag-kpi-copy,.vag-kpi-title,.vip-kpi-label,.vf-report-label){
+   font-size:clamp(12px,1.1vw,15px)!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):hover{border-color:#608e6a!important;box-shadow:0 6px 16px #153b2826!important}
+}
+@media(min-width:901px) and (max-width:1100px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{padding-left:0!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total){padding:13px!important;min-height:113px!important}
 }
