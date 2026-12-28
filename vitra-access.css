@@ -2662,3 +2662,21 @@ body:has(.vitra-shell[data-view="home"]),
  .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--vh-tool-cols:2}
  .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{padding-left:0!important;justify-content:center!important}
 }
+
+/* Em telas estreitas, o valor usa toda a largura. A altura do título
+   permanece comum mesmo quando seu texto ocupa duas linhas. */
+@media(max-width:900px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading{
+  min-height:30px!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total){
+  min-height:90px!important;
+ }
+}
+@media(max-width:380px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{
+  padding-left:0!important;justify-content:flex-start!important;flex-wrap:nowrap!important;
+ }
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>strong{font-size:25px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>span{font-size:10px!important;white-space:nowrap!important}
+}
