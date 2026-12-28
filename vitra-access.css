@@ -2936,3 +2936,76 @@ html.va-no-reception .reception-column{display:none!important}
  .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--dash-label:clamp(10.5px,2.85vw,11.5px)}
 }
 .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading>small{overflow-wrap:anywhere!important}
+
+/* VITRA — navegação em módulos, mesma composição central dos atalhos.
+   O total é um indicador secundário; nunca competir com o nome da função. */
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis{
+ --module-glyph:27px;--module-title:13px;--module-count:16px;--module-unit:11px;
+ --module-gap:5px;--module-pad:10px;--module-height:104px;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total),
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)),
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){
+ border:1px solid #adc6ae!important;border-radius:var(--module-radius,13px)!important;
+ background:linear-gradient(150deg,#f7faf3,#e8f1e5)!important;
+ box-shadow:0 2px 5px #193f2a0c!important;
+ padding:var(--module-pad)!important;gap:var(--module-gap)!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total){
+ display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+ min-height:var(--module-height)!important;text-align:center!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading{
+ display:contents!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total) .kpi-icon,
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)) .kpi-icon{
+ display:grid!important;place-items:center!important;align-self:center!important;justify-self:center!important;
+ width:var(--module-glyph)!important;height:var(--module-glyph)!important;flex:0 0 var(--module-glyph)!important;
+ background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+ color:var(--tile-ink,#316649)!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]) .kpi-icon svg,
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total) .kpi-icon .vitra-icon{
+ width:88%!important;height:88%!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-heading>small,
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)) :is(.vag-kpi-title,.vip-kpi-label,.vf-report-label){
+ align-self:center!important;justify-self:center!important;width:auto!important;max-width:100%!important;
+ font-size:var(--module-title)!important;font-weight:680!important;line-height:1.2!important;
+ text-align:center!important;letter-spacing:-.01em!important;color:#244f3a!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{
+ display:inline-flex!important;align-self:center!important;justify-content:center!important;align-items:baseline!important;
+ width:max-content!important;max-width:100%!important;min-width:0!important;flex-wrap:nowrap!important;
+ padding:2px 8px!important;gap:4px!important;margin:0!important;text-align:center!important;
+ background:#dbe9d9!important;border:1px solid #c8ddc9!important;border-radius:999px!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>strong{
+ font-size:var(--module-count)!important;font-weight:720!important;line-height:1.1!important;letter-spacing:-.025em!important;
+}
+.vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total>span{
+ font-size:var(--module-unit)!important;color:#436350!important;line-height:1.1!important;
+}
+@media(max-width:480px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--module-glyph:25px;--module-title:12.5px;--module-count:16px;--module-unit:10.5px;--module-height:96px;--module-pad:8px;--module-gap:4px}
+}
+@media(max-width:355px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--module-title:11.5px;--module-glyph:23px;--module-pad:7px}
+}
+@media(min-width:901px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--module-radius:15px;--module-glyph:34px;--module-title:16px;--module-count:20px;--module-unit:12px;--module-height:128px;--module-pad:13px;--module-gap:6px}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)),
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){min-height:98px!important}
+}
+@media(min-width:901px) and (max-height:720px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--module-glyph:28px;--module-height:107px;--module-gap:4px;--module-pad:8px;--module-title:15px;--module-count:18px}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)),
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){min-height:70px!important}
+}
+@media(min-width:600px) and (max-width:900px) and (orientation:landscape) and (max-height:520px){
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis{--module-glyph:18px;--module-title:11.8px;--module-count:13px;--module-unit:9.5px;--module-gap:2px;--module-pad:4px;--module-height:60px;--module-radius:11px}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):has(.kpi-total)>.kpi-total{padding:1px 6px!important}
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi:not([hidden]):not(:has(.kpi-total)),
+ .vitra-shell[data-view="home"] .vitra-main #vitraKpis>.vitra-kpi.vf-report-kpi:not(.vag-kpi):not([hidden]){min-height:48px!important}
+}

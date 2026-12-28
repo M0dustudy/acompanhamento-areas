@@ -171,3 +171,5 @@ Todo bloco novo deve nascer acessível exclusivamente pela conta titular, aparec
 
 - Estação responsiva: validar PC em alturas úteis menores (600–720 px), Android em retrato e paisagem (600–900 px de largura), mantendo a identidade de videiras e a grade automática por concessão. Relatórios devem ocupar toda a tela em todos os formatos, sem janela pequena sobreposta ao painel. Preservar histórico, permissões, PDF, navegação de retorno e offline.
 - Em 28/12, Carlos rejeitou a composição que separava símbolo, título e valor nos cantos dos cartões. Manter esses três elementos agrupados num eixo coerente em PC, retrato e paisagem, com ferramentas centralizadas, sem esticar os cartões; validar visualmente os três formatos e a altura útil do telefone deitado.
+
+- Revisão 28/12 (feedback às 13h15): adotar o formato centralizado das ferramentas também nos indicadores operacionais, ícone acima do nome e quantidade em etiqueta discreta abaixo. Mesma superfície e linguagem gráfica, sem números gigantes ou elementos dispersos; preservar a grade, cores semânticas, acessibilidade, todos os dados e permissões. Validar com captura de tela de PC, celular em pé e deitado.

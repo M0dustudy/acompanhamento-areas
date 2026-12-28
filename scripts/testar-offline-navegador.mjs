@@ -69,13 +69,13 @@ try{
  for(const width of [320,360,390,412,768,1024,1280,1366,1920]){
   await page.setViewportSize({width,height:900});
   const failures=await page.evaluate(()=>{
-   // Métricas: ícones alinhados à esquerda. Ferramentas: ícone central sobre o rótulo.
+   // Módulos: ícone central sobre o rótulo em ambas as seções.
    const failures=[];
    const tiles=[...document.querySelectorAll('#vitraKpis > .vitra-kpi:not([hidden])')].filter(el=>el.getClientRects().length);
-   const symbolBoxes=tiles.map(tile=>{const metric=!!tile.querySelector('.kpi-total'),icon=tile.querySelector('.kpi-icon'),label=tile.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label,.vf-report-label'),box=tile.getBoundingClientRect(),glyph=icon?.getBoundingClientRect(),title=label?.getBoundingClientRect();return {metric,key:tile.dataset.section,offset:glyph?glyph.left-box.left:NaN,width:glyph?.width,height:glyph?.height,center:glyph?Math.abs((glyph.left+glyph.right-box.left-box.right)/2):Infinity,overlap:!glyph||!title||(metric?title.left<glyph.right-1:title.top<glyph.bottom-1),clipped:!label||label.scrollWidth>label.clientWidth+2||title.right>box.right+1||title.left<box.left-1};});
+   const symbolBoxes=tiles.map(tile=>{const metric=!!tile.querySelector('.kpi-total'),icon=tile.querySelector('.kpi-icon'),label=tile.querySelector('.kpi-heading small,.vag-kpi-copy,.vip-kpi-label,.vf-report-label'),box=tile.getBoundingClientRect(),glyph=icon?.getBoundingClientRect(),title=label?.getBoundingClientRect();return {metric,key:tile.dataset.section,offset:glyph?glyph.left-box.left:NaN,width:glyph?.width,height:glyph?.height,center:glyph?Math.abs((glyph.left+glyph.right-box.left-box.right)/2):Infinity,overlap:!glyph||!title||title.top<glyph.bottom-1,clipped:!label||label.scrollWidth>label.clientWidth+2||title.right>box.right+1||title.left<box.left-1};});
    if(symbolBoxes.length!==8)failures.push('Início: oito botões esperados para conta mestre genérica');
    const ref=symbolBoxes.find(x=>x.metric), toolRef=symbolBoxes.find(x=>!x.metric);
-   for(const b of symbolBoxes){const r=b.metric?ref:toolRef;if(!r||!Number.isFinite(b.offset)||Math.abs(b.width-r.width)>1||Math.abs(b.height-r.height)>1||Math.abs(b.width-b.height)>1||b.overlap||b.clipped||(b.metric?Math.abs(b.offset-r.offset)>1:b.center>1))failures.push('Início: ícone/rótulo desalinhado '+b.key+' '+JSON.stringify(b));}
+   for(const b of symbolBoxes){const r=b.metric?ref:toolRef;if(!r||!Number.isFinite(b.offset)||Math.abs(b.width-r.width)>1||Math.abs(b.height-r.height)>1||Math.abs(b.width-b.height)>1||b.overlap||b.clipped||b.center>1)failures.push('Início: ícone/rótulo desalinhado '+b.key+' '+JSON.stringify(b));}
    const metrics=tiles.filter(x=>x.querySelector('.kpi-total')),tools=tiles.filter(x=>!x.querySelector('.kpi-total'));
    if(metrics.length&&tools.length&&Math.max(...metrics.map(x=>x.getBoundingClientRect().bottom))>=Math.min(...tools.map(x=>x.getBoundingClientRect().top)))failures.push('Início: ferramentas misturadas com dados operacionais');
    return failures;

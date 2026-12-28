@@ -34,7 +34,7 @@ try {
   assert.equal(new Set(m.metrics.map(x=>Math.round(x.y))).size,width<=900?3:2);
   assert.equal(new Set(m.tools.map(x=>Math.round(x.y))).size,width<360?2:1);
   assert([...m.metrics,...m.tools].every(x=>x.scroll<=x.client+2&&x.sh<=x.ch+2&&!x.clipped));
-  assert(m.metrics.every(x=>Math.abs(x.offset-m.metrics[0].offset)<=1&&Math.abs(x.icon-m.metrics[0].icon)<=1));
+  assert(m.metrics.every(x=>Math.abs(x.offset+x.icon/2-x.w/2)<=1&&Math.abs(x.icon-m.metrics[0].icon)<=1));
   if(width===390||width===412||width===1366)await page.screenshot({path:'premium-home-'+width+'.png'});
  }
 
