@@ -353,13 +353,15 @@ try{
  await device.reload();await device.waitForFunction(()=>!!window.VitraReportSync&&!!window.VitraTitulacao&&!!window.VitraTitulationProjection);await device.locator(".vf-report-kpi").tap({timeout:8000});await device.locator(".vf-dialog [data-act=history]").tap();await device.waitForFunction(()=>document.querySelectorAll(".vf-history-row").length===1,null,{timeout:8000});assert.equal(await device.locator(".vf-history-row").count(),1);await device.reload();
  // A titulação também deve funcionar pela lista fixa de recursos do APK, sem rede.
  await device.locator(".vf-report-kpi").tap({timeout:8000});await form.locator("[data-act=titulacao]").tap();await form.locator(".vt").waitFor();
- const labArea=await form.locator("[data-field=area] option").evaluateAll(es=>es.find(e=>e.textContent.startsWith("309B ·")).value);
- await form.locator("[data-field=area]").selectOption(labArea);await form.locator("[data-field=date]").fill("2026-12-21");await form.locator("[data-field=factor-confirmed]").check();
- for(let i=4;i>0;i--)await form.locator('[data-act=del-row][data-i="'+i+'"]').tap();
- await form.locator("[data-k=brix]").pressSequentially("158");await form.locator("[data-k=vf]").pressSequentially("67");
+ await form.locator("[data-field=area-query]").fill("309B");await form.locator("[data-act=choose-area]").first().tap();
+ assert.match(await form.locator("[data-harvest]").innerText(),/04\/01\/2027/);
+ await form.locator("[data-field=date]").fill("2026-12-21");await form.locator("[data-field=factor-confirmed]").check();
+ const brixValues=["158","154","156","158","160","136","138","140","142","144"], finalValues=["67","98","129","160","191","222","253","284","315","346"];
+ assert.equal(await form.locator("[data-k=brix]").count(),10);
+ for(let i=0;i<10;i++){await form.locator("[data-k=brix]").nth(i).pressSequentially(brixValues[i]);await form.locator("[data-k=vf]").nth(i).pressSequentially(finalValues[i]);}
  await form.locator("[data-act=save]").tap();await form.locator("[data-notice]").filter({hasText:"Sincronização pendente"}).waitFor({timeout:8000});
  await device.reload();await device.locator(".vf-report-kpi").tap({timeout:8000});await form.locator("[data-act=history]").tap();await form.locator("[data-tit-open]").waitFor({timeout:8000});await form.locator("[data-tit-open]").tap();
- assert.equal(await form.locator("[data-k=brix]").inputValue(),"15,8");
+ assert.equal(await form.locator("[data-k=brix]").nth(0).inputValue(),"15,8");assert.equal(await form.locator("[data-k=brix]").nth(5).inputValue(),"13,6");
  await device.reload();
  await device.locator(".vip-kpi").tap({timeout:8000});await device.locator(".vip-card").waitFor();
  await device.locator("[data-perf-period=day]").click();await device.locator(".vip-card input[type=date]").fill("2026-12-18");

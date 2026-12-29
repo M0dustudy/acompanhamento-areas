@@ -359,13 +359,28 @@
  function areas(){
   if(typeof A==="undefined")return [];
   const out=[];
+  // Nomenclaturas do acompanhamento diário (não da classificação na recepção).
+  const conditions=v=>{
+   const n=normalized(v);
+   if(["brs vitoria","vitoria"].includes(n))return ["Negra","Vermelha"];
+   if(["arra cherry","itum 9","brs isis"].includes(n))return ["Vermelha","Rosado"];
+   if(n==="sweet globe")return ["Âmbar","Verde"];
+   if(["arra 15","sugar crisp","autumn crisp"].includes(n))return ["Madura","Verde"];
+   return ["Amostra geral"];
+  };
+  const dateKey=(s,cycleId)=>{const v=iso(s);return v||(/^\d{2}\/\d{2}$/.test(s)?(String(cycleId).match(/-LEGADO-(\d{4})$/)?.[1]||"2026")+"-"+s.split("/").reverse().join("-"):"");};
+  const raw=typeof titulacaoRuas==="undefined"?{}:titulacaoRuas;
   for(const [area,root] of Object.entries(A)){
-   const push=(d,cycleId,archive)=>{if(!d?.v||!cycleId||!iso(d.cyclePoda))return;const last=(d.t||[])[0];const key=String(cycleId).includes("-LEGADO-")?area:cycleId;
-    const meta=archive?.rows?.[last?.[0]]||titulacaoRuas[key+"|"+last?.[0]];
-    out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer:meta?.produtor||""});
-   };
-   push(root,root.cycleId,null);
-   // Closed cycles remain read-only; only active cadastral cycles are offered to the operator.
+   const d=root,cycleId=d?.cycleId;
+   if(!d?.v||!cycleId||!iso(d.cyclePoda))continue;
+   const key=String(cycleId).includes("-LEGADO-")?area:cycleId;
+   const snapshots=Object.entries(raw).filter(([k,v])=>k.startsWith(key+"|")&&v?.produtor).map(([k,v])=>({value:String(v.produtor).trim(),date:dateKey(k.slice(key.length+1),cycleId)})).filter(x=>x.value).sort((a,b)=>b.date.localeCompare(a.date));
+   const known=[...new Set(snapshots.map(x=>x.value))];
+   const producer=String(d.producer||d.produtor||snapshots[0]?.value||"").trim();
+   // Do not infer the owner of a new area from similar variety or neighbouring area.
+   // Known producer is automatic; ambiguous or unregistered producer can be chosen.
+   const producerOptions=known.length>1?[...new Set([producer,...known,"EXPOFRUT","NOVO RUMO"])].filter(Boolean):producer?[]:["EXPOFRUT","NOVO RUMO"];
+   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
   }
   return out.sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}));
  }
@@ -416,7 +431,7 @@
 'use strict';
 const api={}, esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const copy=x=>JSON.parse(JSON.stringify(x)), fmt=(v,n=1)=>Number.isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:n,maximumFractionDigits:n}):'—';
-const fmtBrix=v=>Number.isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:1}):'—';
+const fmtBrix=v=>Number.isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:12,useGrouping:false}):'—';
 const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):String(v||'');
 const iso=v=>/^\d{2}\/\d{2}\/\d{4}$/.test(v||'')?v.split('/').reverse().join('-'):v||'';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Recife',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -463,7 +478,7 @@ function page(d,sections,pageNum,nPages,raw=true,height=842){
   const hs=raw?['RUA','BRIX (°Bx)','VI (mL)','VF (mL)','VG (mL)','ACIDEZ','RATIO']:['RUA','BRIX (°Bx)','ACIDEZ','RATIO'];
   const xs=raw?[M+60,M+146,M+212,M+278,M+344,M+410,M+476]:[M+75,M+220,M+355,M+465];
   hs.forEach((h,i)=>txt(h,xs[i],y+13,8,C.muted,true,'center'));y+=19;
-  item.rows.forEach((r,i)=>{rect(M,y,inner,24,i%2?C.alt:C.white);const vals=raw?[r.street,fmtBrix(r.brix),fmt(r.vi,1),fmt(r.vf,1),fmt(r.vg,1),fmt(r.att,2),fmt(r.ratio,0)]:[r.street,fmtBrix(r.brix),fmt(r.att,2),fmt(r.ratio,0)];vals.forEach((v,j)=>txt(v,xs[j],y+16,10,j===vals.length-1?C.green:C.ink,j===vals.length-1,'center',j===0?105:62));y+=24;});y+=12;
+  item.rows.forEach((r,i)=>{rect(M,y,inner,24,i%2?C.alt:C.white);const vals=raw?[r.street,fmtBrix(r.brix),fmtBrix(r.vi),fmtBrix(r.vf),fmtBrix(r.vg),fmt(r.att,2),fmt(r.ratio,0)]:[r.street,fmtBrix(r.brix),fmt(r.att,2),fmt(r.ratio,0)];vals.forEach((v,j)=>txt(v,xs[j],y+16,10,j===vals.length-1?C.green:C.ink,j===vals.length-1,'center',j===0?105:62));y+=24;});y+=12;
  }
  if(raw){txt('Rastreabilidade: VG = VF - VI; ATT = VG × '+fmt(d.factor,2)+'; Ratio = Brix ÷ ATT.',M,H-55,8.5,C.muted);txt('Os cálculos preservam a precisão antes do arredondamento de exibição.',M,H-41,8.5,C.muted);}
  rect(M,H-30,inner,.7,C.line);txt('VITRA  ·  CONTROLE DE QUALIDADE',M,H-15,8,C.muted,true);txt(pageNum+' / '+nPages,X,H-15,8,C.muted,false,'right');
@@ -493,33 +508,114 @@ async function download(blob,name,copyImage=false){
 function mount(root,o={}){
  if(typeof root==='string')root=document.querySelector(root);if(!root)throw Error('Contêiner não encontrado.');
  const areas=Array.isArray(o.areas)?o.areas:[],factor=o.factor??0.15;
- let d=o.record?copy(o.record):{id:uid(),version:1,type:'titulacao',date:today(),area:'',variety:'',poda:'',cycleId:'',producer:'',factor,factorConfirmed:!!o.factorConfirmed,age:null,observation:'',groups:[{condition:'Madura',rows:baseline()}]};
- if(o.factorConfirmed===true||o.record?.factorConfirmed===true)d.factorConfirmed=true;let notice='',busy=false,dirty=!o.record,closed=false,preview=false;const canWrite=()=>typeof o.canWrite==='function'?o.canWrite():o.canWrite!==false;const canExport=()=>typeof o.canExport==='function'?o.canExport():o.canExport!==false;
- const update=(el,k,v)=>{if(!canWrite())return;el[k]=v;dirty=true;};
- const selected=()=>areas.find(a=>String(a.area)===String(d.area)&&(!d.cycleId||a.cycleId===d.cycleId)&&(!d.poda||iso(a.poda)===iso(d.poda)));
- const areaKey=a=>JSON.stringify([a.area,iso(a.poda),a.variety,a.cycleId||'']);
+ let d=o.record?copy(o.record):{id:uid(),version:1,type:'titulacao',date:today(),area:'',variety:'',poda:'',cycleId:'',producer:'',factor,factorConfirmed:!!o.factorConfirmed,age:null,observation:'',groups:[]};
+ if(o.factorConfirmed===true||o.record?.factorConfirmed===true)d.factorConfirmed=true;if(o.record){let prior=null;d.groups.forEach(g=>g.rows.forEach(r=>{if(prior&&Number.isFinite(num(prior.vf))&&num(r.vi)===num(prior.vf))r._suggested=true;else r._manualVi=true;prior=r;}));}
+ let producerOther=false,identityLocked=!!o.record,notice='',busy=false,dirty=!o.record,closed=false,areaOpen=!d.area,query='',editVi=new Set();
+ const canWrite=()=>typeof o.canWrite==='function'?o.canWrite():o.canWrite!==false;const canExport=()=>typeof o.canExport==='function'?o.canExport():o.canExport!==false;
+ const selected=()=>areas.find(a=>String(a.area)===String(d.area)&&(!d.cycleId||String(a.cycleId)===String(d.cycleId))&&(!d.poda||iso(a.poda)===iso(d.poda)));
+ const harvest=a=>a?(a.harvestDate||a.expectedHarvestDate||a.colheita||a.dataColheita||a.prevColheita||a.cycleHarvest||''):(d.harvestDate||'');
+ const normalized=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const conditionNames=a=>Array.isArray(a?.conditions)&&a.conditions.filter(Boolean).length?[...new Set(a.conditions.filter(Boolean).map(String))]:({arra15:['Madura','Verde'],sugarcrisp:['Madura','Verde'],brsvitoria:['Negra','Vermelha'],vitoria:['Negra','Vermelha'],arracherry:['Vermelha','Rosado'],itum9:['Vermelha','Rosado'],brsisis:['Vermelha','Rosado'],sweetglobe:['Âmbar','Verde'],autumncrisp:['Madura','Verde']}[normalized(a?.variety)]||['Amostra geral']);
+ const makeGroups=a=>conditionNames(a).map((condition,i)=>{const rows=baseline();if(i>0){rows[0].vi='';rows[0]._suggested=true;}return {condition,rows};});
+ const producerChoices=a=>Array.isArray(a?.producerOptions)?[...new Set(a.producerOptions.filter(Boolean).map(String))]:[];
+ const hasReadings=g=>g.rows.some(r=>String(r.brix??'').trim()||String(r.vf??'').trim()||r._manualVi);
+ const validCount=g=>g.rows.reduce((n,r)=>{try{calculate(r,d.factor);return n+1;}catch{return n;}},0);
+ const numericText=v=>typeof v==='number'?v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:12,useGrouping:false}):v??'';
+ const streetNext=i=>String(1+i*8).padStart(2,'0')+' a '+String(8+i*8).padStart(2,'0');
+ const dirtyUpdate=(el,k,v)=>{if(!canWrite())return;el[k]=v;dirty=true;};
  function status(message){notice=message;const n=root.querySelector('[data-notice]');if(n)n.textContent=message;}
- function refreshRow(g,i){const r=d.groups[g].rows[i],el=root.querySelector('[data-row="'+g+'-'+i+'"] [data-result]');if(!el)return;try{const v=calculate(r,d.factor);el.textContent='VG '+fmt(v.vg)+' mL · Acidez '+fmt(v.att,2)+' · Ratio '+fmt(v.ratio,0);}catch{el.textContent='Aguardando leituras válidas';}}
- function render(){
-  if(closed)return;root.innerHTML='<div class="vt"><div class="vt-top"><button type="button" data-act="back" class="vt-light">‹ Voltar</button><span>RELATÓRIOS / LABORATÓRIO</span></div><h2>Análise de Brix e Acidez</h2><p class="vt-lead">Registre as leituras. Os cálculos e o relatório serão gerados automaticamente.</p><div class="vt-notice" role="status" data-notice>'+esc(notice)+'</div><fieldset '+(!canWrite()?'disabled':'')+'><section class="vt-card"><h3>Identificação</h3><div class="vt-grid"><label>Área<select data-field="area"><option value="">Selecionar área</option>'+areas.map(a=>'<option value="'+esc(areaKey(a))+'" '+(selected()===a?'selected':'')+'>'+esc(a.area+' · '+a.variety+' · '+date(iso(a.poda)))+'</option>').join('')+(d.area&&!selected()?'<option selected value="">'+esc(d.area+' · '+d.variety+' (cadastro anterior)')+'</option>':'')+'</select></label><label>Data<input type="date" data-field="date" value="'+esc(d.date)+'"></label></div><div class="vt-meta"><label>Produtor<input data-field="producer" maxlength="100" value="'+esc(d.producer||'')+'" placeholder="Informe o produtor"></label><span>Variedade <b>'+esc(d.variety||'—')+'</b></span><span>Poda <b>'+esc(date(d.poda)||'—')+'</b></span><span>Idade <b>'+esc(age(d.date,d.poda)??'—')+' dias</b></span></div></section><div class="vt-heading"><h3>Condições e amostras</h3><button type="button" class="vt-light" data-act="group">+ Condição</button></div>'+d.groups.map((g,gi)=>'<section class="vt-card"><div class="vt-heading"><label>Condição<input list="vt-conditions" maxlength="70" data-g="'+gi+'" data-k="condition" value="'+esc(g.condition)+'"></label><button type="button" class="vt-light" data-act="del-group" data-g="'+gi+'">Remover grupo</button></div>'+g.rows.map((r,i)=>'<div class="vt-row" data-row="'+gi+'-'+i+'"><label class="vt-street">Rua<input data-g="'+gi+'" data-i="'+i+'" data-k="street" maxlength="70" value="'+esc(r.street)+'"></label>'+['brix','vi','vf'].map((k,j)=>'<label>'+['Brix (°Bx)','VI (mL)','VF (mL)'][j]+'<input inputmode="decimal" autocomplete="off" data-g="'+gi+'" data-i="'+i+'" data-k="'+k+'" value="'+esc(typeof r[k]==='number'?fmt(r[k]):r[k])+'" placeholder="0,0"></label>').join('')+'<div class="vt-row-actions"><button type="button" class="vt-light" data-act="zero" data-g="'+gi+'" data-i="'+i+'">VI = 0</button><button type="button" class="vt-light" data-act="del-row" data-g="'+gi+'" data-i="'+i+'">Remover</button></div><small data-result></small></div>').join('')+'<button type="button" class="vt-light" data-act="row" data-g="'+gi+'">+ Rua / amostra</button></section>').join('')+'<datalist id="vt-conditions"><option>Madura</option><option>Verde</option><option>Âmbar</option><option>Negra</option><option>Vermelho café</option></datalist><section class="vt-card"><h3>Observação de campo</h3><textarea data-field="observation" maxlength="2000" rows="3" placeholder="Ex.: Predominância de cachos verdes.">'+esc(d.observation)+'</textarea><small>Fator laboratorial: '+esc(fmt(num(d.factor),2))+' · VG = VF − VI · ATT = VG × fator · Ratio = Brix ÷ ATT.</small>'+(!d.factorConfirmed&&canWrite()?'<p><label class="vt-confirm"><input type="checkbox" data-field="factor-confirmed"> Confirme: o método vigente do laboratório utiliza este fator.</label></p>':'')+'</section></fieldset><div class="vt-actions">'+(canWrite()?'<button type="button" data-act="save" class="vt-primary">Salvar avaliação</button>':'')+'<button type="button" data-act="preview" class="vt-light">Ver prévia</button>'+(canExport()?'<button type="button" data-act="pdf" class="vt-light">Baixar PDF A4</button><button type="button" data-act="png" class="vt-light">Imagem WhatsApp</button>':'')+'</div><div data-preview class="vt-preview"></div></div>';
-  d.groups.forEach((g,gi)=>g.rows.forEach((_,i)=>refreshRow(gi,i)));
+ function areaOptions(){
+  const q=query.trim().toUpperCase().replace(/\s/g,'');if(!q)return '<p class="vt-search-hint">Digite o código, ex.: 303B.</p>';
+  const matches=areas.map((a,i)=>({a,i})).filter(({a})=>String(a.area).toUpperCase().includes(q)).sort(({a},{a:b})=>Number(String(b.area).toUpperCase()===q)-Number(String(a.area).toUpperCase()===q)||Number(iso(b.poda)<=d.date)-Number(iso(a.poda)<=d.date)||String(iso(b.poda)).localeCompare(String(iso(a.poda))));
+  return matches.length?matches.slice(0,6).map(({a,i})=>'<button type="button" class="vt-result-option" data-act="choose-area" data-area-index="'+i+'"><strong>'+esc(a.area)+'</strong><span>'+esc(a.variety)+'</span><b aria-hidden="true">›</b></button>').join('')+(matches.length>6?'<p class="vt-search-hint">Digite mais caracteres para filtrar.</p>':''):'<p class="vt-search-hint">Nenhuma área encontrada.</p>';
  }
- function input(e){const el=e.target,k=el.dataset.k,field=el.dataset.field;if(!canWrite())return;if(field==='factor-confirmed'){d.factorConfirmed=el.checked;dirty=true;return;}if(field==='area'){try{const [a,p,v,cid]=JSON.parse(el.value),ar=areas.find(x=>String(x.area)===String(a)&&iso(x.poda)===p&&String(x.variety)===String(v)&&(x.cycleId||'')===cid);if(ar)Object.assign(d,{area:ar.area,variety:ar.variety,poda:iso(ar.poda),cycleId:ar.cycleId||'',producer:ar.producer||ar.produtor||''});else throw Error();}catch{Object.assign(d,{area:'',variety:'',poda:'',cycleId:'',producer:''});}dirty=true;render();return;}if(field){update(d,field,el.value);if(field==='date')render();return;}if(k){const g=+el.dataset.g,i=+el.dataset.i;if(k==='condition'){update(d.groups[g],k,el.value);return;}
-  if(['brix','vi','vf'].includes(k)){const raw=el.value;if((e.inputType==='insertFromPaste'||String(e.data||'').length>1)&&/[.,]/.test(raw)&&Number.isFinite(num(raw)))el.value=fmt(num(raw));else if(raw&&/^[\d,.]+$/.test(raw)){const ds=raw.replace(/\D/g,'').replace(/^0+(?=\d)/,'').padStart(2,'0');el.value=ds.slice(0,-1)+','+ds.slice(-1);try{el.setSelectionRange(el.value.length,el.value.length);}catch{}}
-  else if(e.inputType?.startsWith('delete')&&raw==='0,')el.value='';
+ function refreshMeta(){const dateDisplay=root.querySelector('[data-date-display]');if(dateDisplay)dateDisplay.textContent=date(d.date);const n=root.querySelector('[data-age]');if(n)n.textContent=(age(d.date,d.poda)??'—')+' dias';const h=root.querySelector('[data-harvest]');if(h)h.textContent=date(iso(harvest(selected())))||'—';}
+ function refreshRow(g,i){
+  const r=d.groups[g]?.rows[i],host=root.querySelector('[data-row="'+g+'-'+i+'"]');if(!r||!host)return;
+  const el=host.querySelector('[data-result]'),vi=host.querySelector('[data-vi-display]');
+  if(vi)vi.textContent='Inicial '+(Number.isFinite(num(r.vi))?numericText(num(r.vi)):'—');
+  if(!el)return;
+  try{const v=calculate(r,d.factor);el.innerHTML='<span>Gasto <b>'+esc(fmt(v.vg))+'</b></span><span>Acidez <b>'+esc(fmt(v.att,2))+'</b></span><span>Ratio <b>'+esc(fmt(v.ratio,0))+'</b></span>';host.classList.add('vt-complete');}
+  catch{el.innerHTML='<span class="vt-pending">Aguardando leituras</span>';host.classList.remove('vt-complete');}
+  const count=root.querySelector('[data-group-count="'+g+'"]');if(count)count.textContent=validCount(d.groups[g])+' / '+d.groups[g].rows.length+' completas';const viInput=host.querySelector('input[data-k="vi"]');if(viInput&&document.activeElement!==viInput)viInput.value=numericText(r.vi);
+ }
+ function refreshAll(){d.groups.forEach((g,gi)=>g.rows.forEach((_,i)=>refreshRow(gi,i)));}
+ function nextRow(g,i){if(d.groups[g]?.rows[i+1])return [g,i+1];for(let k=g+1;k<d.groups.length;k++)if(!d.groups[k].skipped&&d.groups[k].rows.length)return [k,0];return null;}function priorRow(g,i){if(d.groups[g]?.rows[i-1])return d.groups[g].rows[i-1];for(let k=g-1;k>=0;k--)if(!d.groups[k].skipped&&d.groups[k].rows.length)return d.groups[k].rows.at(-1);return null;}
+ function propagate(g,i){
+  const next=nextRow(g,i);if(!next)return;const prev=d.groups[g].rows[i],r=d.groups[next[0]].rows[next[1]];
+  if(r._manualVi)return;
+  if(r._suggested||!String(r.vi??'').trim()){
+    r.vi=Number.isFinite(num(prev.vf))?numericText(num(prev.vf)):'';r._suggested=true;refreshRow(...next);
   }
-  update(d.groups[g].rows[i],k,el.value);refreshRow(g,i);
-  if(k==='vf'&&Number.isFinite(num(el.value))){const next=d.groups[g].rows[i+1]||d.groups[g+1]?.rows[0];if(next&&(!next.vi||next._suggested)){next.vi=fmt(num(el.value));next._suggested=true;const ng=i+1<d.groups[g].rows.length?g:g+1,ni=ng===g?i+1:0;const n=root.querySelector('[data-g="'+ng+'"][data-i="'+ni+'"][data-k="vi"]');if(n)n.value=next.vi;refreshRow(ng,ni);}}
-  if(k==='vi')delete d.groups[g].rows[i]._suggested;
- }}
- async function action(e){const b=e.target.closest('[data-act]');if(!b||!root.contains(b)||busy)return;const act=b.dataset.act,g=+b.dataset.g,i=+b.dataset.i;if(act==='back'){if(dirty&&canWrite()&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return;closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);o.onBack?.();return;}
-  if(['group','del-group','row','del-row','zero'].includes(act)){if(!canWrite())return;dirty=true;if(act==='group'){const last=d.groups.at(-1)?.rows.at(-1);d.groups.push({condition:'',rows:baseline()});if(Number.isFinite(num(last?.vf))){d.groups.at(-1).rows[0].vi=fmt(num(last.vf));d.groups.at(-1).rows[0]._suggested=true;}}
-   else if(act==='del-group'&&d.groups.length>1)d.groups.splice(g,1);else if(act==='row'){const rs=d.groups[g].rows,last=rs.at(-1);rs.push(rowBlank('',Number.isFinite(num(last?.vf))?fmt(num(last.vf)):''));}else if(act==='del-row'&&d.groups[g].rows.length>1)d.groups[g].rows.splice(i,1);else if(act==='zero'){d.groups[g].rows[i].vi='0,0';delete d.groups[g].rows[i]._suggested;}render();return;}
-  busy=true;b.disabled=true;try{if(dirty&&canWrite()&&['pdf','png'].includes(act))throw Error('Salve a avaliação antes de gerar o relatório final.');if(!d.factorConfirmed&&['save','pdf','png'].includes(act))throw Error('Confirme primeiro o fator do método de titulação utilizado no laboratório.');const record=validate(d);record.groups.forEach(x=>x.rows.forEach(r=>delete r._suggested));
-   if(act==='save'){if(!canWrite()||typeof o.onSave!=='function')throw Error('Salvamento não autorizado.');const result=await o.onSave(record);if(result===false)throw Error('O salvamento não foi confirmado.');d=result?.record?copy(result.record):result?.id?copy(result):record;dirty=false;status(result?.message||(result?.pending||result?.synced===false?'Avaliação salva offline; aguardando sincronização.':'Avaliação salva.'));}
-   else if(act==='preview'){const box=root.querySelector('[data-preview]');box.replaceChildren(...pages(record,false).map(p=>p.canvas));box.scrollIntoView({block:'nearest'});preview=true;}
+ }
+ function manualize(g,i,v){const r=d.groups[g].rows[i];r.vi=v;r._manualVi=true;delete r._suggested;dirty=true;refreshRow(g,i);}
+ function rowHTML(r,gi,i){
+  const ix=gi+'-'+i,attrs=' data-g="'+gi+'" data-i="'+i+'"';
+  return '<div class="vt-row" data-row="'+ix+'"><div class="vt-row-main"><div class="vt-street vt-street-fixed"><span>Rua</span><strong>'+esc(r.street)+'</strong></div><label>Brix (°Bx)<input'+attrs+' inputmode="decimal" data-k="brix" value="'+esc(numericText(r.brix))+'" autocomplete="off" placeholder="0,0"></label><label>Final (mL)<input'+attrs+' inputmode="decimal" data-k="vf" value="'+esc(numericText(r.vf))+'" autocomplete="off" placeholder="0,0"></label></div><div class="vt-row-bottom"><button type="button" class="vt-vi" data-act="edit-vi"'+attrs+' aria-expanded="'+editVi.has(ix)+'"><span data-vi-display>Inicial '+esc(numericText(r.vi)||'—')+'</span> <span aria-hidden="true">✎</span></button><small data-result></small></div>'+(editVi.has(ix)?'<div class="vt-vi-editor"><label>Leitura inicial (mL)<input'+attrs+' data-k="vi" inputmode="decimal" autocomplete="off" value="'+esc(numericText(r.vi))+'" placeholder="0,0"></label><button type="button" class="vt-text" data-act="zero"'+attrs+'>Zerar VI</button><button type="button" class="vt-text" data-act="auto-vi"'+attrs+'>Usar leitura anterior</button><button type="button" class="vt-text" data-act="edit-vi"'+attrs+'>Concluir</button></div>':'')+'</div>';
+ }
+ function render(){
+  if(closed)return;
+  const a=selected(),producer=d.producer||a?.producer||a?.produtor,opts=producerChoices(a);
+  root.innerHTML='<div class="vt"><div class="vt-top"><button type="button" data-act="back" class="vt-text">‹ Voltar</button><span>RELATÓRIOS / LABORATÓRIO</span></div><div class="vt-title"><span class="vt-lab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v7l-6 9a1.3 1.3 0 001.1 2h13.8a1.3 1.3 0 001.1-2l-6-9V3M7.2 16h9.6"/></svg></span><div><h2>Análise de Brix e Acidez</h2><p class="vt-lead">Informe Brix e leitura final. A bureta e os cálculos se completam automaticamente.</p></div></div><div class="vt-notice" role="status" data-notice>'+esc(notice)+'</div><fieldset '+(!canWrite()?'disabled':'')+'><section class="vt-card vt-identity"><div class="vt-heading"><h3>Identificação</h3><label class="vt-date">Data da análise<span class="vt-date-control"><b data-date-display>'+esc(date(d.date))+'</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18"/></svg><input type="date" lang="pt-BR" aria-label="Data da análise" data-field="date" value="'+esc(d.date)+'"></span></label></div><div class="vt-area-line"><span class="vt-label">Área</span>'+(d.area?'<div class="vt-area-selected"><strong>'+esc(d.area)+'</strong><span>'+esc(d.variety)+'</span>'+(!identityLocked?'<button type="button" class="vt-text" data-act="area-search">Alterar</button>':'')+'</div>':'')+(areaOpen?'<div class="vt-search"><input type="search" data-field="area-query" value="'+esc(query)+'" autocomplete="off" placeholder="Pesquisar código da área" aria-label="Pesquisar código da área" aria-controls="vt-area-results"><div id="vt-area-results" data-area-results>'+areaOptions()+'</div></div>':'')+'</div><div class="vt-meta"><span>Variedade <b>'+esc(d.variety||'—')+'</b></span><span>Poda <b>'+esc(date(d.poda)||'—')+'</b></span><span>Idade <b data-age>'+esc(age(d.date,d.poda)??'—')+' dias</b></span><span>Previsão de colheita <b data-harvest>'+esc(date(iso(harvest(a)))||'—')+'</b></span><span>Produtor <b>'+esc(producer||'—')+'</b></span>'+((a?.harvestStartDate||d.harvestStartDate)?'<span>Início real da colheita <b>'+esc(date(iso(a?.harvestStartDate||d.harvestStartDate)))+'</b></span>':'')+'</div>'+(d.area&&canWrite()&&!identityLocked&&(opts.length>1||!producer||producerOther)?'<label class="vt-producer">Produtor<select data-field="producer-choice"><option value="">Selecionar produtor</option>'+([...new Set(opts.length?opts:['EXPOFRUT','NOVO RUMO'])]).map(x=>'<option value="'+esc(x)+'" '+(producer===x&&!producerOther?'selected':'')+'>'+esc(x)+'</option>').join('')+'<option value="__other" '+(producerOther?'selected':'')+'>Outro</option></select></label>'+(producerOther?'<label>Informe o outro produtor<input data-field="producer" maxlength="100" value="'+esc(d.producer||'')+'"></label>':''):'')+'</section>'+(d.area?'<div class="vt-heading vt-section-title"><h3>Amostras por condição</h3><span class="vt-sample-count">Preenchimento automático</span></div>'+d.groups.map((g,gi)=>'<section class="vt-card vt-group '+(g.skipped?'vt-skipped':'')+'"><div class="vt-heading vt-group-header"><strong class="vt-condition">'+esc(g.condition)+'</strong><span class="vt-sample-count" data-group-count="'+gi+'">'+(g.skipped?'Não avaliada':validCount(g)+' / '+g.rows.length+' completas')+'</span>'+(!identityLocked&&d.groups.length>1?'<button type="button" class="vt-text vt-skip" data-act="skip-group" data-g="'+gi+'">'+(g.skipped?'Reativar':'Não avaliar')+'</button>':'')+'</div>'+(!g.skipped?g.rows.map((r,i)=>rowHTML(r,gi,i)).join(''):'<p class="vt-skip-note">Amostra indisponível. Condição será registrada como não avaliada.</p>')+'</section>').join(''):'<p class="vt-search-hint">Selecione a área para preparar as condições e as ruas.</p>')+'<section class="vt-card vt-observation"><h3>Observação de campo <span>Opcional</span></h3><textarea data-field="observation" maxlength="2000" rows="2" placeholder="Ex.: Predominância de cachos verdes.">'+esc(d.observation)+'</textarea><details class="vt-method" '+(!d.factorConfirmed&&canWrite()?'open':'')+'><summary>Método laboratorial</summary><small>Fator: '+esc(fmt(num(d.factor),2))+' · VG = VF − VI · ATT = VG × fator · Ratio = Brix ÷ ATT.</small>'+(!d.factorConfirmed&&canWrite()?'<label class="vt-confirm"><input type="checkbox" data-field="factor-confirmed"> Confirmo o fator do método vigente do laboratório.</label>':'<small>Fator confirmado.</small>')+'</details></section></fieldset><div class="vt-actions">'+(canWrite()?'<button type="button" data-act="save" class="vt-primary">Salvar avaliação</button>':'')+'<button type="button" data-act="preview" class="vt-light">Ver prévia</button>'+(canExport()?'<button type="button" data-act="pdf" class="vt-light">PDF A4</button><button type="button" data-act="png" class="vt-light">Imagem WhatsApp</button>':'')+'</div><div data-preview class="vt-preview"></div></div>';
+  refreshAll();
+ }
+ function formatNumeric(el,e){
+  let raw=el.value;if(!raw.trim()){delete el.dataset.decimal;return '';}
+  const paste=e.inputType==='insertFromPaste'||(String(e.data||'').length>1);
+  if((e.data===','||e.data==='.')&&el.dataset.decimal!=='1'){
+   const before=raw.slice(0,-1).replace(/\D/g,'').replace(/^0+(?=\d)/,'')||'0';el.dataset.decimal='1';return before+',';
+  }
+  if(paste&&/[.,]/.test(raw)&&Number.isFinite(num(raw))){el.dataset.decimal='1';return raw.replace('.',',');}
+  if(el.dataset.decimal==='1'&&/^\d+(?:[.,]\d*)?$/.test(raw))return raw.replace('.',',');
+  if(/^[\d,.]+$/.test(raw)){const ds=raw.replace(/\D/g,'').replace(/^0+(?=\d)/,'').padStart(2,'0');return ds.slice(0,-1)+','+ds.slice(-1);}
+  return raw;
+ }
+ function input(e){
+  const el=e.target,k=el.dataset.k,field=el.dataset.field;if(!canWrite())return;
+  if(field==='area-query'){query=el.value;const r=root.querySelector('[data-area-results]');if(r)r.innerHTML=areaOptions();return;}
+  if(field==='producer-choice'){producerOther=el.value==='__other';d.producer=producerOther?'':el.value;dirty=true;render();if(producerOther)root.querySelector('[data-field="producer"]')?.focus();return;}if(field==='factor-confirmed'){d.factorConfirmed=el.checked;dirty=true;return;}
+  if(field){dirtyUpdate(d,field,el.value);if(field==='date'){refreshMeta();const r=root.querySelector('[data-area-results]');if(r)r.innerHTML=areaOptions();}return;}
+  if(!['brix','vi','vf'].includes(k))return;const g=+el.dataset.g,i=+el.dataset.i;
+  if(['brix','vi','vf'].includes(k)){const v=formatNumeric(el,e);if(v!==el.value){el.value=v;try{el.setSelectionRange(v.length,v.length);}catch{}}}
+  if(k==='vi'){manualize(g,i,el.value);return;}
+  dirtyUpdate(d.groups[g].rows[i],k,el.value);refreshRow(g,i);if(k==='vf')propagate(g,i);
+ }
+ async function action(e){
+  const b=e.target.closest('[data-act]');if(!b||!root.contains(b)||busy)return;const act=b.dataset.act,g=+b.dataset.g,i=+b.dataset.i;
+  if(act==='back'){if(dirty&&canWrite()&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return;closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);o.onBack?.();return;}
+  if(act==='area-search'){if(!canWrite()||identityLocked)return;areaOpen=!areaOpen;query=areaOpen?String(d.area||''):'';render();root.querySelector('[data-field="area-query"]')?.focus();return;}
+  if(act==='choose-area'){
+   if(!canWrite()||identityLocked)return;const ar=areas[+b.dataset.areaIndex];if(!ar)return;
+   if(iso(ar.poda)>d.date){status('A poda do ciclo é posterior à data da análise. Confira a data.');return;}
+   const change=String(d.area)!==String(ar.area)||String(d.cycleId)!==String(ar.cycleId);
+   if(change&&d.area&&d.groups.some(hasReadings)&&!confirm('Trocar para outra área ou ciclo? Isso reinicia as leituras deste rascunho. Confirme somente se realmente deseja descartar as leituras não salvas.'))return;
+   if(change){d.groups=makeGroups(ar);editVi.clear();producerOther=false;}
+   Object.assign(d,{area:ar.area,variety:ar.variety,poda:iso(ar.poda),cycleId:ar.cycleId||'',producer:ar.producer||ar.produtor||'',harvestDate:iso(harvest(ar)),harvestStartDate:iso(ar.harvestStartDate)});dirty=true;areaOpen=false;query='';render();return;
+
+  }
+  if(['skip-group','zero','edit-vi','auto-vi'].includes(act)){
+   if(!canWrite())return;
+   const key=g+'-'+i;
+   if(act==='edit-vi'){if(editVi.has(key))editVi.delete(key);else editVi.add(key);render();if(editVi.has(key))root.querySelector('[data-row="'+key+'"] [data-k="vi"]')?.focus();return;}
+   dirty=true;
+   if(act==='skip-group'){
+    if(identityLocked)return;const group=d.groups[g];if(!group)return;
+    if(!group.skipped){if(hasReadings(group)){status('Esta condição já possui leituras. Nenhuma será descartada.');return;}if(d.groups.filter(x=>!x.skipped).length<=1){status('Pelo menos uma condição deve ser avaliada.');return;}if(!confirm('A amostra desta condição está indisponível? Registrar como não avaliada?'))return;group.skipped=true;}
+    else group.skipped=false;
+    let prev=null;d.groups.filter(x=>!x.skipped).forEach(x=>x.rows.forEach(r=>{if(!r._manualVi&&(r._suggested||!String(r.vi??'').trim()||r===x.rows[0])){r.vi=prev?Number.isFinite(num(prev.vf))?numericText(num(prev.vf)):'':'0,0';r._suggested=true;}prev=r;}));editVi.clear();
+   }
+   else if(act==='zero'){manualize(g,i,'0,0');}
+   else if(act==='auto-vi'){const r=d.groups[g].rows[i],prior=priorRow(g,i);r._manualVi=false;r._suggested=true;r.vi=prior&&Number.isFinite(num(prior.vf))?numericText(num(prior.vf)):!prior?'0,0':'';}
+   render();return;
+  }
+  busy=true;b.disabled=true;try{
+   if(dirty&&canWrite()&&['pdf','png'].includes(act))throw Error('Salve a avaliação antes de gerar o relatório final.');
+   if(!d.factorConfirmed&&['save','pdf','png'].includes(act))throw Error('Confirme primeiro o fator do método de titulação utilizado no laboratório.');
+   const skipped=d.groups.filter(g=>g.skipped).map(g=>g.condition);const skipNote=skipped.length?'Condição não avaliada (amostra indisponível): '+skipped.join(', ')+'.':'';const record=validate({...d,observation:[d.observation,skipNote].filter(Boolean).join('\n'),groups:d.groups.filter(g=>!g.skipped)});record.groups.forEach(x=>x.rows.forEach(r=>{delete r._suggested;delete r._manualVi;}));
+   if(act==='save'){if(!canWrite()||typeof o.onSave!=='function')throw Error('Salvamento não autorizado.');const result=await o.onSave(record);if(result===false)throw Error('O salvamento não foi confirmado.');d=result?.record?copy(result.record):result?.id?copy(result):record;dirty=false;identityLocked=true;areaOpen=false;render();status(result?.message||(result?.pending||result?.synced===false?'Avaliação salva offline; aguardando sincronização.':'Avaliação salva.'));}
+   else if(act==='preview'){const box=root.querySelector('[data-preview]');box.replaceChildren(...pages(record,false).map(p=>p.canvas));box.scrollIntoView({block:'nearest'});}
    else if(act==='pdf'){if(!canExport())throw Error('Exportação não autorizada.');status(await download(pdf(record),'VITRA-titulacao-'+record.area+'-'+record.date+'.pdf'));}
-   else if(act==='png'){if(!canExport())throw Error('Exportação não autorizada.');const blobs=await png(record);const box=root.querySelector('[data-preview]');box.replaceChildren(...pages(record,false).map((p,i)=>{const img=document.createElement('img');img.src=p.canvas.toDataURL('image/png');img.alt='Relatório Brix e Acidez, página '+(i+1);img.style.maxWidth='100%';img.style.height='auto';return img}));if(blobs.length===1)status(await download(blobs[0],'VITRA-titulacao-'+record.area+'-'+record.date+'.png',true));else{const files=blobs.map((b,j)=>new File([b],'VITRA-titulacao-'+record.area+'-'+record.date+'-'+(j+1)+'.png',{type:'image/png'}));if(navigator.canShare?.({files})){await navigator.share({files});status('Imagens encaminhadas ao compartilhamento.');}else{for(let j=0;j<blobs.length;j++)await download(blobs[j],files[j].name);status(blobs.length+' imagens preparadas para download.');}}}
+   else if(act==='png'){if(!canExport())throw Error('Exportação não autorizada.');const blobs=await png(record);const box=root.querySelector('[data-preview]');box.replaceChildren(...pages(record,false).map((p,i)=>{const img=document.createElement('img');img.src=p.canvas.toDataURL('image/png');img.alt='Relatório Brix e Acidez, página '+(i+1);return img}));if(blobs.length===1)status(await download(blobs[0],'VITRA-titulacao-'+record.area+'-'+record.date+'.png',true));else{const files=blobs.map((b,j)=>new File([b],'VITRA-titulacao-'+record.area+'-'+record.date+'-'+(j+1)+'.png',{type:'image/png'}));if(navigator.canShare?.({files})){await navigator.share({files});status('Imagens encaminhadas ao compartilhamento.');}else{for(let j=0;j<blobs.length;j++)await download(blobs[j],files[j].name);status(blobs.length+' imagens preparadas para download.');}}}
   }catch(err){status(err.message||'Não foi possível concluir a ação.');}finally{busy=false;b.disabled=false;}
  }
  root.addEventListener('input',input);root.addEventListener('click',action);render();return {getRecord:()=>copy(d),destroy(){closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);root.replaceChildren();}};
@@ -1425,19 +1521,30 @@ Object.assign(api,{mount,calculate,validate,pdf,png,pages,download,age});globalT
       const dateBr=v=>{const iso=dateIso(v);return /^\d{4}-\d\d-\d\d$/.test(iso)?iso.split("-").reverse().join("/"):String(v||"")};
       const allTit=actionAllowed("reports_titulation")?(vfCloud?.list("titulacao")||[]):[];
       const varieties=[...new Map([...list.map(h=>h.d.variety),...allTit.map(h=>h.payload.variety)].filter(Boolean).map(v=>[nrm(v),v])).values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
-      const f=historyFilters,match=(d,type)=> (f.type==="all"||f.type===type)&&(!f.date||dateIso(d.date)===f.date)&&(!f.variety||nrm(d.variety)===nrm(f.variety))&&(!f.query||nrm([d.area,d.variety,d.producer,dateBr(d.date),type==="titulacao"?"Brix Acidez Titulação":type==="caixas"?"Degrana caixa":"Degrana contentor"].filter(Boolean).join(" ")).includes(nrm(f.query)));
+      const f=historyFilters,match=(d,type)=> (f.type==="all"||f.type===type)&&(!f.date||dateIso(d.date)===f.date)&&(!f.variety||nrm(d.variety)===nrm(f.variety))&&(!f.query||nrm(f.query).split(/\s+/).every(term=>nrm([d.area,d.variety,d.producer,dateBr(d.date),dateIso(d.date),type==="titulacao"?"Brix Acidez Titulação":type==="caixas"?"Degrana caixa":"Degrana contentor"].filter(Boolean).join(" ")).includes(term)));
       const tit=allTit.filter(h=>match(h.payload,"titulacao")).sort((a,b)=>dateIso(b.payload.date).localeCompare(dateIso(a.payload.date))||String(b.updated_at).localeCompare(String(a.updated_at)));
       list=list.filter(h=>match(h.d,h.report.contentor?"contentores":"caixas")).sort((a,b)=>dateIso(b.d.date).localeCompare(dateIso(a.d.date))||b.at-a.at);
-      const total=list.length+tit.length, shown=Math.min(list.length,historyLimit)+Math.min(tit.length,historyLimit);
+      const total=list.length+tit.length;
       const options=[["all","Todos os relatórios"],["caixas","Degrana por caixa"],["contentores","Degrana por contentor"],...(actionAllowed("reports_titulation")?[["titulacao","Brix e Acidez"]]:[])];
-      const filterPanel='<section class="vf-history-filters vf-block" aria-label="Pesquisar histórico"><div class="vf-history-search"><label><span>Pesquisar</span><input type="search" data-history-filter="query" placeholder="Área, variedade ou data" value="'+safe(f.query)+'"></label></div><div class="vf-history-filter-grid"><label><span>Tipo de relatório</span><select data-history-filter="type">'+options.map(([key,title])=>'<option value="'+safe(key)+'" '+(f.type===key?"selected":"")+'>'+safe(title)+'</option>').join("")+'</select></label><label><span>Variedade</span><select data-history-filter="variety"><option value="">Todas as variedades</option>'+varieties.map(v=>'<option value="'+safe(v)+'" '+(nrm(v)===nrm(f.variety)?"selected":"")+'>'+safe(v)+'</option>').join("")+'</select></label><label><span>Data da avaliação</span><input type="date" data-history-filter="date" value="'+safe(f.date)+'"></label></div><div class="vf-history-filter-foot"><strong>'+total+' '+(total===1?"resultado":"resultados")+'</strong><button type="button" class="vf-secondary" data-act="history-clear">Limpar filtros</button></div></section>';
+      const activeFilters=!!(f.query||f.type!=="all"||f.variety||f.date);
+      const filterPanel='<section class="vf-history-filters" aria-label="Pesquisar histórico"><label class="vf-history-search"><span class="vf-history-label">Buscar avaliação</span><div class="vf-history-searchbox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-history-filter="query" placeholder="Área, variedade ou data" value="'+safe(f.query)+'" autocomplete="off"></div></label><div class="vf-history-tabs" role="group" aria-label="Tipo de relatório">'+options.map(([key,title])=>'<button type="button" data-history-type="'+safe(key)+'" aria-pressed="'+(f.type===key)+'">'+safe(key==="all"?"Todos":key==="caixas"?"Caixas":key==="contentores"?"Contentores":"Brix e Acidez")+'</button>').join("")+'</div><div class="vf-history-filter-grid"><label><span>Variedade</span><select data-history-filter="variety"><option value="">Todas</option>'+varieties.map(v=>'<option value="'+safe(v)+'" '+(nrm(v)===nrm(f.variety)?"selected":"")+'>'+safe(v)+'</option>').join("")+'</select></label><label><span>Data</span><input type="date" lang="pt-BR" data-history-filter="date" value="'+safe(f.date)+'"></label></div><div class="vf-history-filter-foot"><strong>'+total+' '+(total===1?"avaliação":"avaliações")+'</strong>'+(activeFilters?'<button type="button" class="vf-history-clear" data-act="history-clear">Limpar filtros</button>':"")+'</div></section>';
 
       let comparison="";
       if(selected.length===2){const [a,b]=selected,compatible=a.report.contentor===b.report.contentor&&!!nrm(a.d.area)&&!!nrm(a.d.variety)&&nrm(a.d.area)===nrm(b.d.area)&&nrm(a.d.variety)===nrm(b.d.variety);
         if(compatible){const delta=b.report.mean-a.report.mean,n=delta.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});comparison='<section class="vf-block vf-history-comparison"><h3>Comparação · '+safe(a.d.variety)+" · "+safe(a.d.area)+'</h3><div class="vf-compare-grid"><div><span>'+safe(a.d.date+" · "+vfHistoryTime(a))+'</span><strong>'+vfPct(a.report.mean)+'</strong></div><div><span>'+safe(b.d.date+" · "+vfHistoryTime(b))+'</span><strong>'+vfPct(b.report.mean)+'</strong></div></div><div class="vf-delta"><span>Variação</span><b>'+(delta>0?"+":"")+n+' p.p.</b></div><p>Amostras distintas; considere as classificações e o volume avaliado.</p></section>';}
         else comparison='<p class="vf-empty">Selecione avaliações do mesmo tipo, área e variedade para comparar.</p>';}
-      const titMarkup=tit.length?'<section class="vf-block"><h3>Brix e Acidez</h3>'+tit.slice(0,historyLimit).map(h=>'<article class="vf-history-row"><div class="vf-history-top"><div><span>'+safe(dateBr(h.payload.date))+'</span><strong>'+safe(h.payload.area+" · "+h.payload.variety)+'</strong></div><small>'+safe(h.conflict?"Conflito de revisão":h.pending?"Pendente":"Na nuvem")+'</small></div><button type="button" class="vf-primary" data-tit-open="'+safe(h.id)+'">Abrir'+(actionAllowed("reports_write")&&!h.conflict?" / editar":"")+'</button>'+(h.conflict&&h.remote?'<button type="button" class="vf-secondary" data-tit-remote="'+safe(h.id)+'">Abrir revisão da nuvem</button>':'')+'</article>').join("")+'</section>':"";
-      return '<div class="vf-intro"><h3>Avaliações salvas</h3><p>'+safe(vfHistoryState())+' Abra uma avaliação ou marque duas de degrana para comparar.</p></div>'+filterPanel+titMarkup+comparison+(f.type==="titulacao"?"":'<div class="vf-history-list">'+(list.length?list.slice(0,historyLimit).map(h=>'<article class="vf-history-row"><div class="vf-history-top"><div><span>'+safe(h.report.contentor?"CONTENTOR":"CAIXA")+' · '+safe(h.d.date+" · "+vfHistoryTime(h))+'</span><strong>'+safe([h.d.variety,h.d.area?"Área "+h.d.area:""].filter(Boolean).join(" · ")||"Sem identificação")+'</strong></div><b>'+vfPct(h.report.mean)+'</b></div><small>'+plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+'</small><div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button></div></article>').join(""):'<div class="vf-block vf-empty">Nenhuma avaliação de degrana encontrada.</div>')+'</div>')+(f.type==="titulacao"&&!tit.length?'<div class="vf-block vf-empty">Nenhuma avaliação de Brix e Acidez encontrada.</div>':"")+(shown<total?'<button type="button" class="vf-secondary vf-history-more" data-act="history-more">Mostrar mais avaliações</button>':'');
+      const records=[...tit.map(h=>({kind:"titulacao",date:dateIso(h.payload.date),at:Date.parse(h.updated_at)||h.payload.updatedAt||0,h})),...list.map(h=>({kind:h.report.contentor?"contentores":"caixas",date:dateIso(h.d.date),at:h.at,h}))].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at||a.h.id.localeCompare(b.h.id));
+      let previousDate="";
+      const cards=records.slice(0,historyLimit).map(({kind,date,h})=>{
+        const day=date!==previousDate?'<div class="vf-history-day">'+safe(dateBr(date)||"Sem data")+'</div>':"";previousDate=date;
+        if(kind==="titulacao"){
+          const state=h.conflict?"Conflito":h.pending?"Pendente":"Sincronizada";
+          const sampleCount=(h.payload.groups||[]).reduce((n,g)=>n+(g.rows?.length||0),0);
+          return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>BRIX E ACIDEZ</span><strong>'+safe(h.payload.area)+' <small>'+safe(h.payload.variety)+'</small></strong></div><span class="vf-history-state '+(h.pending||h.conflict?"is-pending":"")+'">'+safe(state)+'</span></div><small>'+plural(sampleCount,"amostra","amostras")+'</small><div class="vf-actions"><button type="button" class="vf-primary" data-tit-open="'+safe(h.id)+'">Abrir</button>'+(h.conflict&&h.remote?'<button type="button" class="vf-secondary" data-tit-remote="'+safe(h.id)+'">Nuvem</button>':"")+'</div></article>';
+        }
+        return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>'+safe(kind==="contentores"?"DEGRANA · CONTENTOR":"DEGRANA · CAIXA")+'</span><strong>'+safe(h.d.area||"Sem área")+' <small>'+safe(h.d.variety||"")+'</small></strong></div><b>'+vfPct(h.report.mean)+'</b></div><small>'+plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+' · '+safe(vfHistoryTime(h))+'</small><div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button></div></article>';
+      }).join("");
+      return '<div class="vf-history-heading"><h3>Avaliações salvas</h3><p>'+safe(vfHistoryState())+'</p></div>'+filterPanel+comparison+'<div class="vf-history-list">'+(cards||'<div class="vf-history-empty"><strong>Nenhuma avaliação encontrada</strong><span>'+(activeFilters?"Tente outro termo ou limpe os filtros.":"Os relatórios salvos aparecem aqui.")+'</span></div>')+'</div>'+(records.length>historyLimit?'<button type="button" class="vf-secondary vf-history-more" data-act="history-more">Mostrar mais avaliações</button>':"");
     }
     function render(reset=false){
       if(!permitted()){close();return;}
@@ -1545,6 +1652,7 @@ Object.assign(api,{mount,calculate,validate,pdf,png,pages,download,age});globalT
       if(b.dataset.histToggle){const id=b.dataset.histToggle;historySelected=historySelected.includes(id)?historySelected.filter(x=>x!==id):[...historySelected.slice(-1),id];render();return;}
       if(b.dataset.histOpen){try{const record=vfCombinedHistory(owner).find(h=>h.id===b.dataset.histOpen);if(!record)throw Error();resetPdf();viewing=record;draftId=null;d=vfClone(record.d);exported=true;step=3;render(true);}catch{notice="Não foi possível abrir a avaliação.";render();}return;}
       if(act==="pick-confirm"||act==="pick-cancel"){if(!actionAllowed("reports_write"))return;if(act==="pick-confirm"&&!applyPicker())return;picker=null;step=1;render(true);return;}
+      if(b.dataset.historyType){historyFilters.type=b.dataset.historyType;historySelected=[];historyLimit=40;render();return;}
       if(act==="history-clear"){historyFilters={query:"",type:"all",variety:"",date:""};historySelected=[];historyLimit=40;render();return;}
       if(act==="history-more"){historyLimit+=40;render();return;}
       if(act==="history"){if(step===3&&!viewing&&!exported&&!await saveCurrent()){render();return;}resetPdf();viewing=null;historySelected=[];step=4;render(true);vfRefreshCloud();return;}

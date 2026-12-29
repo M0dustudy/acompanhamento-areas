@@ -39,30 +39,37 @@ async function setup(p,w=390){
 async function open(p){await p.locator('.vf-report-kpi').click();const d=p.locator('.vf-dialog');await d.waitFor();return d}
 try{
  const w=await setup(writer),d=await open(w.page);
+ const areas=await w.page.evaluate(()=>VitraTitulationProjection.areas());const areaByCode=Object.fromEntries(areas.map(a=>[a.area,a]));
+ assert.deepEqual(areaByCode['303B'].conditions,['Madura','Verde']);assert.equal(areaByCode['303B'].producer,'EXPOFRUT');assert.equal(areaByCode['303B'].poda,'2026-08-10');assert.equal(areaByCode['303B'].harvestDate,'2026-11-30');
+ assert.deepEqual(areaByCode['304B'].conditions,['Negra','Vermelha']);assert.equal(areaByCode['111A'].producer,'NOVO RUMO');assert.deepEqual(areaByCode['302A'].conditions,['Vermelha','Rosado']);if(areaByCode['202B'])assert.deepEqual(areaByCode['202B'].conditions,['Âmbar','Verde']);
+
  await d.locator('[data-act=titulacao]').click();
- await d.locator('.vt').waitFor();const option=await d.locator('[data-field=area] option').evaluateAll(es=>es.find(e=>e.textContent.startsWith('309B ·')).value);
- await d.locator('[data-field=area]').selectOption(option);
+ await d.locator('.vt').waitFor();await d.locator('[data-field=area-query]').fill('309B');await d.locator('[data-act=choose-area]').first().click();
+ assert.match(await d.locator('[data-harvest]').innerText(),/04\/01\/2027/);
  await d.locator('[data-field=date]').fill('2026-12-29');await d.locator('[data-field=factor-confirmed]').check();
+ if(process.env.VF_SCREENSHOTS){await d.locator('.vf-body').evaluate(e=>e.scrollTop=0);await w.page.screenshot({path:'/tmp/vitra-lab4-form-mobile.png'});}
  // Keep one original street to demonstrate flexible configuration.
- for(let i=4;i>0;i--)await d.locator('[data-act=del-row][data-i="'+i+'"]').click();
- await d.locator('[data-k=brix]').pressSequentially('158');await d.locator('[data-k=vf]').pressSequentially('67');
+ const brixValues=["158","154","156","158","160","136","138","140","142","144"], finalValues=["67","98","129","160","191","222","253","284","315","346"];
+ assert.equal(await d.locator("[data-k=brix]").count(),10);
+ for(let i=0;i<10;i++){await d.locator("[data-k=brix]").nth(i).pressSequentially(brixValues[i]);await d.locator("[data-k=vf]").nth(i).pressSequentially(finalValues[i]);}
  await d.locator('[data-act=save]').click();
  await d.locator('[data-notice]').filter({hasText:'Salvo na nuvem'}).waitFor({timeout:8000}).catch(async e=>{console.log('NOTICE',await d.locator('[data-notice]').textContent(),'ERRORS',errors,'DB',db.size);await w.page.screenshot({path:'/tmp/lab-debug.png'});throw e;});
- assert.equal(db.size,1);const id=[...db.keys()][0],record=db.get(id);assert.equal(record.payload.groups[0].rows[0].att,1.005);
+ assert.equal(db.size,1);const id=[...db.keys()][0],record=db.get(id);assert.equal(record.payload.groups[0].rows[0].att,1.005);assert.equal(record.payload.groups[0].condition,'Madura');assert.equal(record.payload.groups[1].condition,'Verde');assert.equal(record.payload.groups[1].rows[0].vi,19.1);
  await d.locator('[data-act=back]').click();await d.locator('[data-act=history]').click();await d.locator('[data-tit-open]').waitFor();
- await d.locator('[data-tit-open]').click();await d.locator('[data-k=brix]').fill('16,0');await d.locator('[data-act=save]').click();await d.locator('[data-notice]').filter({hasText:'Salvo na nuvem'}).waitFor();assert.equal(db.get(id).revision,2);assert.equal(db.size,1);
+ await d.locator('[data-tit-open]').click();await d.locator('[data-k=brix]').nth(0).fill('16,0');await d.locator('[data-act=save]').click();await d.locator('[data-notice]').filter({hasText:'Salvo na nuvem'}).waitFor();assert.equal(db.get(id).revision,2);assert.equal(db.size,1);
  const m=await setup(master,1366);const md=await open(m.page);await md.locator('[data-act=history]').click();await md.locator('[data-tit-open]').waitFor();
- await md.locator('[data-history-filter=type]').selectOption('titulacao');
+ await md.locator('[data-history-type=titulacao]').click();
  await md.locator('[data-history-filter=query]').fill('sem resultado');assert.equal(await md.locator('[data-tit-open]').count(),0);
  await md.locator('[data-act=history-clear]').click();
  await md.locator('[data-history-filter=variety]').selectOption('Arra 15');
  await md.locator('[data-history-filter=date]').fill('2026-12-29');
  assert.equal(await md.locator('[data-tit-open]').count(),1);
- await md.locator('[data-tit-open]').click();assert.equal(await md.locator('[data-k=brix]').inputValue(),'16,0');
+ await md.locator('[data-tit-open]').click();assert.equal(await md.locator('[data-k=brix]').nth(0).inputValue(),'16,0');
+ if(process.env.VF_SCREENSHOTS)await m.page.screenshot({path:'/tmp/vitra-lab4-form-desktop.png'});
  assert.equal(await m.page.evaluate(()=>titulacaoRuas['309B-2026-09-14|29/12/2026'].rows[0][2]),'16');
  await m.page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
  const [download]=await Promise.all([m.page.waitForEvent('download'),md.locator('[data-act=pdf]').click()]);assert.match(download.suggestedFilename(),/\.pdf$/);const raw=readFileSync(await download.path()).toString('latin1');assert.ok(raw.includes('(1,01)'));assert.ok(!raw.includes('(1,005)'),'acidez em duas casas no PDF');assert.ok(raw.includes('(16)'),'Brix inteiro sem zero desnecessário');
  const r=await setup(reader);const rd=await open(r.page);assert.equal(await rd.locator('[data-act=titulacao]').count(),0);await rd.locator('[data-act=history]').click();assert.equal(await rd.locator('[data-tit-open]').count(),0);
- await r.page.waitForFunction(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']?.rows?.length===1);
+ await r.page.waitForFunction(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']?.rows?.length===10);
  await m.c.close();await r.c.close();await w.c.close();console.log('PASS: cálculo, publicação, edição de mesmo ID, novo dispositivo, permissões, PDF.');
 }finally{await browser.close();server.close();}

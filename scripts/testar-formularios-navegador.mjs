@@ -61,6 +61,14 @@ try{
  // New evaluation must not destroy the first. Compare and reopen history.
  await d.locator('[data-act=new]').click();await d.locator('[data-open-mode=box]').click();await identify(d);await pick(d,'classes',['Campesita']);await pick(d,'lines',['1']);await qty(d,11,1);await d.locator('[data-act=next]').click();await d.locator('[data-value="11:0"]').fill('500');await d.locator('[data-act=next]').click();
  await d.locator('[data-act=history]').click();assert.equal(await d.locator('.vf-history-row').count(),2);for(const t of await d.locator('[data-hist-toggle]').all())await t.click();assert.match(await d.locator('.vf-delta').innerText(),/\+2,00 p\.p\./);await d.locator('[data-hist-open]').last().click();assert.match(await d.locator('.vf-result').innerText(),/3,00%/);assert.match(await d.innerText(),/Registro salvo/);await d.locator('[data-act=back]').click();assert.equal(await d.locator('.vf-history-row').count(),2);
+ // Histórico: busca combinada sem acentos, filtros independentes, nenhum overflow.
+ await d.locator('[data-history-filter=query]').fill('TESTE vitoria');assert.equal(await d.locator('.vf-history-row').count(),2);
+ await d.locator('[data-history-type=contentores]').click();assert.equal(await d.locator('.vf-history-row').count(),0);
+ await d.locator('[data-act=history-clear]').click();assert.equal(await d.locator('.vf-history-row').count(),2);
+ await d.locator('[data-history-filter=variety]').selectOption('BRS Vitória');assert.equal(await d.locator('.vf-history-row').count(),2);
+ await d.locator('[data-act=history-clear]').click();assert(await d.locator('.vf-history-filters').evaluate(e=>e.scrollWidth<=e.clientWidth+2&&getComputedStyle(e.querySelector('label')).display==='grid'));
+ for(const [width,height] of [[320,740],[390,844],[844,390],[1366,768]]){await page.setViewportSize({width,height});assert(await d.locator('.vf-history-filters').evaluate(e=>e.scrollWidth<=e.clientWidth+2));if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'/tmp/vitra-history-'+width+'.png'});}
+ await page.setViewportSize({width:390,height:844});
  if(process.env.VF_SCREENSHOTS)await page.screenshot({path:'report-history.png'});
  await d.locator('[data-act=back]').click();await d.locator('[data-open-mode=contentor]').click();await identify(d);assert.equal(await d.locator('[data-pick]').count(),0);await qty(d,1,2);await d.locator('[data-act=next]').click();
  const contentor=[['12000','2000','1000'],['22000','2000','1000']];for(let i=0;i<2;i++){for(const [k,j] of [['full',0],['empty',1],['loose',2]])await d.locator('[data-weight="1:'+i+':'+k+'"]').fill(contentor[i][j]);}

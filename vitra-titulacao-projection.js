@@ -17,13 +17,28 @@
  function areas(){
   if(typeof A==="undefined")return [];
   const out=[];
+  // Nomenclaturas do acompanhamento diário (não da classificação na recepção).
+  const conditions=v=>{
+   const n=normalized(v);
+   if(["brs vitoria","vitoria"].includes(n))return ["Negra","Vermelha"];
+   if(["arra cherry","itum 9","brs isis"].includes(n))return ["Vermelha","Rosado"];
+   if(n==="sweet globe")return ["Âmbar","Verde"];
+   if(["arra 15","sugar crisp","autumn crisp"].includes(n))return ["Madura","Verde"];
+   return ["Amostra geral"];
+  };
+  const dateKey=(s,cycleId)=>{const v=iso(s);return v||(/^\d{2}\/\d{2}$/.test(s)?(String(cycleId).match(/-LEGADO-(\d{4})$/)?.[1]||"2026")+"-"+s.split("/").reverse().join("-"):"");};
+  const raw=typeof titulacaoRuas==="undefined"?{}:titulacaoRuas;
   for(const [area,root] of Object.entries(A)){
-   const push=(d,cycleId,archive)=>{if(!d?.v||!cycleId||!iso(d.cyclePoda))return;const last=(d.t||[])[0];const key=String(cycleId).includes("-LEGADO-")?area:cycleId;
-    const meta=archive?.rows?.[last?.[0]]||titulacaoRuas[key+"|"+last?.[0]];
-    out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer:meta?.produtor||""});
-   };
-   push(root,root.cycleId,null);
-   // Closed cycles remain read-only; only active cadastral cycles are offered to the operator.
+   const d=root,cycleId=d?.cycleId;
+   if(!d?.v||!cycleId||!iso(d.cyclePoda))continue;
+   const key=String(cycleId).includes("-LEGADO-")?area:cycleId;
+   const snapshots=Object.entries(raw).filter(([k,v])=>k.startsWith(key+"|")&&v?.produtor).map(([k,v])=>({value:String(v.produtor).trim(),date:dateKey(k.slice(key.length+1),cycleId)})).filter(x=>x.value).sort((a,b)=>b.date.localeCompare(a.date));
+   const known=[...new Set(snapshots.map(x=>x.value))];
+   const producer=String(d.producer||d.produtor||snapshots[0]?.value||"").trim();
+   // Do not infer the owner of a new area from similar variety or neighbouring area.
+   // Known producer is automatic; ambiguous or unregistered producer can be chosen.
+   const producerOptions=known.length>1?[...new Set([producer,...known,"EXPOFRUT","NOVO RUMO"])].filter(Boolean):producer?[]:["EXPOFRUT","NOVO RUMO"];
+   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
   }
   return out.sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}));
  }
