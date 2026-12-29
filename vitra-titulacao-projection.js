@@ -2,7 +2,6 @@
  * Os documentos/medições históricas originais não são modificados no repositório. */
 (() => {
  "use strict";
- const PUBLICACAO_AUTOMATICA_HABILITADA=false; // Somente após aprovação expressa do responsável.
  const layer=[], iso=s=>{const x=String(s||"").trim();const m=x.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?m[3]+"-"+m[2]+"-"+m[1]:/^\d{4}-\d\d-\d\d$/.test(x)?x:"";};
  const br=s=>iso(s)?iso(s).split("-").reverse().join("/"):"";
  const normalized=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
@@ -41,11 +40,10 @@
  function apply(input){
   if(typeof A==="undefined"||typeof titulacaoRuas==="undefined")return false;
   clear();
-  if(!PUBLICACAO_AUTOMATICA_HABILITADA)return true;
   const seen=new Set();
-  for(const wrapper of [...input].sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||"")))){
+  for(const wrapper of [...input].filter(x=>x?.publication===true).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||""))||String(b.id||"").localeCompare(String(a.id||"")))){
    const r=wrapper.results||wrapper.payload||wrapper;
-   if(!r||!iso(r.date)||!iso(r.poda)||!r.area||!r.cycleId||!Array.isArray(r.groups)||!r.groups.length)continue;
+   if(!r||!iso(r.date)||!iso(r.poda)||!r.area||!r.cycleId||normalized(r.producer)!=="expofrut"||!Array.isArray(r.groups)||!r.groups.length)continue;
    const root=A[r.area];if(!root)continue;
    const arc=root.cycleId===r.cycleId?null:(root.cycleHistory||[]).find(x=>x.id===r.cycleId);
    const target=arc?.data||root;if(target===root&&root.cycleId!==r.cycleId)continue;

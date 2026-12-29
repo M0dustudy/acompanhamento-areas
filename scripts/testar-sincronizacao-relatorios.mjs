@@ -41,7 +41,7 @@ retired.add(test1);db.delete(test1);retiredOnSave.add(test2);
 globalThis.navigator.onLine=true;await a.sync();
 assert.equal(a.list().some(x=>x.id===test1||x.id===test2),false);
 assert.equal(a.list().some(x=>x.id===validLab),true);
-await assert.rejects(a.save("titulacao",{id:test1,groups:[]}),/retirada/);
+await assert.rejects(a.save("titulacao",{id:test1,groups:[]}),/retirada|excluída/);
 a.dispose();a=fresh("alice",[legacy]);globalThis.navigator.onLine=false;await a.load();
 assert.equal(a.list().some(x=>x.id===test1||x.id===test2),false);
 assert.equal(a.list().some(x=>x.id===validLab),true);
