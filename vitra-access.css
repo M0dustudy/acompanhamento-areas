@@ -3244,3 +3244,6 @@ html.va-no-reception .reception-column{display:none!important}
 /* O tema global do Vitra força cor de botões; assegurar contraste do CTA. */
 #va-management-modal.vf-dialog .vt button.vt-primary{background:#25483f!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#25483f!important}
 #va-management-modal.vf-dialog .vt button.vt-primary:disabled{opacity:.55!important;cursor:default!important}
+
+/* Compact account trigger: prevent avatar/chevron overflow on narrow phones. */
+@media(max-width:355px){.vitra-shell .vitra-sidebar .va-account{width:46px!important;min-width:46px!important}.vitra-shell .vitra-sidebar .va-account-chevron{display:none!important}.vitra-shell .vitra-sidebar .va-account-toggle{width:100%!important;justify-content:center;gap:0!important;padding-inline:5px!important}}
