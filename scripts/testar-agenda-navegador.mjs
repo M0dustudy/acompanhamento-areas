@@ -9,6 +9,9 @@ const [agendaJS,agendaCSS,accessJS,accessCSS,html]=sourceFiles.map(f=>readFileSy
 assert(accessJS.startsWith(agendaJS),"Agenda precisa integrar o JS entregue ao APK instalado");
 assert(accessCSS.includes(agendaCSS),"Agenda precisa integrar o CSS entregue ao APK instalado");
 assert(!/src="[^"]*vitra-agenda\.js|href="[^"]*vitra-agenda\.css/.test(html),"APK instalado não solicita arquivos novos");
+for(const f of ["vitra-report-sync.js","vitra-titulacao-projection.js","vitra-titulacao.js"])assert(accessJS.includes(readFileSync(f,"utf8")),"Módulo de relatórios precisa integrar o JS fixo do APK: "+f);
+assert(accessCSS.includes(readFileSync("vitra-titulacao.css","utf8")),"CSS dos relatórios precisa integrar o CSS fixo do APK");
+assert(!/src="[^"]*vitra-(?:report-sync|titulacao-projection|titulacao)\.js|href="[^"]*vitra-titulacao\.css/.test(html),"APK instalado não solicita recursos externos novos de relatórios");
 // Rotina assemble da versão Android existente, com a lista fixa de recursos.
 const CSS=["vitra-access.css","vitra-labels-smart.css","vitra-areas.css"];
 const JS=["vitra-access-config.js","vitra-access.js","vitra-areas.js","vitra-labels-smart.js"];
@@ -347,7 +350,17 @@ try{
  await form.locator("[data-act=next]").tap();assert.match(await form.locator(".vf-result").innerText(),/8,00%/);
  await device.evaluate(()=>{window.Capacitor={Plugins:{VitraPdfExport:{savePdf:async data=>{window.vfOfflineNativePdf=data;return {saved:true}}}}};});
  await form.locator("[data-act=pdf]").tap();await device.waitForFunction(()=>window.vfOfflineNativePdf?.base64&&document.querySelector(".vf-notice")?.textContent.includes("Downloads/VITRA"));assert.match(await device.evaluate(()=>atob(window.vfOfflineNativePdf.base64).slice(0,8)),/%PDF-1.4/);
- await device.reload();await device.locator(".vf-report-kpi").tap({timeout:8000});await device.locator(".vf-dialog [data-act=history]").tap();assert.equal(await device.locator(".vf-history-row").count(),1);await device.reload();
+ await device.reload();await device.waitForFunction(()=>!!window.VitraReportSync&&!!window.VitraTitulacao&&!!window.VitraTitulationProjection);await device.locator(".vf-report-kpi").tap({timeout:8000});await device.locator(".vf-dialog [data-act=history]").tap();await device.waitForFunction(()=>document.querySelectorAll(".vf-history-row").length===1,null,{timeout:8000});assert.equal(await device.locator(".vf-history-row").count(),1);await device.reload();
+ // A titulação também deve funcionar pela lista fixa de recursos do APK, sem rede.
+ await device.locator(".vf-report-kpi").tap({timeout:8000});await form.locator("[data-act=titulacao]").tap();await form.locator(".vt").waitFor();
+ const labArea=await form.locator("[data-field=area] option").evaluateAll(es=>es.find(e=>e.textContent.startsWith("309B ·")).value);
+ await form.locator("[data-field=area]").selectOption(labArea);await form.locator("[data-field=date]").fill("2026-12-21");await form.locator("[data-field=factor-confirmed]").check();
+ for(let i=4;i>0;i--)await form.locator('[data-act=del-row][data-i="'+i+'"]').tap();
+ await form.locator("[data-k=brix]").pressSequentially("158");await form.locator("[data-k=vf]").pressSequentially("67");
+ await form.locator("[data-act=save]").tap();await form.locator("[data-notice]").filter({hasText:"Sincronização pendente"}).waitFor({timeout:8000});
+ await device.reload();await device.locator(".vf-report-kpi").tap({timeout:8000});await form.locator("[data-act=history]").tap();await form.locator("[data-tit-open]").waitFor({timeout:8000});await form.locator("[data-tit-open]").tap();
+ assert.equal(await form.locator("[data-k=brix]").inputValue(),"15,8");
+ await device.reload();
  await device.locator(".vip-kpi").tap({timeout:8000});await device.locator(".vip-card").waitFor();
  await device.locator("[data-perf-period=day]").click();await device.locator(".vip-card input[type=date]").fill("2026-12-18");
  assert.equal(await device.locator("[data-vip-total]").innerText(),"33");
