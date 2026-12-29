@@ -34,8 +34,7 @@
    if(!d?.v||!cycleId||!iso(d.cyclePoda))continue;
    // Todas as válvulas próprias pertencem à EXPOFRUT; terceiros podem ser informados no formulário.
    const producer="EXPOFRUT",producerOptions=["EXPOFRUT"];
-   const ranges=["111A","111B"].includes(area)?[{start:1,end:7,points:3},{start:8,end:14,points:3}]:area==="209A"?[{start:1,end:8,points:0},{start:9,end:16,points:0},{start:17,end:20,points:0},{start:25,end:32,points:0},{start:33,end:40,points:0}]:undefined;
-   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,ranges,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
+   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
   }
   return out.sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}));
  }
