@@ -357,6 +357,8 @@ try{
  assert.match(await form.locator("[data-harvest]").innerText(),/04\/01\/2027/);
  await form.locator("[data-field=date]").fill("2026-12-21");await form.locator("[data-field=factor-confirmed]").check();
  const brixValues=["158","154","156","158","160","136","138","140","142","144"], finalValues=["67","98","129","160","191","222","253","284","315","346"];
+ assert.equal(await form.locator("[data-k=brix]").count(),0,"Não predeterminar faixas ao selecionar área");
+ await form.locator("[data-act=range-preset]").tap();
  assert.equal(await form.locator("[data-k=brix]").count(),10);
  for(let i=0;i<10;i++){await form.locator("[data-k=brix]").nth(i).pressSequentially(brixValues[i]);await form.locator("[data-k=vf]").nth(i).pressSequentially(finalValues[i]);}
  await form.locator("[data-act=save]").tap();await form.locator("[data-notice]").filter({hasText:"Sincronização pendente"}).waitFor({timeout:8000});
