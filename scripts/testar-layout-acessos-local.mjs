@@ -64,25 +64,28 @@ try {
   await page.setViewportSize({width,height:900});await page.waitForTimeout(250);
   const m=await page.locator('.va-management').evaluate(e=>({w:e.getBoundingClientRect().width,scroll:e.scrollWidth,client:e.clientWidth,page:document.documentElement.scrollWidth,viewport:innerWidth,btns:Array.from(e.querySelectorAll('[data-va-action]')).filter(x=>!x.closest("details:not([open])")&&x.getBoundingClientRect().height>0).map(x=>{let r=x.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height}})}));
   console.log('management',width,m.page,m.scroll,m.client,m.btns.length);
-  assert(m.page<=m.viewport+2); assert(m.scroll<=m.client+2); assert(m.btns.every(x=>x.left>=-1&&x.right<=m.viewport+1&&x.height>=40));assert.equal(m.btns.length,4);
+  assert(m.page<=m.viewport+2); assert(m.scroll<=m.client+2); assert(m.btns.every(x=>x.left>=-1&&x.right<=m.viewport+1&&x.height>=40));assert.equal(m.btns.length,2);assert.equal(await page.locator('[data-va-action="permissions"]').count(),2);assert.equal(await page.locator('[data-va-action="modules"],[data-va-action="actions"]').count(),0);
   if(width===390||width===1366){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'new-access-'+width+'.png'});}
-  await page.locator('[data-va-action="modules"]').first().click();await page.locator('#va-management-modal .va-modal').waitFor();
+  await page.locator('[data-va-action="permissions"]').first().click();await page.locator('#va-management-modal .va-modal').waitFor();
   const dialog=await page.locator('#va-management-modal .va-modal').evaluate(e=>({w:e.clientWidth,scroll:e.scrollWidth,h:e.clientHeight,viewport:innerHeight}));
   assert(dialog.scroll<=dialog.w+1);assert(dialog.h<=dialog.viewport);await page.locator('#va-cancel').click();
  }
  // Testar concessão/revogação simuladas: nenhum pedido é enviado ao servidor real.
  await page.setViewportSize({width:390,height:900});
- await page.locator('[data-va-action="modules"]').first().click();
+ await page.locator('[data-va-action="permissions"]').first().click();
+ assert.equal(await page.locator('input[name="reports_restore"]').count(),0);
+ const writesBeforeNoop=writes.length;await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:"detached"});assert.equal(writes.length,writesBeforeNoop);
+ await page.locator('[data-va-action="permissions"]').first().click();
  assert.equal(await page.locator('input[name="reports"]').isChecked(),false);
  assert.equal(await page.locator('input[name="future_test"]').isChecked(),false);
  assert.equal(await page.locator('input[name="agenda"]').isChecked(),true);
  await page.locator('input[name="reports"]').check();
  await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});
  await page.waitForFunction(()=>!document.querySelector('#va-management-modal'));
- assert.equal(writes.at(-1).modules.reports,true);assert.equal(writes.at(-1).modules.agenda,true);assert.equal(writes.at(-1).modules.future_test,false);
- await page.locator('[data-va-action="actions"]').first().click();assert.equal(await page.locator('input[name="reports_write"]').isChecked(),false);assert.equal(await page.locator('input[name="agenda_copy"]').isChecked(),true);
+ assert.equal(writes.at(-1).modules.reports,true);assert.equal(Object.hasOwn(writes.at(-1).modules,"agenda"),false);assert.equal(Object.hasOwn(writes.at(-1).modules,"future_test"),false);assert.equal(users[1].module_access.agenda,true);assert.equal(users[1].module_access.future_test,undefined);
+ await page.locator('[data-va-action="permissions"]').first().click();assert.equal(await page.locator('input[name="reports_write"]').isChecked(),false);assert.equal(await page.locator('input[name="agenda_copy"]').isChecked(),true);
  await page.locator('input[name="reports_write"]').check();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});
- assert.equal(writes.at(-1).actions.reports_write,true);assert.equal(writes.at(-1).actions.reports_export,false);assert.equal(writes.at(-1).actions.agenda_copy,true);
- await page.locator('[data-va-action="modules"]').first().click();await page.locator('input[name="reports"]').uncheck();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});assert.equal(writes.at(-1).modules.reports,false);assert.equal(writes.at(-1).modules.agenda,true);
+ assert.deepEqual(writes.at(-1).actions,{reports_write:true});assert.equal(users[1].action_access.reports_export,undefined);assert.equal(users[1].action_access.agenda_copy,true);
+ await page.locator('[data-va-action="permissions"]').first().click();await page.locator('input[name="reports"]').uncheck();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});assert.equal(writes.at(-1).modules.reports,false);assert.equal(Object.hasOwn(writes.at(-1).modules,"agenda"),false);assert.equal(users[1].module_access.agenda,true);assert.equal(users[1].action_access.reports_write,true);
  await c.close();console.log('PASS responsive home and access management, grant and revoke, preserve preexisting permissions');
 } finally {await browser.close();server.close();}
