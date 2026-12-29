@@ -3194,6 +3194,17 @@ html.va-no-reception .reception-column{display:none!important}
 .vt .vt-date-control:focus-within{outline:2px solid #7a9d84;outline-offset:1px}
 .vt-export-notice:empty{display:none}.vt-export-notice{color:#24483f;border:1px solid #dce5df;background:#f4f8f5;padding:.7rem .9rem;border-radius:10px;font-size:.85rem;font-weight:600;margin:.5rem 0;overflow-wrap:anywhere}
 
+/* Titulação: manter um único scroller e respeitar o viewport visual do Safari/teclado. */
+#va-management-modal.vf-dialog[data-step="6"]{top:var(--vf-offset-top,0px)!important;bottom:auto!important;height:var(--vf-height,100dvh)!important;max-height:var(--vf-height,100dvh)!important;overflow:hidden!important}
+#va-management-modal.vf-dialog[data-step="6"]>[data-titulation-host]{flex:1 1 auto!important;min-height:0!important;max-height:100%!important;overflow-y:auto!important;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scroll-padding-block:12px}
+#va-management-modal.vf-dialog[data-step="6"].vf-keyboard>[data-titulation-host]{padding-bottom:12px!important}
+#va-management-modal.vf-dialog[data-step="6"] .vt :is(input:not([type=checkbox]),textarea,select){font-size:16px!important;scroll-margin-block:12px}
+#va-management-modal.vf-dialog[data-step="6"] .vt .vt-primary{color:#fff!important;-webkit-text-fill-color:#fff!important;background:#25483f!important}
+.vt-home{margin-inline-start:auto!important}.vt-range-editor{border-color:#b7c9b9;background:#f8faf7}.vt-range-editor .vt-heading small{flex:1;text-align:right}.vt-range-rows{display:grid;gap:7px;margin:10px 0}.vt-range-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 28px;gap:7px;align-items:end}.vt-range-row input,.vt-range-row select{font-size:16px!important;padding:8px 6px}.vt-range-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}.vt-range-actions [data-act="range-add"]{margin-right:auto!important}.vt-row-main input{font-size:16px!important}.vt-street-fixed strong{font-size:12px}.vt .vt-producer{margin-top:6px}.vt .vt-date-control input{font-size:16px!important}
+@media(max-width:380px){.vt-range-row{gap:4px;grid-template-columns:repeat(3,minmax(0,1fr)) 22px}.vt-top span{display:none}.vt-range-actions button{font-size:11px}}
+
+.vt-homologacao{display:block;margin-top:5px;color:#87663e;font-size:11px;font-weight:600;line-height:1.3}
+
 /* END VITRA REPORTS CSS BUNDLE */
 
 /* Histórico VITRA — controles independentes do CSS de titulação e do tema nativo. */

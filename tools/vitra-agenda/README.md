@@ -17,3 +17,9 @@ Agenda privada, separada das avaliações oficiais e dos eventos de colheita. A 
 - Relatórios novos são módulos web versionados, incluídos nos recursos de sincronização do shell existente (site e APK); não se cria APK novo para adicionar um formulário. Somente mudança de capacidade nativa exige instalador.
 - Brix/Acidez: registrar área/ciclo/poda/data, condição, ruas, Brix e leituras da bureta. Confirmar método ATT = (VF - VI) * 0,15. Calcular ratio com precisão integral antes da apresentação. Imagem e PDF devem sair da mesma avaliação validada. O PDF A4 reúne leituras brutas e resultados finais, com paginação; a imagem é resumida para compartilhar.
 - A publicação de resultados utiliza o ID da área e ciclo (incluindo poda), não apenas o nome da área. A camada dinâmica mantém os documentos e as titulações históricas originais imutáveis. Uma edição atualiza a mesma avaliação, não cria outra.
+
+### Homologação de Brix e acidez (29/12/2026)
+- Relatórios de laboratório podem ser salvos e editados na nuvem, mas a projeção automática para acompanhamento, colheita e demais blocos fica **desativada no servidor e no cliente** até aprovação expressa do responsável. Durante a homologação, somente as titulações oficiais enviadas por imagem são cadastradas no conjunto de dados operacional.
+- Registros de teste retirados não retornam ao histórico ativo; a API sinaliza seus IDs para exclusão seletiva do cache/offline e impede que a fila os recrie.
+- Cada nova avaliação possui ID estável próprio, mesmo para a mesma área, ciclo e data; revisões e tentativas de sincronização do mesmo ID continuam idempotentes. A futura publicação exige política de aprovação explícita por relatório/revisão.
+- Todas as válvulas próprias usam EXPOFRUT como produtor inicial; outro produtor pode ser informado. Faixas de ruas e pontos são configuráveis em qualquer área: sem ponto (padrão) ou 1–5 pontos por faixa. Manter o histórico original, unidades e arredondamento.

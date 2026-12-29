@@ -28,19 +28,31 @@ Deno.serve(async(req)=>{
   const permitted=await db.rpc("vitra_report_permitted",{p_actor:data.user.id,p_operation:op});
   if(permitted.error)throw Error("Permissão indisponível");
   if(permitted.data!==true)return fail("Sem autorização.",403);
+  // Laboratory reports remain private until an explicit, separately authorized publication mechanism is installed.
+  if(action==='titulation_results')return response({ok:true,reports:[],next_offset:null});
   if(action==='save'){
     const id=p.id,type=canonicalType(p.type);
+    if(typeof type==='string'&&type.startsWith('retired_'))return fail('Tipo reservado.',403);
     if(typeof id!=='string'||!UUID.test(id)||typeof type!=='string'||!TYPE.test(type)||!Number.isInteger(p.expected_revision)||p.expected_revision<0||!p.payload||typeof p.payload!=='object'||Array.isArray(p.payload))return fail("Dados inválidos.");
+    if(type==='titulacao'){
+      const permittedRaw=await db.rpc('vitra_report_permitted',{p_actor:data.user.id,p_operation:'titulation_raw'});
+      if(permittedRaw.error)throw Error('Permissão indisponível');
+      if(permittedRaw.data!==true)return fail('Sem autorização.',403);
+      const retired=await db.from('vitra_reports').select('id').eq('id',id).eq('type','retired_titulacao').maybeSingle();
+      if(retired.error)throw Error('Histórico indisponível');
+      if(retired.data)return response({ok:false,message:'Avaliação de teste retirada definitivamente do histórico ativo.',retired_id:id},410);
+    }
     let payload=p.payload;
     try{if(type==='titulacao')payload=normalizeTitulacao(payload,id); else if(['caixas','contentores'].includes(type))payload=normalizeDegrana(payload,id,type);}catch(e){return fail(e.message);}
     const result=await db.rpc("vitra_save_report",{p_actor:data.user.id,p_id:id,p_type:type,p_payload:payload,p_expected_revision:p.expected_revision});
     if(result.error)throw Error("Falha ao salvar");
     const out=result.data;
     if(out.status==='ok')return response({ok:true,report:out.report});
-    if(out.status==='conflict')return response({ok:false,message:"Relatório alterado em outro dispositivo ou duplicado para a mesma área/ciclo/data.",current:out.current},409);
+    if(out.status==='conflict')return response({ok:false,message:"Relatório alterado em outro dispositivo. Atualize a revisão antes de editar.",current:out.current},409);
     return fail("Não foi possível salvar.",out.status==='forbidden'?403:out.status==='missing'?404:400);
   }
   const type=action==='titulation_results'?'titulacao':canonicalType(p.type);
+  if(typeof type==='string'&&type.startsWith('retired_'))return fail('Tipo reservado.',403);
   if(type!=null&&(typeof type!=='string'||!TYPE.test(type)))return fail("Tipo inválido.");
   let rawAllowed=true,ownerAllowed=true;
   if(action==='list'){
@@ -58,6 +70,7 @@ Deno.serve(async(req)=>{
   const requested=p.limit??200;
   if(!Number.isSafeInteger(requested)||requested<1||requested>200)return fail("Limite inválido.");
   let query=db.from("vitra_reports").select(FIELDS).order("updated_at",{ascending:false}).order("id",{ascending:false});
+  query=query.neq('type','retired_titulacao');
   if(type)query=query.eq("type",type);
   if(action==='list'&&!ownerAllowed)query=query.in('type',rawAllowed?['caixas','contentores','titulacao']:['caixas','contentores']);
   if(action==='titulation_results'&&p.area!=null){
@@ -67,7 +80,19 @@ Deno.serve(async(req)=>{
   const listed=await query.range(offset,offset+requested);
   if(listed.error)throw Error("Histórico indisponível");
   const records=listed.data||[];
-  return response({ok:true,reports:records.slice(0,requested).map(r=>action==='titulation_results'?titulationProjection(r):r),next_offset:records.length>requested?offset+requested:null});
+  // Retired IDs (without payloads or actors) authorize clients to purge exactly these cached records/outbox entries.
+  const retired_ids=[];
+  if(action==='list'&&rawAllowed&&(!type||type==='titulacao')){
+    for(let start=0;;start+=200){
+      const retired=await db.from('vitra_reports').select('id').eq('type','retired_titulacao').order('id',{ascending:true}).range(start,start+199);
+      if(retired.error)throw Error('Histórico indisponível');
+      const items=retired.data||[];
+      retired_ids.push(...items.map(x=>x.id));
+      if(items.length<200)break;
+    }
+  }
+  return response({ok:true,reports:records.slice(0,requested).map(r=>action==='titulation_results'?titulationProjection(r):r),next_offset:records.length>requested?offset+requested:null,retired_ids});
  }catch(e){console.error("VITRA reports:",String(e?.message||e));return fail("Não foi possível concluir a operação.",503);}
 });
+
 

@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import "../vitra-report-sync.js";
 Object.defineProperty(globalThis.navigator,"onLine",{value:true,writable:true,configurable:true});
-const db=new Map(),persisted=new Map(),requests=[];
+const db=new Map(),persisted=new Map(),requests=[],retired=new Set(),retiredOnSave=new Set();
 const storage={all:async account=>[...persisted.values()].filter(x=>x.account===account),put:async x=>{persisted.set(x.key,structuredClone(x));},remove:async key=>persisted.delete(key)};
 async function api(p){
  requests.push(p.action);
- if(p.action==="list")return {reports:[...db.values()],next_offset:null};
+ if(p.action==="list")return {reports:[...db.values()],retired_ids:[...retired],next_offset:null};
  if(p.action==="titulation_results")return {reports:[],next_offset:null};
  if(p.action==="save"){
+  if(retiredOnSave.has(p.id))throw Object.assign(Error("retired"),{status:410,retired_id:p.id});
   const old=db.get(p.id);
   if(old&&JSON.stringify(old.payload)===JSON.stringify(p.payload))return {report:old};
   if((old?.revision||0)!==p.expected_revision)throw Object.assign(Error("conflito"),{status:409,current:old});
@@ -30,4 +31,19 @@ await a.save("caixas",{...legacy,d:{changes:1}},1);
 globalThis.navigator.onLine=false;await b2.save("caixas",{...legacy,d:{changes:2}},1);globalThis.navigator.onLine=true;await b2.sync();
 assert.equal(db.get(id).payload.d.changes,1);assert.equal(b2.list().find(r=>r.id===id).conflict,true);
 assert.equal(b2.list().find(r=>r.id===id).payload.d.changes,2);
+
+// Retire only explicitly identified laboratory tests; leave other pending or confirmed data intact.
+const test1=crypto.randomUUID(),test2=crypto.randomUUID(),validLab=crypto.randomUUID();
+await a.save("titulacao",{id:test1,groups:[]});
+await a.save("titulacao",{id:validLab,groups:[]});
+globalThis.navigator.onLine=false;await a.save("titulacao",{id:test2,groups:[]});
+retired.add(test1);db.delete(test1);retiredOnSave.add(test2);
+globalThis.navigator.onLine=true;await a.sync();
+assert.equal(a.list().some(x=>x.id===test1||x.id===test2),false);
+assert.equal(a.list().some(x=>x.id===validLab),true);
+await assert.rejects(a.save("titulacao",{id:test1,groups:[]}),/retirada/);
+a.dispose();a=fresh("alice",[legacy]);globalThis.navigator.onLine=false;await a.load();
+assert.equal(a.list().some(x=>x.id===test1||x.id===test2),false);
+assert.equal(a.list().some(x=>x.id===validLab),true);
+assert.deepEqual(a.projected(),[]);
 console.log("PASS: migração idempotente, conta nova, fila após reiniciar, sincronização e conflito sem perda.");

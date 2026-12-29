@@ -228,24 +228,27 @@
  }
  function create({account,request,canRead,canWrite,canResults,onChange,storage=persistence(),legacy=()=>[]}){
   if(!account)throw Error("Conta não identificada");
-  let active=true,loaded=false,batching=false,running=null,tail=Promise.resolve(),projection=[],error="",lastSync=null,items=new Map();
+  let active=true,loaded=false,batching=false,running=null,tail=Promise.resolve(),projection=[],error="",lastSync=null,items=new Map(),retired=new Set();
   const key=id=>account+":"+id;
   const publish=()=>{if(active)onChange?.()};
   const allowed=type=>active&&canRead(type);
   const valid=r=>r&&uuid.test(r.id)&&typeof r.type==="string"&&r.payload&&Number.isInteger(r.revision)&&r.revision>=1;
-  const put=async record=>{if(!active)throw Error("Sessão alterada");const v={...clone(record),account,key:key(record.id)};await storage.put(v);if(!active)throw Error("Sessão alterada");items.set(v.id,v);if(!batching)publish();return v};
+  const put=async record=>{if(retired.has(record.id))throw Error("Avaliação de teste retirada.");if(!active)throw Error("Sessão alterada");const v={...clone(record),account,key:key(record.id)};await storage.put(v);if(!active)throw Error("Sessão alterada");items.set(v.id,v);if(!batching)publish();return v};
   const del=async id=>{await storage.remove(key(id));items.delete(id);};
+  async function retire(ids){for(const id of ids){if(!uuid.test(String(id)))continue;retired.add(id);const current=items.get(id);if(!current||current.type==="titulacao")await del(id);}if(retired.size)await storage.put({id:"retired",key:key("retired"),account,ids:[...retired]});}
   async function load(){
    if(loaded)return;
    const records=await storage.all(account);
    if(!active)return;
-   for(const row of records){if(row.id==="projection"){projection=[];}else if(row.id&&row.account===account)items.set(row.id,row);}
+   for(const row of records){if(row.id==="retired"&&row.account===account)for(const id of row.ids||[])if(uuid.test(String(id)))retired.add(id);}
+   for(const row of records){if(row.id==="projection"){projection=[];}else if(row.id==="retired")continue;else if(row.id&&row.account===account){if(retired.has(row.id)&&row.type==="titulacao")await del(row.id);else items.set(row.id,row);}}
    loaded=true;publish();
   }
   function serial(fn){const next=tail.then(fn);tail=next.catch(()=>{});return next;}
   async function saveLocal(type,payload,expectedRevision){
    if(!allowed(type)||!canWrite(type))throw Error("Sem permissão para registrar este relatório.");
    const id=await idFor(account,String(payload.id||crypto.randomUUID()));
+   if(retired.has(id))throw Error("Avaliação de teste retirada. Inicie uma nova avaliação.");
    const current=items.get(id);
    if(current?.conflict)throw Error("Existe uma revisão mais recente na nuvem. Reveja a avaliação antes de continuar.");
    if(expectedRevision!=null&&current&&current.revision!==expectedRevision)throw Error("A avaliação foi atualizada em outro dispositivo.");
@@ -271,6 +274,7 @@
     if(!active)throw Error("Sessão alterada.");
     const result=await request({action,offset,limit:50});
     if(!Array.isArray(result.reports))throw Error("Dados do histórico inválidos.");
+    if(action==="list"&&Array.isArray(result.retired_ids))await retire(result.retired_ids);
     rows.push(...result.reports);const next=result.next_offset;
     if(next==null)break;if(!Number.isInteger(next)||next<=offset||++pages>10000)throw Error("Paginação inválida.");
     offset=next;
@@ -286,7 +290,7 @@
      const listed=await allPages("list");
      if(!active)return;
      for(const remote of listed.filter(valid)){
-      if(!allowed(remote.type))continue;
+      if(!allowed(remote.type)||retired.has(remote.id))continue;
       const old=items.get(remote.id);
       if(!old?.pending){
        if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at)continue;
@@ -305,6 +309,7 @@
        if(!valid(saved.report))throw Error("Servidor não confirmou a avaliação.");
        await put({...saved.report,pending:false,baseRevision:saved.report.revision});
       }catch(e){
+       if(e.status===410&&e.retired_id===value.id&&value.type==="titulacao"){await retire([value.id]);continue}
        if(e.status===409){await put({...value,conflict:true,remote:e.current||null});continue}
        if(e.status===400||e.status===403||e.status===422){await put({...value,rejected:true,lastError:String(e.message||"Registro não aceito.")});continue}
        throw e;
@@ -328,9 +333,10 @@
    await serial(async()=>{await load();const local=await saveLocal(type,payload,expectedRevision);payload={...payload,id:local.id};});
    if(navigator.onLine)await sync();
    const item=items.get(payload.id);
+   if(!item)throw Error("Avaliação de teste retirada. Inicie uma nova avaliação.");
    if(item?.conflict)throw Object.assign(Error("Outro dispositivo atualizou a avaliação. Sua versão local foi preservada; abra o histórico."),{status:409,current:item.remote});
    if(item?.rejected)throw Error(item.lastError||"Servidor não aceitou o relatório. O registro local foi preservado.");
-   return {record:clone(item.payload),synced:!item.pending,message:item.pending?"Salvo neste aparelho. Sincronização pendente.":"Salvo na nuvem e atualizado no Vitra."};
+   return {record:clone(item.payload),synced:!item.pending,message:item.pending?"Salvo neste aparelho. Sincronização pendente.":type==="titulacao"?"Salvo na nuvem · em homologação, sem publicação no acompanhamento.":"Salvo na nuvem e atualizado no Vitra."};
   }
   function list(type){return [...items.values()].filter(v=>allowed(v.type)&&(!type||v.type===type)).sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).map(clone)}
   async function useRemote(id){return serial(async()=>{const old=items.get(id);if(!old?.conflict||!old.remote||!allowed(old.type))throw Error("Revisão remota indisponível."); // Preserve local copy separately; never discard it.
@@ -374,14 +380,10 @@
   for(const [area,root] of Object.entries(A)){
    const d=root,cycleId=d?.cycleId;
    if(!d?.v||!cycleId||!iso(d.cyclePoda))continue;
-   const key=String(cycleId).includes("-LEGADO-")?area:cycleId;
-   const snapshots=Object.entries(raw).filter(([k,v])=>k.startsWith(key+"|")&&v?.produtor).map(([k,v])=>({value:String(v.produtor).trim(),date:dateKey(k.slice(key.length+1),cycleId)})).filter(x=>x.value).sort((a,b)=>b.date.localeCompare(a.date));
-   const known=[...new Set(snapshots.map(x=>x.value))];
-   const producer=String(d.producer||d.produtor||snapshots[0]?.value||"").trim();
-   // Do not infer the owner of a new area from similar variety or neighbouring area.
-   // Known producer is automatic; ambiguous or unregistered producer can be chosen.
-   const producerOptions=known.length>1?[...new Set([producer,...known,"EXPOFRUT","NOVO RUMO"])].filter(Boolean):producer?[]:["EXPOFRUT","NOVO RUMO"];
-   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
+   // Todas as válvulas próprias pertencem à EXPOFRUT; terceiros podem ser informados no formulário.
+   const producer="EXPOFRUT",producerOptions=["EXPOFRUT"];
+   const ranges=["111A","111B"].includes(area)?[{start:1,end:7,points:3},{start:8,end:14,points:3}]:area==="209A"?[{start:1,end:8,points:0},{start:9,end:16,points:0},{start:17,end:20,points:0},{start:25,end:32,points:0},{start:33,end:40,points:0}]:undefined;
+   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,ranges,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
   }
   return out.sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}));
  }
@@ -525,20 +527,28 @@ async function download(blob,name,copyImage=false){
  }
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);return (isPdf?'PDF':'Imagem')+' enviado'+(isPdf?'':'a')+' para download. Confira a pasta Downloads.';
 }
+// Keep range/point identity in the existing street field for old records and cloud compatibility.
+const standardRanges=()=>Array.from({length:5},(_,i)=>({start:1+i*8,end:8+i*8,points:0}));
+const streetLabel=(start,end,point,points)=>String(start).padStart(2,'0')+' a '+String(end).padStart(2,'0')+(points>0?' · Ponto '+point:'');
+function streetParts(v){const m=String(v??'').trim().match(/^(\d+)\s*(?:a|[-–])\s*(\d+)(?:\s*[·/–-]\s*(?:P(?:onto)?\s*)?(\d+))?$/i);return m?{start:+m[1],end:+m[2],point:m[3]?+m[3]:null}:null;}
+function streetKey(v){const p=streetParts(v);return p?[p.start,p.end,p.point??0].join(':'):String(v).trim().toLowerCase();}
+function normalizeRanges(rs){if(!Array.isArray(rs)||!rs.length)throw Error('Informe pelo menos uma faixa.');const out=rs.map(r=>({start:Number(r.start),end:Number(r.end),points:Number(r.points??0)}));if(out.some(r=>!Number.isInteger(r.start)||!Number.isInteger(r.end)||r.start<1||r.end<r.start||r.end>9999||!Number.isInteger(r.points)||r.points<0||r.points>5))throw Error('Confira o início, fim e a quantidade de pontos (sem pontos ou 1 a 5).');const keys=out.map(r=>r.start+':'+r.end);if(new Set(keys).size!==keys.length)throw Error('Faixa repetida. Use a quantidade de pontos para repetir a mesma faixa.');return out;}
+function labelsFor(rs){return normalizeRanges(rs).flatMap(r=>Array.from({length:Math.max(r.points,1)},(_,i)=>streetLabel(r.start,r.end,i+1,r.points)));}
+function rangesFromRows(rows){const m=new Map();for(const r of rows){const p=streetParts(r.street);if(!p)return [];const key=p.start+':'+p.end,existing=m.get(key)||{start:p.start,end:p.end,points:0};existing.points=Math.max(existing.points,p.point||0);m.set(key,existing);}return [...m.values()];}
 function mount(root,o={}){
  if(typeof root==='string')root=document.querySelector(root);if(!root)throw Error('Contêiner não encontrado.');
  const areas=Array.isArray(o.areas)?o.areas:[],factor=o.factor??0.15;
- let d=o.record?copy(o.record):{id:uid(),version:1,type:'titulacao',date:today(),area:'',variety:'',poda:'',cycleId:'',producer:'',factor,factorConfirmed:!!o.factorConfirmed,age:null,observation:'',groups:[]};
+ const fresh=()=>({id:uid(),version:1,type:'titulacao',date:today(),area:'',variety:'',poda:'',cycleId:'',producer:'',factor,factorConfirmed:!!o.factorConfirmed,age:null,observation:'',groups:[]});let d=o.record?copy(o.record):fresh();
  if(o.factorConfirmed===true||o.record?.factorConfirmed===true)d.factorConfirmed=true;if(o.record){let prior=null;d.groups.forEach(g=>g.rows.forEach(r=>{if(prior&&Number.isFinite(num(prior.vf))&&num(r.vi)===num(prior.vf))r._suggested=true;else r._manualVi=true;prior=r;}));}
- let producerOther=false,identityLocked=!!o.record,notice='',busy=false,dirty=!o.record,closed=false,areaOpen=!d.area,query='',editVi=new Set();
+ let producerOther=false,rangeDraft=null,identityLocked=!!o.record,notice='',busy=false,dirty=!o.record,closed=false,areaOpen=!d.area,query='',editVi=new Set();
  const canWrite=()=>typeof o.canWrite==='function'?o.canWrite():o.canWrite!==false;const canExport=()=>typeof o.canExport==='function'?o.canExport():o.canExport!==false;
  const selected=()=>areas.find(a=>String(a.area)===String(d.area)&&(!d.cycleId||String(a.cycleId)===String(d.cycleId))&&(!d.poda||iso(a.poda)===iso(d.poda)));
  const harvest=a=>a?(a.harvestDate||a.expectedHarvestDate||a.colheita||a.dataColheita||a.prevColheita||a.cycleHarvest||''):(d.harvestDate||'');
  const normalized=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  const conditionNames=a=>Array.isArray(a?.conditions)&&a.conditions.filter(Boolean).length?[...new Set(a.conditions.filter(Boolean).map(String))]:({arra15:['Madura','Verde'],sugarcrisp:['Madura','Verde'],brsvitoria:['Negra','Vermelha'],vitoria:['Negra','Vermelha'],arracherry:['Vermelha','Rosado'],itum9:['Vermelha','Rosado'],brsisis:['Vermelha','Rosado'],sweetglobe:['Âmbar','Verde'],autumncrisp:['Madura','Verde']}[normalized(a?.variety)]||['Amostra geral']);
- const makeGroups=a=>conditionNames(a).map((condition,i)=>{const rows=baseline();if(i>0){rows[0].vi='';rows[0]._suggested=true;}return {condition,rows};});
- const producerChoices=a=>Array.isArray(a?.producerOptions)?[...new Set(a.producerOptions.filter(Boolean).map(String))]:[];
- const hasReadings=g=>g.rows.some(r=>String(r.brix??'').trim()||String(r.vf??'').trim()||r._manualVi);
+ const knownRanges=a=>normalizeRanges(a?.ranges?.length?a.ranges:/^111[AB]$/i.test(String(a?.area||''))?[{start:1,end:7,points:3},{start:8,end:14,points:3}]:standardRanges());const makeGroups=a=>conditionNames(a).map((condition,i)=>({condition,rows:labelsFor(knownRanges(a)).map((street,j)=>({...rowBlank(street,i===0&&j===0?'0,0':''),_suggested:true}))}));
+ const producerChoices=()=>['EXPOFRUT'];
+ const rowHasReadings=r=>String(r.brix??'').trim()||String(r.vf??'').trim()||r._manualVi;const hasReadings=g=>g.rows.some(rowHasReadings);
  const validCount=g=>g.rows.reduce((n,r)=>{try{calculate(r,d.factor);return n+1;}catch{return n;}},0);
  const numericText=v=>typeof v==='number'?v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:12,useGrouping:false}):v??'';
  const streetNext=i=>String(1+i*8).padStart(2,'0')+' a '+String(8+i*8).padStart(2,'0');
@@ -573,10 +583,18 @@ function mount(root,o={}){
   const ix=gi+'-'+i,attrs=' data-g="'+gi+'" data-i="'+i+'"';
   return '<div class="vt-row" data-row="'+ix+'"><div class="vt-row-main"><div class="vt-street vt-street-fixed"><span>Rua</span><strong>'+esc(r.street)+'</strong></div><label>Brix (°Bx)<input'+attrs+' inputmode="decimal" data-k="brix" value="'+esc(numericText(r.brix))+'" autocomplete="off" placeholder="0,0"></label><label>Final (mL)<input'+attrs+' inputmode="decimal" data-k="vf" value="'+esc(numericText(r.vf))+'" autocomplete="off" placeholder="0,0"></label></div><div class="vt-row-bottom"><button type="button" class="vt-vi" data-act="edit-vi"'+attrs+' aria-expanded="'+editVi.has(ix)+'"><span data-vi-display>Inicial '+esc(numericText(r.vi)||'—')+'</span> <span aria-hidden="true">✎</span></button><small data-result></small></div>'+(editVi.has(ix)?'<div class="vt-vi-editor"><label>Leitura inicial (mL)<input'+attrs+' data-k="vi" inputmode="decimal" autocomplete="off" value="'+esc(numericText(r.vi))+'" placeholder="0,0"></label><button type="button" class="vt-text" data-act="zero"'+attrs+'>Zerar VI</button><button type="button" class="vt-text" data-act="auto-vi"'+attrs+'>Usar leitura anterior</button><button type="button" class="vt-text" data-act="edit-vi"'+attrs+'>Concluir</button></div>':'')+'</div>';
  }
+ function rangesHTML(){if(!rangeDraft)return '';return '<section class="vt-card vt-range-editor"><div class="vt-heading"><strong>Faixas e pontos</strong><small>O mesmo plano vale para todas as condições.</small></div><div class="vt-range-rows">'+rangeDraft.map((r,i)=>'<div class="vt-range-row"><label>Rua inicial<input data-range="'+i+'" data-range-k="start" type="text" inputmode="numeric" pattern="[0-9]*" value="'+esc(r.start)+'" maxlength="4"></label><label>Rua final<input data-range="'+i+'" data-range-k="end" type="text" inputmode="numeric" pattern="[0-9]*" value="'+esc(r.end)+'" maxlength="4"></label><label>Pontos<select data-range="'+i+'" data-range-k="points">'+[0,1,2,3,4,5].map(n=>'<option '+(n===Number(r.points)?'selected ':'')+'value="'+n+'">'+(n===0?'Sem ponto':n)+'</option>').join('')+'</select></label><button type="button" class="vt-icon" data-act="range-remove" data-range-index="'+i+'" aria-label="Retirar faixa '+(i+1)+'">×</button></div>').join('')+'</div><div class="vt-range-actions"><button type="button" class="vt-text" data-act="range-add">+ Faixa de ruas</button><button type="button" class="vt-light" data-act="range-cancel">Cancelar</button><button type="button" class="vt-primary" data-act="range-apply">Aplicar faixas</button></div></section>';}
+ function applyRanges(){
+  const labels=labelsFor(rangeDraft);if(labels.length*d.groups.length>500)throw Error('Limite total de 500 amostras por avaliação.');
+  const keys=new Set(labels.map(streetKey));const lost=d.groups.some(g=>g.rows.some(r=>rowHasReadings(r)&&!keys.has(streetKey(r.street))));
+  if(lost&&!confirm('A nova configuração exclui faixas ou pontos com leituras já preenchidas. Confirma descartar somente essas leituras?'))return false;
+  let previous=null;for(const g of d.groups){const old=new Map(g.rows.map(r=>[streetKey(r.street),r]));g.rows=labels.map(street=>{const prior=old.get(streetKey(street));let r=prior?{...prior,street:prior.street}:{...rowBlank(street),_suggested:true};if(rowHasReadings(r)){r._manualVi=true;delete r._suggested;}else if(!r._manualVi){r.vi=previous?Number.isFinite(num(previous.vf))?numericText(num(previous.vf)):'':'0,0';r._suggested=true;}if(!g.skipped)previous=r;return r;});}
+  rangeDraft=null;editVi.clear();dirty=true;return true;
+ }
  function render(){
   if(closed)return;
-  const a=selected(),producer=d.producer||a?.producer||a?.produtor,opts=producerChoices(a);
-  root.innerHTML='<div class="vt"><div class="vt-top"><button type="button" data-act="back" class="vt-text">‹ Voltar</button><span>RELATÓRIOS / LABORATÓRIO</span></div><div class="vt-title"><span class="vt-lab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v7l-6 9a1.3 1.3 0 001.1 2h13.8a1.3 1.3 0 001.1-2l-6-9V3M7.2 16h9.6"/></svg></span><div><h2>Análise de Brix e Acidez</h2><p class="vt-lead">Informe Brix e leitura final. A bureta e os cálculos se completam automaticamente.</p></div></div><div class="vt-notice" role="status" data-notice>'+esc(notice)+'</div><fieldset '+(!canWrite()?'disabled':'')+'><section class="vt-card vt-identity"><div class="vt-heading"><h3>Identificação</h3><label class="vt-date">Data da análise<span class="vt-date-control"><b data-date-display>'+esc(date(d.date))+'</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18"/></svg><input type="date" lang="pt-BR" aria-label="Data da análise" data-field="date" value="'+esc(d.date)+'"></span></label></div><div class="vt-area-line"><span class="vt-label">Área</span>'+(d.area?'<div class="vt-area-selected"><strong>'+esc(d.area)+'</strong><span>'+esc(d.variety)+'</span>'+(!identityLocked?'<button type="button" class="vt-text" data-act="area-search">Alterar</button>':'')+'</div>':'')+(areaOpen?'<div class="vt-search"><input type="search" data-field="area-query" value="'+esc(query)+'" autocomplete="off" placeholder="Pesquisar código da área" aria-label="Pesquisar código da área" aria-controls="vt-area-results"><div id="vt-area-results" data-area-results>'+areaOptions()+'</div></div>':'')+'</div><div class="vt-meta"><span>Variedade <b>'+esc(d.variety||'—')+'</b></span><span>Poda <b>'+esc(date(d.poda)||'—')+'</b></span><span>Idade <b data-age>'+esc(age(d.date,d.poda)??'—')+' dias</b></span><span>Previsão de colheita <b data-harvest>'+esc(date(iso(harvest(a)))||'—')+'</b></span><span>Produtor <b>'+esc(producer||'—')+'</b></span>'+((a?.harvestStartDate||d.harvestStartDate)?'<span>Início real da colheita <b>'+esc(date(iso(a?.harvestStartDate||d.harvestStartDate)))+'</b></span>':'')+'</div>'+(d.area&&canWrite()&&!identityLocked&&(opts.length>1||!producer||producerOther)?'<label class="vt-producer">Produtor<select data-field="producer-choice"><option value="">Selecionar produtor</option>'+([...new Set(opts.length?opts:['EXPOFRUT','NOVO RUMO'])]).map(x=>'<option value="'+esc(x)+'" '+(producer===x&&!producerOther?'selected':'')+'>'+esc(x)+'</option>').join('')+'<option value="__other" '+(producerOther?'selected':'')+'>Outro</option></select></label>'+(producerOther?'<label>Informe o outro produtor<input data-field="producer" maxlength="100" value="'+esc(d.producer||'')+'"></label>':''):'')+'</section>'+(d.area?'<div class="vt-heading vt-section-title"><h3>Amostras por condição</h3><span class="vt-sample-count">Preenchimento automático</span></div>'+d.groups.map((g,gi)=>'<section class="vt-card vt-group '+(g.skipped?'vt-skipped':'')+'"><div class="vt-heading vt-group-header"><strong class="vt-condition">'+esc(g.condition)+'</strong><span class="vt-sample-count" data-group-count="'+gi+'">'+(g.skipped?'Não avaliada':validCount(g)+' / '+g.rows.length+' completas')+'</span>'+(!identityLocked&&d.groups.length>1?'<button type="button" class="vt-text vt-skip" data-act="skip-group" data-g="'+gi+'">'+(g.skipped?'Reativar':'Não avaliar')+'</button>':'')+'</div>'+(!g.skipped?g.rows.map((r,i)=>rowHTML(r,gi,i)).join(''):'<p class="vt-skip-note">Amostra indisponível. Condição será registrada como não avaliada.</p>')+'</section>').join(''):'<p class="vt-search-hint">Selecione a área para preparar as condições e as ruas.</p>')+'<section class="vt-card vt-observation"><h3>Observação de campo <span>Opcional</span></h3><textarea data-field="observation" maxlength="2000" rows="2" placeholder="Ex.: Predominância de cachos verdes.">'+esc(d.observation)+'</textarea><details class="vt-method" '+(!d.factorConfirmed&&canWrite()?'open':'')+'><summary>Método laboratorial</summary><small>Fator: '+esc(fmt(num(d.factor),2))+' · VG = VF − VI · ATT = VG × fator · Ratio = Brix ÷ ATT.</small>'+(!d.factorConfirmed&&canWrite()?'<label class="vt-confirm"><input type="checkbox" data-field="factor-confirmed"> Confirmo o fator do método vigente do laboratório.</label>':'<small>Fator confirmado.</small>')+'</details></section></fieldset><div class="vt-actions">'+(canWrite()?'<button type="button" data-act="save" class="vt-primary">Salvar avaliação</button>':'')+'<button type="button" data-act="preview" class="vt-light">Ver prévia</button>'+(canExport()?'<button type="button" data-act="pdf" class="vt-light">PDF</button><button type="button" data-act="png" class="vt-light">Imagem</button>':'')+'</div><div data-export-notice class="vt-export-notice" role="status"></div><div data-preview class="vt-preview"></div></div>';
+  const a=selected(),producer=d.producer||'',isExternal=producer&&producer.toUpperCase()!=='EXPOFRUT',opts=producerChoices(a);
+  root.innerHTML='<div class="vt"><div class="vt-top"><button type="button" data-act="back" class="vt-text">‹ Voltar</button><button type="button" data-act="home" class="vt-text vt-home">⌂ Tela inicial</button><span>RELATÓRIOS / LABORATÓRIO</span></div><div class="vt-title"><span class="vt-lab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v7l-6 9a1.3 1.3 0 001.1 2h13.8a1.3 1.3 0 001.1-2l-6-9V3M7.2 16h9.6"/></svg></span><div><h2>Análise de Brix e Acidez</h2><p class="vt-lead">Informe Brix e leitura final. A bureta e os cálculos se completam automaticamente. <span class="vt-homologacao">Modo de teste · sem publicação automática.</span></p></div></div><div class="vt-notice" role="status" data-notice>'+esc(notice)+'</div><fieldset '+(!canWrite()?'disabled':'')+'><section class="vt-card vt-identity"><div class="vt-heading"><h3>Identificação</h3><label class="vt-date">Data da análise<span class="vt-date-control"><b data-date-display>'+esc(date(d.date))+'</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18"/></svg><input type="date" lang="pt-BR" aria-label="Data da análise" data-field="date" value="'+esc(d.date)+'"></span></label></div><div class="vt-area-line"><span class="vt-label">Área</span>'+(d.area?'<div class="vt-area-selected"><strong>'+esc(d.area)+'</strong><span>'+esc(d.variety)+'</span>'+(!identityLocked?'<button type="button" class="vt-text" data-act="area-search">Alterar</button>':'')+'</div>':'')+(areaOpen?'<div class="vt-search"><input type="search" data-field="area-query" value="'+esc(query)+'" autocomplete="off" placeholder="Pesquisar código da área" aria-label="Pesquisar código da área" aria-controls="vt-area-results"><div id="vt-area-results" data-area-results>'+areaOptions()+'</div></div>':'')+'</div><div class="vt-meta"><span>Variedade <b>'+esc(d.variety||'—')+'</b></span><span>Poda <b>'+esc(date(d.poda)||'—')+'</b></span><span>Idade <b data-age>'+esc(age(d.date,d.poda)??'—')+' dias</b></span><span>Previsão de colheita <b data-harvest>'+esc(date(iso(harvest(a)))||'—')+'</b></span><span>Produtor <b>'+esc(producer||'—')+'</b></span>'+((a?.harvestStartDate||d.harvestStartDate)?'<span>Início real da colheita <b>'+esc(date(iso(a?.harvestStartDate||d.harvestStartDate)))+'</b></span>':'')+'</div>'+(d.area&&canWrite()?'<label class="vt-producer">Produtor<select data-field="producer-choice"><option value="EXPOFRUT" '+(!producerOther&&!isExternal?'selected':'')+'>EXPOFRUT</option><option value="__other" '+(producerOther||isExternal?'selected':'')+'>Outro produtor</option></select></label>'+(producerOther||isExternal?'<label>Nome do produtor externo<input data-field="producer" maxlength="100" value="'+esc(producer||'')+'" placeholder="Informe o produtor"></label>':''):'')+'</section>'+(d.area?'<div class="vt-heading vt-section-title"><h3>Amostras por condição</h3>'+(canWrite()?'<button type="button" class="vt-text" data-act="range-open">Configurar faixas e pontos</button>':'')+'</div>'+rangesHTML()+d.groups.map((g,gi)=>'<section class="vt-card vt-group '+(g.skipped?'vt-skipped':'')+'"><div class="vt-heading vt-group-header"><strong class="vt-condition">'+esc(g.condition)+'</strong><span class="vt-sample-count" data-group-count="'+gi+'">'+(g.skipped?'Não avaliada':validCount(g)+' / '+g.rows.length+' completas')+'</span>'+(!identityLocked&&d.groups.length>1?'<button type="button" class="vt-text vt-skip" data-act="skip-group" data-g="'+gi+'">'+(g.skipped?'Reativar':'Não avaliar')+'</button>':'')+'</div>'+(!g.skipped?g.rows.map((r,i)=>rowHTML(r,gi,i)).join(''):'<p class="vt-skip-note">Amostra indisponível. Condição será registrada como não avaliada.</p>')+'</section>').join(''):'<p class="vt-search-hint">Selecione a área para preparar as condições e as ruas.</p>')+'<section class="vt-card vt-observation"><h3>Observação de campo <span>Opcional</span></h3><textarea data-field="observation" maxlength="2000" rows="2" placeholder="Ex.: Predominância de cachos verdes.">'+esc(d.observation)+'</textarea><details class="vt-method" '+(!d.factorConfirmed&&canWrite()?'open':'')+'><summary>Método laboratorial</summary><small>Fator: '+esc(fmt(num(d.factor),2))+' · VG = VF − VI · ATT = VG × fator · Ratio = Brix ÷ ATT.</small>'+(!d.factorConfirmed&&canWrite()?'<label class="vt-confirm"><input type="checkbox" data-field="factor-confirmed"> Confirmo o fator do método vigente do laboratório.</label>':'<small>Fator confirmado.</small>')+'</details></section></fieldset><div class="vt-actions">'+(canWrite()?'<button type="button" data-act="save" class="vt-primary">Salvar avaliação</button>'+(identityLocked?'<button type="button" data-act="new" class="vt-light">Nova avaliação</button>':''):'')+'<button type="button" data-act="preview" class="vt-light">Ver prévia</button>'+(canExport()?'<button type="button" data-act="pdf" class="vt-light">PDF</button><button type="button" data-act="png" class="vt-light">Imagem</button>':'')+'</div><div data-export-notice class="vt-export-notice" role="status"></div><div data-preview class="vt-preview"></div></div>';
   refreshAll();
  }
  function formatNumeric(el,e){
@@ -592,8 +610,8 @@ function mount(root,o={}){
  }
  function input(e){
   const el=e.target,k=el.dataset.k,field=el.dataset.field;if(!canWrite())return;
-  if(field==='area-query'){query=el.value;const r=root.querySelector('[data-area-results]');if(r)r.innerHTML=areaOptions();return;}
-  if(field==='producer-choice'){producerOther=el.value==='__other';d.producer=producerOther?'':el.value;dirty=true;render();if(producerOther)root.querySelector('[data-field="producer"]')?.focus();return;}if(field==='factor-confirmed'){d.factorConfirmed=el.checked;dirty=true;return;}
+  if(el.dataset.range!==undefined&&rangeDraft){const r=rangeDraft[+el.dataset.range],k=el.dataset.rangeK;if(r&&['start','end','points'].includes(k))r[k]=el.value;return;}if(field==='area-query'){query=el.value;const r=root.querySelector('[data-area-results]');if(r)r.innerHTML=areaOptions();return;}
+  if(field==='producer-choice'){producerOther=el.value==='__other';d.producer=producerOther?'':'EXPOFRUT';dirty=true;render();if(producerOther)root.querySelector('[data-field="producer"]')?.focus();return;}if(field==='factor-confirmed'){d.factorConfirmed=el.checked;dirty=true;return;}
   if(field){dirtyUpdate(d,field,el.value);if(field==='date'){refreshMeta();const r=root.querySelector('[data-area-results]');if(r)r.innerHTML=areaOptions();}return;}
   if(!['brix','vi','vf'].includes(k))return;const g=+el.dataset.g,i=+el.dataset.i;
   if(['brix','vi','vf'].includes(k)){const v=formatNumeric(el,e);if(v!==el.value){el.value=v;try{el.setSelectionRange(v.length,v.length);}catch{}}}
@@ -603,15 +621,16 @@ function mount(root,o={}){
  function exportStatus(message){status(message);const n=root.querySelector('[data-export-notice]');if(n){n.textContent=message;n.scrollIntoView({block:'nearest'});}}
  async function action(e){
   const b=e.target.closest('[data-act]');if(!b||!root.contains(b)||busy)return;const act=b.dataset.act,g=+b.dataset.g,i=+b.dataset.i;
-  if(act==='back'){if(dirty&&canWrite()&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return;closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);o.onBack?.();return;}
+  if(act==='back'||act==='home'){if(dirty&&canWrite()&&(d.area||d.groups.some(hasReadings))&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return;closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);(act==='home'?o.onHome||o.onBack:o.onBack)?.();return;} if(act==='new'){if(!canWrite())return;if(dirty&&!confirm('Há alterações não salvas. Começar uma nova avaliação sem salvá-las?'))return;d=fresh();identityLocked=false;producerOther=false;rangeDraft=null;areaOpen=true;query='';editVi.clear();dirty=true;notice='';o.onNew?.();render();root.scrollIntoView({block:'start'});return;}
+  if(['range-open','range-add','range-remove','range-cancel','range-apply'].includes(act)){if(!canWrite())return;try{if(act==='range-open'){rangeDraft=rangesFromRows(d.groups.find(g=>!g.skipped)?.rows||[]);if(!rangeDraft.length)rangeDraft=[{start:'',end:'',points:0}];}else if(act==='range-add'){rangeDraft.push({start:'',end:'',points:0});}else if(act==='range-remove'){if(rangeDraft.length<=1)throw Error('Mantenha ao menos uma faixa.');rangeDraft.splice(+b.dataset.rangeIndex,1);}else if(act==='range-cancel')rangeDraft=null;else if(!applyRanges())return;render();}catch(err){status(err.message);}return;}
   if(act==='area-search'){if(!canWrite()||identityLocked)return;areaOpen=!areaOpen;query=areaOpen?String(d.area||''):'';render();root.querySelector('[data-field="area-query"]')?.focus();return;}
   if(act==='choose-area'){
    if(!canWrite()||identityLocked)return;const ar=areas[+b.dataset.areaIndex];if(!ar)return;
    if(iso(ar.poda)>d.date){status('A poda do ciclo é posterior à data da análise. Confira a data.');return;}
    const change=String(d.area)!==String(ar.area)||String(d.cycleId)!==String(ar.cycleId);
    if(change&&d.area&&d.groups.some(hasReadings)&&!confirm('Trocar para outra área ou ciclo? Isso reinicia as leituras deste rascunho. Confirme somente se realmente deseja descartar as leituras não salvas.'))return;
-   if(change){d.groups=makeGroups(ar);editVi.clear();producerOther=false;}
-   Object.assign(d,{area:ar.area,variety:ar.variety,poda:iso(ar.poda),cycleId:ar.cycleId||'',producer:ar.producer||ar.produtor||'',harvestDate:iso(harvest(ar)),harvestStartDate:iso(ar.harvestStartDate)});dirty=true;areaOpen=false;query='';render();return;
+   if(change){d.groups=makeGroups(ar);editVi.clear();producerOther=false;rangeDraft=null;}
+   Object.assign(d,{area:ar.area,variety:ar.variety,poda:iso(ar.poda),cycleId:ar.cycleId||'',producer:change?'EXPOFRUT':(d.producer||'EXPOFRUT'),harvestDate:iso(harvest(ar)),harvestStartDate:iso(ar.harvestStartDate)});dirty=true;areaOpen=false;query='';render();return;
 
   }
   if(['skip-group','zero','edit-vi','auto-vi'].includes(act)){
@@ -632,7 +651,7 @@ function mount(root,o={}){
   busy=true;b.disabled=true;try{
    if(['pdf','png'].includes(act)&&!canExport())throw Error('Exportação não autorizada.');
    if(!d.factorConfirmed&&['save','pdf','png'].includes(act))throw Error('Confirme primeiro o fator do método de titulação utilizado no laboratório.');
-   const skipped=d.groups.filter(g=>g.skipped).map(g=>g.condition);const skipNote=skipped.length?'Condição não avaliada (amostra indisponível): '+skipped.join(', ')+'.':'';const record=validate({...d,observation:[d.observation,skipNote].filter(Boolean).join('\n'),groups:d.groups.filter(g=>!g.skipped)});record.groups.forEach(x=>x.rows.forEach(r=>{delete r._suggested;delete r._manualVi;}));
+   if(rangeDraft)throw Error('Aplique ou cancele a configuração de faixas antes de continuar.');const skipped=d.groups.filter(g=>g.skipped).map(g=>g.condition);const skipNote=skipped.length?'Condição não avaliada (amostra indisponível): '+skipped.join(', ')+'.':'';const record=validate({...d,observation:[d.observation,skipNote].filter(Boolean).join('\n'),groups:d.groups.filter(g=>!g.skipped)});record.groups.forEach(x=>x.rows.forEach(r=>{delete r._suggested;delete r._manualVi;}));
    if(act==='save'||(dirty&&canWrite()&&['pdf','png'].includes(act))){if(!canWrite()||typeof o.onSave!=='function')throw Error('Salvamento não autorizado.');const result=await o.onSave(record);if(result===false)throw Error('O salvamento não foi confirmado.');d=result?.record?copy(result.record):result?.id?copy(result):record;dirty=false;identityLocked=true;areaOpen=false;render();status(result?.message||(result?.pending||result?.synced===false?'Avaliação salva offline; aguardando sincronização.':'Avaliação salva.'));}
    if(act==='preview'){const box=root.querySelector('[data-preview]');box.replaceChildren(...pages(record,false).map(p=>p.canvas));box.scrollIntoView({block:'nearest'});}
    else if(act==='pdf'){if(!canExport())throw Error('Exportação não autorizada.');const name='VITRA-titulacao-'+record.area.replace(/[^A-Za-z0-9_-]/g,'-')+'-'+record.date+'.pdf';const result=await download(pdf(record),name);exportStatus(result);}
@@ -641,7 +660,7 @@ function mount(root,o={}){
  }
  root.addEventListener('input',input);root.addEventListener('click',action);render();return {getRecord:()=>copy(d),destroy(){closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);root.replaceChildren();}};
 }
-Object.assign(api,{mount,calculate,validate,pdf,png,pages,download,age});globalThis.VitraTitulacao=api;
+Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,validate,pdf,png,pages,download,age});globalThis.VitraTitulacao=api;
 })();
 
 /* END VITRA REPORTS BUNDLE */
@@ -1433,7 +1452,7 @@ Object.assign(api,{mount,calculate,validate,pdf,png,pages,download,age});globalT
     const response=await timedFetch(settings.url+"/functions/v1/vitra-reports",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","apikey":settings.publishableKey,"Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});
     const result=await response.json().catch(()=>null);
     if(!sameAccount(owner,me))throw Error("Sessão alterada.");
-    if(!response.ok||!result?.ok){const e=serviceError(result?.message||"Histórico indisponível.",response.status);e.current=result?.current;throw e;}
+    if(!response.ok||!result?.ok){const e=serviceError(result?.message||"Histórico indisponível.",response.status);e.current=result?.current;e.retired_id=result?.retired_id;throw e;}
     return result;
   }
   function vfProjectResults(){
@@ -1505,13 +1524,13 @@ Object.assign(api,{mount,calculate,validate,pdf,png,pages,download,age});globalT
       draftId=saved.record.id;editingRevision=cloud.list(type).find(h=>h.id===draftId)?.revision??null;
       exported=true;notice=saved.message;return true;
     }catch(e){notice=String(e?.message||"Não foi possível salvar. Confira a conexão e tente novamente.");return false;}};
-    let fullHeight=Math.max(window.innerHeight,window.visualViewport?.height||0);
-    const viewport=()=>{if(closed)return;const height=window.visualViewport?.height||window.innerHeight;const editing=dialog.contains(document.activeElement)&&document.activeElement.matches("input:not([readonly]):not([type=checkbox])");if(!editing)fullHeight=Math.max(window.innerHeight,height,fullHeight);const keyboard=editing&&fullHeight-height>120;dialog.classList.toggle("vf-keyboard",keyboard);dialog.style.setProperty("--vf-height",height+"px");if(keyboard)document.activeElement.scrollIntoView({block:"nearest",inline:"nearest"});};
-    function close(){if(closed)return;closed=true;titulacaoMount?.destroy();window.removeEventListener("vitra:reports-updated",cloudChanged);resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:authenticated",authChanged);window.removeEventListener("vitra:logout",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
+    let fullHeight=Math.max(window.innerHeight,window.visualViewport?.height||0),viewportTimer=0,viewportWidth=window.innerWidth;
+    const viewport=()=>{if(closed)return;const vv=window.visualViewport,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0,active=document.activeElement;const editing=dialog.contains(active)&&active?.matches?.("input:not([readonly]):not([type=checkbox]),textarea");if(Math.abs(viewportWidth-window.innerWidth)>100){viewportWidth=window.innerWidth;fullHeight=Math.max(window.innerHeight,height);}if(!editing)fullHeight=Math.max(window.innerHeight,height,fullHeight);const keyboard=editing&&Math.max(fullHeight,window.innerHeight)-height>100;dialog.classList.toggle("vf-keyboard",keyboard);dialog.style.setProperty("--vf-height",Math.max(120,Math.floor(height))+"px");dialog.style.setProperty("--vf-offset-top",step===6?Math.max(0,Math.floor(top))+"px":"0px");clearTimeout(viewportTimer);if(keyboard&&step===6)viewportTimer=setTimeout(()=>{if(closed||document.activeElement!==active)return;const body=q("[data-titulation-host]",dialog);if(!body)return;const r=active.getBoundingClientRect(),b=body.getBoundingClientRect(),bottom=Math.min(b.bottom,top+height);if(r.bottom>bottom-12)body.scrollTop+=r.bottom-bottom+18;else if(r.top<b.top+10)body.scrollTop-=b.top+10-r.top;},80);else if(keyboard&&step!==6)active.scrollIntoView({block:"nearest",inline:"nearest"});};
+    function close(){if(closed)return;closed=true;titulacaoMount?.destroy();window.removeEventListener("vitra:reports-updated",cloudChanged);resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:authenticated",authChanged);window.removeEventListener("vitra:logout",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("scroll",viewport);dialog.removeEventListener("focusin",viewport);dialog.removeEventListener("focusout",viewport);clearTimeout(viewportTimer);}
     const cloudChanged=()=>{if(permitted()&&step===4&&!actionBusy&&!document.activeElement?.hasAttribute?.("data-history-filter"))render();};
     window.addEventListener("vitra:reports-updated",cloudChanged);
     vfRefreshCloud();
-    window.addEventListener("vitra:authenticated",authChanged);window.addEventListener("vitra:logout",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
+    window.addEventListener("vitra:authenticated",authChanged);window.addEventListener("vitra:logout",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);window.visualViewport?.addEventListener("scroll",viewport);dialog.addEventListener("focusin",viewport);dialog.addEventListener("focusout",viewport);
     const hasMeasurement=b=>[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!=="");
     const hasValues=()=>d.lines.some(l=>l.boxes?.some(hasMeasurement));
     const askClose=()=>{if(!hasValues()||exported||confirm("Descartar esta avaliação ainda não salva?"))close();};
@@ -1658,12 +1677,12 @@ Object.assign(api,{mount,calculate,validate,pdf,png,pages,download,age});globalT
         if(key&&!entry)throw Error("Avaliação não encontrada.");
         step=6;dialog.dataset.step="6";
         dialog.innerHTML='<div class="vf-body" data-titulation-host></div>';
-        const host=q("[data-titulation-host]",dialog);let rev=entry?.revision??null;
+        const host=q("[data-titulation-host]",dialog);let rev=entry?.revision??null,recordId=entry?.id??null;viewport();
         titulacaoMount=window.VitraTitulacao.mount(host,{areas:window.VitraTitulationProjection?.areas()||[],factor:0.15,record:entry?.payload,
           canWrite:()=>actionAllowed("reports_write")&&actionAllowed("reports_titulation")&&!entry?.conflict&&!b.dataset.titRemote,
-          canExport:()=>actionAllowed("reports_titulation"),onBack:()=>{titulacaoMount?.destroy();titulacaoMount=null;step=key?4:0;render(true)},
+          canExport:()=>actionAllowed("reports_titulation"),onHome:close,onNew:()=>{rev=null;recordId=null;},onBack:()=>{titulacaoMount?.destroy();titulacaoMount=null;step=key?4:0;render(true)},
           onSave:async record=>{if(!await verifyAction("reports_titulation")||!await verifyAction("reports_write"))throw Error("Sem autorização.");
-            const result=await store.save("titulacao",record,rev);rev=store.list("titulacao").find(x=>x.id===result.record.id)?.revision??null;return result;}
+            const result=await store.save("titulacao",record,recordId===record.id?rev:null);recordId=result.record.id;rev=store.list("titulacao").find(x=>x.id===recordId)?.revision??null;return result;}
         });return;
       }
       if(b.dataset.openMode){if(!await verifyAction("reports_write"))return;startNew(b.dataset.openMode);step=1;render(true);return;}

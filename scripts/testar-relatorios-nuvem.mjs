@@ -41,7 +41,7 @@ try{
  const w=await setup(writer),d=await open(w.page);
  const areas=await w.page.evaluate(()=>VitraTitulationProjection.areas());const areaByCode=Object.fromEntries(areas.map(a=>[a.area,a]));
  assert.deepEqual(areaByCode['303B'].conditions,['Madura','Verde']);assert.equal(areaByCode['303B'].producer,'EXPOFRUT');assert.equal(areaByCode['303B'].poda,'2026-08-10');assert.equal(areaByCode['303B'].harvestDate,'2026-11-30');
- assert.deepEqual(areaByCode['304B'].conditions,['Negra','Vermelha']);assert.equal(areaByCode['111A'].producer,'NOVO RUMO');assert.deepEqual(areaByCode['302A'].conditions,['Vermelha','Rosado']);if(areaByCode['202B'])assert.deepEqual(areaByCode['202B'].conditions,['Âmbar','Verde']);
+ assert.deepEqual(areaByCode['304B'].conditions,['Negra','Vermelha']);assert.equal(areaByCode['111A'].producer,'EXPOFRUT');assert.deepEqual(areaByCode['111A'].ranges,[{start:1,end:7,points:3},{start:8,end:14,points:3}]);assert.deepEqual(areaByCode['302A'].conditions,['Vermelha','Rosado']);if(areaByCode['202B'])assert.deepEqual(areaByCode['202B'].conditions,['Âmbar','Verde']);
 
  await d.locator('[data-act=titulacao]').click();
  await d.locator('.vt').waitFor();await d.locator('[data-field=area-query]').fill('309B');await d.locator('[data-act=choose-area]').first().click();
@@ -83,5 +83,28 @@ try{
  const [imageDownload]=await Promise.all([m.page.waitForEvent('download'),md.locator('[data-act=png]').click()]);assert.match(imageDownload.suggestedFilename(),/\.png$/);assert.deepEqual([...readFileSync(await imageDownload.path()).subarray(0,8)],[137,80,78,71,13,10,26,10]);
  const r=await setup(reader);const rd=await open(r.page);assert.equal(await rd.locator('[data-act=titulacao]').count(),0);await rd.locator('[data-act=history]').click();assert.equal(await rd.locator('[data-tit-open]').count(),0);
  assert.equal(await r.page.evaluate(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']),undefined,'Rascunhos não devem aparecer para leitores');
+ // New evaluation from existing saved record: distinct ID and no overwrite, points are optional and explicit.
+ await d.locator('[data-act=new]').click();await d.locator('[data-field=area-query]').fill('111A');await d.locator('[data-act=choose-area]').first().click();
+ assert.equal(await d.locator('[data-k=brix]').count(),12);assert.match(await d.locator('.vt-street-fixed').first().textContent(),/01 a 07 · Ponto 1/);
+ assert.equal(await d.locator('[data-field=producer-choice]').inputValue(),'EXPOFRUT');
+ await d.locator('[data-field=producer-choice]').selectOption('__other');await d.locator('[data-field=producer]').fill('PRODUTOR TESTE');
+ const overlap=await w.page.evaluate(()=>VitraTitulacao.labelsFor([{start:5,end:8,points:0},{start:8,end:11,points:1}]));assert.deepEqual(overlap,['05 a 08','08 a 11 · Ponto 1']);await d.locator('[data-act=range-open]').click();assert.equal(await d.locator('[data-range-k=points]').first().inputValue(),'3');
+ await d.locator('[data-range="0"][data-range-k=points]').selectOption('0');await d.locator('[data-range="1"][data-range-k=points]').selectOption('1');
+ await d.locator('[data-act=range-apply]').click();assert.equal(await d.locator('[data-k=brix]').count(),4);assert.match(await d.locator('.vt-street-fixed').nth(0).textContent(),/01 a 07$/);assert.match(await d.locator('.vt-street-fixed').nth(1).textContent(),/08 a 14 · Ponto 1/);
+ await d.locator('[data-act=range-open]').click();await d.locator('[data-range="0"][data-range-k=points]').selectOption('3');await d.locator('[data-range="1"][data-range-k=points]').selectOption('3');await d.locator('[data-act=range-apply]').click();
+ assert.equal(await d.locator('[data-k=brix]').count(),12);assert.equal(await d.locator('[data-k=brix]').first().evaluate(e=>getComputedStyle(e).fontSize),'16px');
+ // Simulate a shrunken and offset visual viewport to exercise the iPhone keyboard workaround.
+ await d.locator('[data-k=brix]').nth(8).focus();
+ await w.page.evaluate(()=>{const vv=visualViewport;Object.defineProperty(vv,'height',{configurable:true,get:()=>320});Object.defineProperty(vv,'offsetTop',{configurable:true,get:()=>90});vv.dispatchEvent(new Event('resize'));});
+ await w.page.waitForTimeout(150);assert.equal(await d.evaluate(e=>Math.round(e.getBoundingClientRect().height)),320);assert.equal(await d.evaluate(e=>Math.round(e.getBoundingClientRect().top)),90);assert.equal(await d.locator('.vf-body').evaluate(e=>getComputedStyle(e).overflowY),'auto');
+ await w.page.evaluate(()=>{delete visualViewport.height;delete visualViewport.offsetTop;visualViewport.dispatchEvent(new Event('resize'));document.activeElement.blur();});
+ await d.locator('[data-field=date]').fill('2026-12-29');await d.locator('[data-field=factor-confirmed]').check();
+ for(let i=0;i<12;i++){await d.locator('[data-k=brix]').nth(i).pressSequentially('150');await d.locator('[data-k=vf]').nth(i).pressSequentially(String(30*(i+1)));}
+ await d.locator('[data-act=save]').click();await d.locator('[data-notice]').filter({hasText:'Salvo na nuvem'}).waitFor();assert.equal(db.size,2);assert.equal(db.get(id).revision,2);const newer=[...db.values()].find(x=>x.id!==id);assert.equal(newer.revision,1);assert.equal(newer.payload.area,'111A');assert.equal(newer.payload.producer,'PRODUTOR TESTE');assert.equal(newer.payload.groups.reduce((n,g)=>n+g.rows.length,0),12);assert.equal(newer.payload.groups[0].rows[0].street,'01 a 07 · Ponto 1');
+ await d.locator('[data-act=new]').click();await d.locator('[data-field=area-query]').fill('111A');await d.locator('[data-act=choose-area]').first().click();await d.locator('[data-field=date]').fill('2026-12-29');await d.locator('[data-field=factor-confirmed]').check();
+ for(let i=0;i<12;i++){await d.locator('[data-k=brix]').nth(i).pressSequentially('160');await d.locator('[data-k=vf]').nth(i).pressSequentially(String(30*(i+1)));}
+ await d.locator('[data-act=save]').click();await d.locator('[data-notice]').filter({hasText:'Salvo na nuvem'}).waitFor();assert.equal(db.size,3);assert.equal(db.get(newer.id).revision,1);const sameDay=[...db.values()].filter(x=>x.payload.area==='111A'&&x.payload.date==='2026-12-29');assert.equal(sameDay.length,2);assert.notEqual(sameDay[0].id,sameDay[1].id);assert.ok(sameDay.every(x=>x.revision===1));assert.equal(sameDay[0].payload.groups[0].rows[0].brix,15);assert.equal(sameDay[1].payload.groups[0].rows[0].brix,16);
+ assert.equal(await w.page.evaluate(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']),undefined,'Rascunhos seguem isolados');
+ await d.locator('[data-act=home]').click();assert.equal(await d.count(),0);
  await m.c.close();await r.c.close();await w.c.close();console.log('PASS: cálculo, isolamento da homologação, edição de mesmo ID, novo dispositivo, permissões, PDF.');
 }finally{await browser.close();server.close();}

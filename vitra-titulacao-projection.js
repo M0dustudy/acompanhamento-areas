@@ -32,14 +32,10 @@
   for(const [area,root] of Object.entries(A)){
    const d=root,cycleId=d?.cycleId;
    if(!d?.v||!cycleId||!iso(d.cyclePoda))continue;
-   const key=String(cycleId).includes("-LEGADO-")?area:cycleId;
-   const snapshots=Object.entries(raw).filter(([k,v])=>k.startsWith(key+"|")&&v?.produtor).map(([k,v])=>({value:String(v.produtor).trim(),date:dateKey(k.slice(key.length+1),cycleId)})).filter(x=>x.value).sort((a,b)=>b.date.localeCompare(a.date));
-   const known=[...new Set(snapshots.map(x=>x.value))];
-   const producer=String(d.producer||d.produtor||snapshots[0]?.value||"").trim();
-   // Do not infer the owner of a new area from similar variety or neighbouring area.
-   // Known producer is automatic; ambiguous or unregistered producer can be chosen.
-   const producerOptions=known.length>1?[...new Set([producer,...known,"EXPOFRUT","NOVO RUMO"])].filter(Boolean):producer?[]:["EXPOFRUT","NOVO RUMO"];
-   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
+   // Todas as válvulas próprias pertencem à EXPOFRUT; terceiros podem ser informados no formulário.
+   const producer="EXPOFRUT",producerOptions=["EXPOFRUT"];
+   const ranges=["111A","111B"].includes(area)?[{start:1,end:7,points:3},{start:8,end:14,points:3}]:area==="209A"?[{start:1,end:8,points:0},{start:9,end:16,points:0},{start:17,end:20,points:0},{start:25,end:32,points:0},{start:33,end:40,points:0}]:undefined;
+   out.push({area,cycleId,poda:iso(d.cyclePoda),variety:d.v,producer,producerOptions,ranges,conditions:conditions(d.v),harvestDate:iso(d.originalHarvestDate)||iso(d.f),harvestStartDate:iso(d.harvestStartDate)});
   }
   return out.sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}));
  }

@@ -11,7 +11,8 @@ create table if not exists public.vitra_reports (
   updated_by uuid not null
 );
 create index if not exists vitra_reports_type_updated_idx on public.vitra_reports(type,updated_at desc,id desc);
-create unique index if not exists vitra_reports_titulacao_key_idx on public.vitra_reports((payload->>'area'),(payload->>'cycleId'),(payload->>'date')) where type='titulacao';
+drop index if exists public.vitra_reports_titulacao_key_idx;
+create index if not exists vitra_reports_titulacao_lookup_idx on public.vitra_reports((payload->>'area'),(payload->>'cycleId'),(payload->>'date')) where type='titulacao';
 create index if not exists vitra_reports_updated_idx on public.vitra_reports(updated_at desc,id desc);
 create table if not exists public.vitra_report_revisions (
   report_id uuid not null references public.vitra_reports(id) on delete restrict,
@@ -59,14 +60,11 @@ begin
  if p_type not in ('caixas','contentores','titulacao') and not public.vitra_report_permitted(p_actor,'owner') then return jsonb_build_object('status','forbidden'); end if;
  if p_type='titulacao' then
    if not public.vitra_report_permitted(p_actor,'titulation_raw') then return jsonb_build_object('status','forbidden'); end if;
-   -- Protect logical report key across devices and IDs. Different cycles stay independent.
+   -- Each fresh report ID is independent; editing retains report ID and revision.
    if nullif(p_payload->>'area','') is null or nullif(p_payload->>'cycleId','') is null or nullif(p_payload->>'date','') is null then
      return jsonb_build_object('status','invalid');
    end if;
-   perform pg_advisory_xact_lock(hashtextextended(concat_ws('|','titulacao',p_payload->>'area',p_payload->>'cycleId',p_payload->>'date'),0));
-   select * into r from public.vitra_reports where type='titulacao' and id<>p_id
-     and payload->>'area'=p_payload->>'area' and payload->>'cycleId'=p_payload->>'cycleId' and payload->>'date'=p_payload->>'date';
-   if found then return jsonb_build_object('status','conflict','current',to_jsonb(r)); end if;
+
  end if;
  select * into r from public.vitra_reports where id=p_id for update;
  if not found then

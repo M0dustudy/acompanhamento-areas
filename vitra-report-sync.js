@@ -23,24 +23,27 @@
  }
  function create({account,request,canRead,canWrite,canResults,onChange,storage=persistence(),legacy=()=>[]}){
   if(!account)throw Error("Conta não identificada");
-  let active=true,loaded=false,batching=false,running=null,tail=Promise.resolve(),projection=[],error="",lastSync=null,items=new Map();
+  let active=true,loaded=false,batching=false,running=null,tail=Promise.resolve(),projection=[],error="",lastSync=null,items=new Map(),retired=new Set();
   const key=id=>account+":"+id;
   const publish=()=>{if(active)onChange?.()};
   const allowed=type=>active&&canRead(type);
   const valid=r=>r&&uuid.test(r.id)&&typeof r.type==="string"&&r.payload&&Number.isInteger(r.revision)&&r.revision>=1;
-  const put=async record=>{if(!active)throw Error("Sessão alterada");const v={...clone(record),account,key:key(record.id)};await storage.put(v);if(!active)throw Error("Sessão alterada");items.set(v.id,v);if(!batching)publish();return v};
+  const put=async record=>{if(retired.has(record.id))throw Error("Avaliação de teste retirada.");if(!active)throw Error("Sessão alterada");const v={...clone(record),account,key:key(record.id)};await storage.put(v);if(!active)throw Error("Sessão alterada");items.set(v.id,v);if(!batching)publish();return v};
   const del=async id=>{await storage.remove(key(id));items.delete(id);};
+  async function retire(ids){for(const id of ids){if(!uuid.test(String(id)))continue;retired.add(id);const current=items.get(id);if(!current||current.type==="titulacao")await del(id);}if(retired.size)await storage.put({id:"retired",key:key("retired"),account,ids:[...retired]});}
   async function load(){
    if(loaded)return;
    const records=await storage.all(account);
    if(!active)return;
-   for(const row of records){if(row.id==="projection"){projection=[];}else if(row.id&&row.account===account)items.set(row.id,row);}
+   for(const row of records){if(row.id==="retired"&&row.account===account)for(const id of row.ids||[])if(uuid.test(String(id)))retired.add(id);}
+   for(const row of records){if(row.id==="projection"){projection=[];}else if(row.id==="retired")continue;else if(row.id&&row.account===account){if(retired.has(row.id)&&row.type==="titulacao")await del(row.id);else items.set(row.id,row);}}
    loaded=true;publish();
   }
   function serial(fn){const next=tail.then(fn);tail=next.catch(()=>{});return next;}
   async function saveLocal(type,payload,expectedRevision){
    if(!allowed(type)||!canWrite(type))throw Error("Sem permissão para registrar este relatório.");
    const id=await idFor(account,String(payload.id||crypto.randomUUID()));
+   if(retired.has(id))throw Error("Avaliação de teste retirada. Inicie uma nova avaliação.");
    const current=items.get(id);
    if(current?.conflict)throw Error("Existe uma revisão mais recente na nuvem. Reveja a avaliação antes de continuar.");
    if(expectedRevision!=null&&current&&current.revision!==expectedRevision)throw Error("A avaliação foi atualizada em outro dispositivo.");
@@ -66,6 +69,7 @@
     if(!active)throw Error("Sessão alterada.");
     const result=await request({action,offset,limit:50});
     if(!Array.isArray(result.reports))throw Error("Dados do histórico inválidos.");
+    if(action==="list"&&Array.isArray(result.retired_ids))await retire(result.retired_ids);
     rows.push(...result.reports);const next=result.next_offset;
     if(next==null)break;if(!Number.isInteger(next)||next<=offset||++pages>10000)throw Error("Paginação inválida.");
     offset=next;
@@ -81,7 +85,7 @@
      const listed=await allPages("list");
      if(!active)return;
      for(const remote of listed.filter(valid)){
-      if(!allowed(remote.type))continue;
+      if(!allowed(remote.type)||retired.has(remote.id))continue;
       const old=items.get(remote.id);
       if(!old?.pending){
        if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at)continue;
@@ -100,6 +104,7 @@
        if(!valid(saved.report))throw Error("Servidor não confirmou a avaliação.");
        await put({...saved.report,pending:false,baseRevision:saved.report.revision});
       }catch(e){
+       if(e.status===410&&e.retired_id===value.id&&value.type==="titulacao"){await retire([value.id]);continue}
        if(e.status===409){await put({...value,conflict:true,remote:e.current||null});continue}
        if(e.status===400||e.status===403||e.status===422){await put({...value,rejected:true,lastError:String(e.message||"Registro não aceito.")});continue}
        throw e;
@@ -123,9 +128,10 @@
    await serial(async()=>{await load();const local=await saveLocal(type,payload,expectedRevision);payload={...payload,id:local.id};});
    if(navigator.onLine)await sync();
    const item=items.get(payload.id);
+   if(!item)throw Error("Avaliação de teste retirada. Inicie uma nova avaliação.");
    if(item?.conflict)throw Object.assign(Error("Outro dispositivo atualizou a avaliação. Sua versão local foi preservada; abra o histórico."),{status:409,current:item.remote});
    if(item?.rejected)throw Error(item.lastError||"Servidor não aceitou o relatório. O registro local foi preservado.");
-   return {record:clone(item.payload),synced:!item.pending,message:item.pending?"Salvo neste aparelho. Sincronização pendente.":"Salvo na nuvem e atualizado no Vitra."};
+   return {record:clone(item.payload),synced:!item.pending,message:item.pending?"Salvo neste aparelho. Sincronização pendente.":type==="titulacao"?"Salvo na nuvem · em homologação, sem publicação no acompanhamento.":"Salvo na nuvem e atualizado no Vitra."};
   }
   function list(type){return [...items.values()].filter(v=>allowed(v.type)&&(!type||v.type===type)).sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).map(clone)}
   async function useRemote(id){return serial(async()=>{const old=items.get(id);if(!old?.conflict||!old.remote||!allowed(old.type))throw Error("Revisão remota indisponível."); // Preserve local copy separately; never discard it.
