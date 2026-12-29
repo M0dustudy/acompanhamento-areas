@@ -177,6 +177,9 @@ async function handle(req, payload) {
   if (action === "reports_permission") {
     const operation=payload.operation;
     if(operation!=="view"&&!reportActions.has(operation))return fail("Operação de relatórios inválida.",400);
+    // Backup/restauração são exclusivos do titular, inclusive para cliente antigo.
+    if(operation==="reports_restore"&&!(caller.role==="master"&&caller.username==="carlos.chagas"))
+      return fail("Backup e restauração são exclusivos do titular.",403);
     if(!(caller.role==="master"&&caller.username==="carlos.chagas")&&(caller.role!=="member"||caller.module_access?.reports!==true||
        (operation!=="view"&&caller.action_access?.[operation]!==true)))
       return fail("Sem autorização para esta operação de relatórios.",403);
@@ -302,6 +305,8 @@ async function handle(req, payload) {
     if(catalog.error)throw new Error("Catálogo de permissões indisponível.");
     const allowed=(catalog.data||[]).map(x=>x.key), next=payload.actions;
     if(!next||typeof next!=="object"||Array.isArray(next)||Object.keys(next).length===0||Object.keys(next).some(k=>!allowed.includes(k)||typeof next[k]!=="boolean"))return fail("Permissões de edição inválidas. Atualize a tela.");
+    // Manter a chave antiga para compatibilidade/revogação, mas nunca concedê-la.
+    if(next.reports_restore===true)return fail("Backup e restauração são exclusivos do titular.",403);
     const updated=await db.from(USER).update({action_access:{...target.action_access,...next}}).eq("id",target.id).eq("role","member").select("id").single();
     if(updated.error||!updated.data)return fail("Não foi possível salvar as permissões de edição.");
     await logEvent(target,"action_permissions",caller.id);

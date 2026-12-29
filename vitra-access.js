@@ -1264,7 +1264,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   // Histórico local permanece separado por conta; sem autorização implícita.
   const vfOwner=p=>p?.role==="master"&&p.username==="carlos.chagas";
   const vfGrant=p=>p?.enabled===true&&(vfOwner(p)||p.role==="member"&&p.module_access?.reports===true);
-  const vfAction=(key,p=me)=>vfGrant(p)&&(vfOwner(p)||p.action_access?.[key]===true);
+  const vfAction=(key,p=me)=>vfGrant(p)&&(vfOwner(p)||(key!=="reports_restore"&&p.action_access?.[key]===true));
   const vfLocal=()=>offlineMode||!navigator.onLine;
   const vfAllowed=()=>vfGrant(me)&&(vfLocal()?sameAccount(me,offlineProfile())&&vfGrant(offlineProfile()):!!session?.access_token);
   const vfActionAllowed=key=>vfAllowed()&&vfAction(key,vfLocal()?offlineProfile():me);
@@ -2731,7 +2731,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       const master=u.role==="master",name=u.display_name||u.username;
       return '<article class="va-person '+(master?'is-master-card':'')+'" aria-label="'+safe(name)+'"><div class="va-person-head"><span class="va-avatar" aria-hidden="true">'+safe(initials(name))+'</span><div class="va-person-name"><strong>'+safe(name)+'</strong><small>@'+safe(u.username)+'</small></div><span class="va-person-status '+(master?'is-master':u.enabled?'is-active':'is-blocked')+'">'+(master?'Titular':u.enabled?'Ativo':'Bloqueado')+'</span></div>'+
         '<div class="va-person-meta">'+(master?'Conta principal':'Último acesso: '+safe(stamp(u.last_login_at)))+'</div>'+
-        (master?'':'<div class="va-person-permissions">'+action(u,"modules","Visualização","view")+action(u,"actions","Edições","edit")+'</div>'+
+        (master?'':'<div class="va-person-permissions">'+action(u,"permissions","Permissões","view")+'</div>'+
         '<details class="va-person-more" data-user-id="'+safe(u.id)+'" '+(expanded.has(String(u.id))?'open':'')+'><summary>Mais ações <span aria-hidden="true">⌄</span></summary><div class="va-person-tools">'+action(u,"edit","Editar")+action(u,"password","Senha")+action(u,"toggle",u.enabled?"Bloquear":"Ativar")+action(u,"remove","Excluir")+'</div></details>')+
         '</article>';
     }).join("");
@@ -2899,23 +2899,79 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     });
     q("input", holder)?.focus();
   }
+  // All delegated permission IDs remain compatible with the existing server catalog.
+  // The single editor is presentation only: consultation never implies a delegated action.
+  const vaRequiredModules=["field","harvest","paused","finished","reception","titulation","stock","labels"];
+  const vaLegacyView=new Set(["field","harvest","paused","finished","reception","titulation","stock"]);
+  const vaDelegatableActions=new Set(["area_status","label_save","label_archive","agenda_complete","agenda_copy","reports_titulation","reports_write","reports_export"]);
+  const vaPermissionGroups=[
+    {title:"Campo e colheita",modules:["field","harvest","paused","finished"],actions:[["area_status","Alterar situação das áreas","Iniciar, pausar, retomar ou finalizar áreas autorizadas."]]},
+    {title:"Operação",modules:["reception","titulation","stock"],actions:[]},
+    {title:"Conferência de etiquetas",modules:["labels"],actions:[["label_save","Registrar conferências","Inclui amostras."],["label_archive","Arquivar e restaurar","Oculta ou restaura registros, sem exclusão."]]},
+    {title:"Calendário de poda",modules:["agenda"],actions:[["agenda_complete","Marcar avaliações","Concluir ou desmarcar atividades."],["agenda_copy","Copiar programação","Habilita o botão Copiar."]]},
+    {title:"Relatórios",modules:["reports"],actions:[["reports_titulation","Brix e acidez (laboratório)","Consultar formulários e histórico de titulação."],["reports_write","Registrar e editar avaliações","Também exige Brix e acidez habilitado para titulação de laboratório."],["reports_export","Copiar para WhatsApp","A consulta já permite baixar PDF."]]},
+    {title:"Índices de desempenho",modules:["performance"],actions:[]}
+  ];
+  const vaPermissionKey=x=>typeof x==="string"&&/^[a-z][a-z0-9_]{1,63}$/.test(x);
+  const vaViewAllowed=(current,key)=>vaLegacyView.has(key)?current[key]!==false:current[key]===true;
+  function showPermissionEditor(u){
+    // The backend's module endpoint requires the eight historic booleans. Refuse to
+    // construct an incomplete request if the live catalogue cannot be verified.
+    const moduleRows=(Array.isArray(moduleCatalog)?moduleCatalog:[]).filter(x=>x&&vaPermissionKey(x.key)&&typeof x.label==="string");
+    const moduleMap=new Map(moduleRows.map(x=>[x.key,x.label]));
+    if(!vaRequiredModules.every(key=>moduleMap.has(key))){notify("Catálogo de permissões indisponível. Atualize os dados.",true);return;}
+    const serverActions=new Set((Array.isArray(actionCatalog)?actionCatalog:[]).filter(x=>x&&vaPermissionKey(x.key)).map(x=>x.key));
+    if(!serverActions.size){notify("Catálogo de ações indisponível. Atualize os dados.",true);return;}
+    const currentModules=u.module_access||{},currentActions=u.action_access||{};
+    const field=(key,label,desc,checked,kind)=>'<label class="va-perm-choice"><span class="va-perm-copy"><strong>'+safe(label)+'</strong>'+(desc?'<small>'+safe(desc)+'</small>':"")+'</span><input type="checkbox" name="'+safe(key)+'" data-perm-kind="'+kind+'" '+(checked?"checked":"")+' aria-label="'+safe(label)+'"></label>';
+    const labels={field:"Campo",harvest:"Colheita",paused:"Áreas pausadas",finished:"Áreas finalizadas",reception:"Recepção",titulation:"Titulação (dados de campo)",stock:"Estoque",labels:"Consultar etiquetas",agenda:"Consultar calendário",reports:"Consultar e baixar PDF",performance:"Consultar índices"};
+    const renderedModules=new Set(),renderedActions=new Set();
+    const groups=vaPermissionGroups.map(group=>{
+      const modules=group.modules.filter(k=>moduleMap.has(k)).map(k=>{renderedModules.add(k);return field(k,labels[k]||moduleMap.get(k),"",vaViewAllowed(currentModules,k),"module");});
+      const available=group.actions.filter(([k])=>vaDelegatableActions.has(k)&&serverActions.has(k));
+      const lab=available.filter(([k])=>k==="reports_titulation").map(([k,label,desc])=>{renderedActions.add(k);return field(k,label,desc,currentActions[k]===true,"action");});
+      const actions=available.filter(([k])=>k!=="reports_titulation").map(([k,label,desc])=>{renderedActions.add(k);return field(k,label,desc,currentActions[k]===true,"action");});
+      if(!modules.length&&!actions.length)return "";
+      return '<fieldset class="va-perm-group"><legend>'+safe(group.title)+'</legend>'+((modules.length||lab.length)?'<div class="va-perm-band">'+(modules.length+lab.length>1?'<span>Consultar</span>':"")+'<div class="va-perm-options">'+modules.join("")+lab.join("")+'</div></div>':"")+(actions.length?'<div class="va-perm-band va-perm-action-band"><span>Ações permitidas</span><div class="va-perm-options">'+actions.join("")+'</div></div>':"")+'</fieldset>';
+    });
+    const remaining=moduleRows.filter(x=>!renderedModules.has(x.key));
+    if(remaining.length)groups.push('<fieldset class="va-perm-group"><legend>Outros módulos</legend><div class="va-perm-band"><span>Consultar</span><div class="va-perm-options">'+remaining.map(x=>{renderedModules.add(x.key);return field(x.key,x.label,"",vaViewAllowed(currentModules,x.key),"module");}).join("")+'</div></div></fieldset>');
+    const selectedViews=[...renderedModules].filter(k=>vaViewAllowed(currentModules,k)).length,selectedActions=[...renderedActions].filter(k=>currentActions[k]===true).length;
+    modal("Permissões de acesso","@"+u.username+" · Defina somente o que esta pessoa poderá consultar ou fazer.",
+      '<div class="va-perm-summary"><div><b>'+selectedViews+'</b><span>módulos</span></div><div><b>'+selectedActions+'</b><span>permissões específicas</span></div><p>As permissões específicas dependem do acesso correspondente. Nenhuma seleção libera as demais automaticamente.</p></div><div class="va-perm-groups">'+groups.join("")+'</div>',
+      async f=>{
+        const moduleDiff=Object.fromEntries([...renderedModules].filter(k=>f.has(k)!==vaViewAllowed(currentModules,k)).map(k=>[k,f.has(k)]));
+        const actionDiff=Object.fromEntries([...renderedActions].filter(k=>f.has(k)!==(currentActions[k]===true)).map(k=>[k,f.has(k)]));
+        const revoke=Object.fromEntries(Object.entries(actionDiff).filter(([,v])=>v===false)),grant=Object.fromEntries(Object.entries(actionDiff).filter(([,v])=>v===true));
+        let attempted=0;
+        const send=async (name,body)=>{attempted++;await call(name,{id:u.id,...body});};
+        try{
+          // Remove actions before making a module visible, and only grant new
+          // actions after applying the intended module changes. No broad grants.
+          if(Object.keys(revoke).length)await send("actions",{actions:revoke});
+          if(Object.keys(moduleDiff).length){
+            const required=Object.fromEntries(vaRequiredModules.map(k=>[k,f.has(k)]));
+            await send("modules",{modules:{...required,...moduleDiff}});
+          }
+          if(Object.keys(grant).length)await send("actions",{actions:grant});
+        }catch(e){
+          // The API has separate transactions; if communication fails, do not
+          // claim nothing was saved or blindly overwrite the account.
+          if(attempted>0)throw Error(errorMessage(e)+" Alguma alteração pode ter sido salva. Cancele e reabra as permissões para conferir antes de tentar novamente.");
+          throw e;
+        }
+      });
+    const holder=q("#va-management-modal");
+    holder?.classList.add("va-permissions-dialog");
+    const refreshCount=()=>{const active=kind=>holder.querySelectorAll('input[data-perm-kind="'+kind+'"]:checked').length,summary=holder.querySelectorAll(".va-perm-summary b");if(summary.length===2){summary[0].textContent=String(active("module"));summary[1].textContent=String(active("action"));}};
+    holder?.querySelectorAll("input[data-perm-kind]").forEach(input=>input.addEventListener("change",refreshCount));
+  }
   function manageUser(ev) {
     const btn = ev.currentTarget, action = btn.dataset.vaAction;
     const u = userRows.find(x => String(x.id) === btn.dataset.id);
     if (!u || u.role === "master") return;
-    if (action === "modules") {
-      const fields=moduleCatalog.length?moduleCatalog.filter(x=>typeof x.key==="string"&&/^[a-z][a-z0-9_]{1,63}$/.test(x.key)&&typeof x.label==="string").map(x=>[x.key,x.label]):[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"],["performance","Índices de desempenho"]];
-      const current=u.module_access||{};
-      modal("Permissões de visualização","Escolha os módulos que @"+u.username+" poderá abrir.",
-        '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+safe(key==="reports"?label+" (consulta e PDF)":label)+'</label>').join("")+'</div>',
-        f=>call("modules",{id:u.id,modules:Object.fromEntries(fields.map(([key])=>[key,f.has(key)]))}));
-    } else if (action === "actions") {
-      const fields=actionCatalog.filter(x=>x.key!=="reports_restore"&&typeof x.key==="string"&&/^[a-z][a-z0-9_]{2,63}$/.test(x.key));
-      if(!fields.length){notify("Catálogo de edições indisponível. Atualize os dados.",true);return;}
-      const current=u.action_access||{};
-      modal("Permissões de edição","Escolha as ações que @"+u.username+" poderá executar. As demais permanecem bloqueadas.",
-        '<div class="va-module-choices">'+fields.map(x=>'<label class="va-module-choice" style="align-items:flex-start"><input type="checkbox" name="'+safe(x.key)+'" '+(current[x.key]===true?"checked":"")+'><span><strong>'+safe(x.key==="reports_export"?"Copiar para WhatsApp":x.key==="reports_restore"?"Backup e restauração do histórico":x.label)+'</strong><small class="va-subtle" style="display:block;margin-top:3px">'+safe(x.module_label)+' · '+safe(x.key==="reports_export"?"Copiar o relatório em texto. PDF já incluído no acesso ao módulo.":x.key==="reports_restore"?"Copiar ou restaurar somente o histórico da própria conta. Não é necessário para baixar PDF nem copiar para WhatsApp.":x.description)+'</small></span></label>').join("")+'</div>',
-        f=>call("actions",{id:u.id,actions:Object.fromEntries(fields.map(x=>[x.key,f.has(x.key)]))}));
+    if (action === "permissions") {
+      showPermissionEditor(u);
     } else if (action === "edit") {
       modal("Editar acesso", "Altere o nome e o usuário deste colaborador.",
         '<label>Nome completo<input name="display_name" maxlength="80" required value="' + safe(u.display_name || "") + '"></label>' +
