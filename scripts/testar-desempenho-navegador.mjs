@@ -10,21 +10,23 @@ const origin="http://127.0.0.1:"+server.address().port;
 const chrome=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/usr/bin/chromium","/opt/google/chrome/chrome"].find(p=>p&&existsSync(p));
 const browser=await chromium.launch({headless:true,executablePath:chrome,args:["--no-sandbox","--disable-dev-shm-usage"]});
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"POST,OPTIONS"};
+const moduleCatalog=[["field","Campo"],["harvest","Colheita"],["paused","Áreas pausadas"],["finished","Áreas finalizadas"],["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],["agenda","Calendário de poda"],["performance","Índices de desempenho"],["reports","Relatórios"]].map(([key,label])=>({key,label}));
+const actionCatalog=[["area_status","Alterar situação"],["label_save","Registrar conferências"],["label_archive","Arquivar conferências"],["agenda_complete","Concluir avaliações"],["agenda_copy","Copiar programação"],["reports_titulation","Brix e acidez"],["reports_write","Registrar avaliações"],["reports_export","Copiar relatório"],["reports_restore","Restaurar histórico"]].map(([key,label])=>({key,label}));
 async function setup(role,granted=false){
  const ctx=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:"block"});
  let profile={id:role+"-fixture",username:role,display_name:"Teste",role,enabled:true,module_access:granted?{performance:true}:{},action_access:{}};
  const session={access_token:"fixture-token",refresh_token:"fixture-refresh",expires_at:9999999999};
- let members=[{id:"member-fixture",role:"member",enabled:true,username:"membro",display_name:"Colaborador",module_access:{},action_access:{}}],moduleWrite;
+ let members=[{id:"member-fixture",role:"member",enabled:true,username:"membro",display_name:"Colaborador",module_access:{field:true,harvest:true,paused:true,finished:true,reception:true,titulation:true,stock:true,labels:false,agenda:true},action_access:{agenda_copy:true}}],moduleWrite;
  await ctx.route("https://**.supabase.co/**",async route=>{
   const req=route.request();if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
   let payload;try{payload=req.postDataJSON()}catch{};let a=payload?.action;
-  if(a==="modules"){moduleWrite=payload.modules;members[0].module_access=payload.modules;}
-  const body=req.url().includes("/vitra-areas")?{ok:true,events:[],can_change:true}:req.url().includes("/vitra-agenda")?{ok:true,current_week:"2026-12-14",calendar:{id:"fixture",first_week:"2026-12-14",last_harvest:"2027-01-04",area_count:0},cycles:[],checks:[],can_edit:true,can_copy:true}:a==="login"?{ok:true,profile,session}:{ok:true,profile,users:members,logs:[],action_catalog:[]};
+  if(a==="modules"){moduleWrite=payload.modules;members[0].module_access={...members[0].module_access,...payload.modules};}
+  const body=req.url().includes("/vitra-areas")?{ok:true,events:[],can_change:true}:req.url().includes("/vitra-agenda")?{ok:true,current_week:"2026-12-14",calendar:{id:"fixture",first_week:"2026-12-14",last_harvest:"2027-01-04",area_count:0},cycles:[],checks:[],can_edit:true,can_copy:true}:a==="login"?{ok:true,profile,session}:{ok:true,profile,users:members,logs:[],module_catalog:moduleCatalog,action_catalog:actionCatalog};
   await route.fulfill({status:200,headers,contentType:"application/json",body:JSON.stringify(body)});
  });
  const page=await ctx.newPage();let errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto(origin,{waitUntil:"domcontentloaded"});await page.locator("#va-user").fill(role);await page.locator("#va-password").fill("fixture-test");await page.locator("#va-submit").click();await page.waitForFunction(()=>!document.documentElement.classList.contains("va-locked"));
- return {ctx,page,errors,grant(v){profile={...profile,module_access:{performance:v}}},getWrite:()=>moduleWrite};
+ return {ctx,page,errors,grant(v){profile={...profile,module_access:{performance:v}}},getWrite:()=>moduleWrite,getMember:()=>members[0]};
 }
 
 try{
@@ -85,7 +87,11 @@ try{
  await p.evaluate(()=>{stockOpen=true;stockDetail=false;renderStock()});assert.equal(await p.locator("#panel .stockpanel").count(),1);await p.evaluate(()=>renderExternalReception());assert((await p.locator("#panel").innerText()).includes("RECEPÇÃO DE PRODUTORES EXTERNOS"));
  await p.evaluate(()=>showHome());await tile.waitFor({state:"visible"});assert.equal(await card.count(),0);
  // Management checkbox is available for master and preserves independent grant.
- await p.locator(".vitra-desktop-header .va-account-toggle").click();await p.locator("#va-mobile-access").click();await p.locator('[data-va-action="modules"]').first().click();await p.locator('input[name="performance"]').check();await p.locator('#va-modal-form button[type=submit]').click();await p.waitForTimeout(250);assert.equal(m.getWrite()?.performance,true);
+ await p.locator(".vitra-desktop-header .va-account-toggle").click();await p.locator("#va-mobile-access").click();await p.locator('[data-va-action="permissions"]').first().click();
+ assert.equal(await p.locator('input[name="performance"]').isChecked(),false);assert.equal(await p.locator('input[name="agenda"]').isChecked(),true);assert.equal(await p.locator('input[name="agenda_copy"]').isChecked(),true);
+ await p.locator('#va-modal-form button[type=submit]').click();await p.locator('#va-management-modal').waitFor({state:"detached"});assert.equal(m.getWrite(),undefined);
+ await p.locator('[data-va-action="permissions"]').first().click();await p.locator('input[name="performance"]').check();await p.locator('#va-modal-form button[type=submit]').click();await p.locator('#va-management-modal').waitFor({state:"detached"});
+ assert.equal(m.getWrite()?.performance,true);assert.equal(Object.hasOwn(m.getWrite(),"agenda"),false);assert.equal(m.getMember().module_access.agenda,true);assert.equal(m.getMember().action_access.agenda_copy,true);
  assert.deepEqual(m.errors,[]);await m.ctx.close();
  const denied=await setup("member");assert.equal(await denied.page.locator(".vip-card,.vip-nav,.vip-kpi").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);
  await denied.ctx.setOffline(true);await denied.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));assert.equal(await denied.page.locator(".vip-card,.vip-nav,.vip-kpi").count(),0);assert.equal(await denied.page.evaluate(()=>VITRA_MODULE_ALLOWED("performance")),false);await denied.ctx.close();
