@@ -34,3 +34,19 @@
 .vt-sampling-plan{border-color:#bfd1bc;background:#f9fbf7!important}.vt-plan-label{font-size:10px;color:#76643e;background:#f2ebd9;padding:4px 7px;border-radius:20px;font-weight:650}.vt-sampling-plan p{font-size:12px;color:#617269;line-height:1.4;margin:5px 0 10px!important}.vt-plan-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.vt .vt-plan-choice{display:grid!important;grid-template-columns:32px minmax(0,1fr) 12px;align-items:center;gap:8px;text-align:left!important;border:1px solid #cadacc;background:#fff;padding:10px!important;min-height:66px!important;border-radius:10px!important;color:#25483f!important;line-height:1.25!important}.vt-plan-choice strong{display:block;font-size:13px;line-height:1.25}.vt-plan-choice small{display:block;color:#687b6d;font-size:10px!important;line-height:1.4;margin-top:3px}.vt-plan-symbol{display:grid;place-items:center;width:32px;height:32px;background:#e9f0e6;border-radius:7px;font-size:20px;color:#25483f;line-height:1}.vt-plan-choice b{font-size:18px;font-weight:500;color:#73917a}@media(max-width:520px){.vt-plan-options{grid-template-columns:1fr}.vt .vt-plan-choice{min-height:54px!important}}
 
 .vt .vt-plan-choice.is-custom{background:#214c3d!important;border-color:#214c3d!important;color:#fff!important}.vt .vt-plan-choice.is-custom strong{color:#fff!important}.vt .vt-plan-choice.is-custom small{color:#e1eee4!important}.vt .vt-plan-choice.is-custom .vt-plan-symbol{background:#ffffff20;color:#fff}.vt .vt-plan-choice.is-custom b{color:#fff!important}
+
+/* A sampling plan may contain single streets and intervals side by side. */
+.vt .vt-range-adds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.vt .vt-range-adds button{min-height:44px!important;font-weight:690!important;border:1px solid #bcd2bf!important;background:#eef4ec!important;color:#25483f!important}
+.vt .vt-range-empty{font-size:12px;line-height:1.5;color:#687b6d;margin:8px 0!important}
+.vt .vt-range-item{background:#fff;border:1px solid #d7e4d8;border-radius:10px;padding:8px 10px}
+.vt .vt-range-item-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+.vt .vt-range-type{font-size:11px;line-height:1.2;color:#476354;font-weight:750}
+.vt .vt-range-item-head button{min-width:30px!important;width:30px!important;height:30px!important;min-height:30px!important;padding:0!important;font-size:20px!important;color:#6b7b71!important;border:1px solid #dee6de!important;background:#f4f7f3!important;border-radius:7px!important}
+.vt .vt-range-item .vt-range-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.vt .vt-range-item .vt-range-row.is-street{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vt .vt-range-item input,.vt .vt-range-item select{min-width:0;width:100%;font-size:16px!important}
+.vt .vt-range-actions button{min-height:40px!important}
+@media(min-width:800px){.vt .vt-range-rows{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+@media(max-width:600px){.vt .vt-range-item .vt-range-row:not(.is-street){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.65fr)}.vt .vt-range-item .vt-range-row select{padding-inline:6px!important}}
