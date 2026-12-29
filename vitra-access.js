@@ -1206,7 +1206,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     stopLabelCamera();
     revokeLabelPhoto();
     q(".va-account")?.remove();
-    const modal=q("#va-management-modal");if(!preserveReports||!modal?.classList.contains("vf-dialog"))modal?.remove();
+    const modal=q("#va-management-modal");if(!preserveReports||!(modal?.classList.contains("vf-dialog")||modal?.classList.contains("vp-test-dialog")&&vpAllowed()))modal?.remove();
   }
   // A single brand and account menu, reparented at the desktop breakpoint.
   const desktopLayout=window.matchMedia("(min-width:901px)");
@@ -1797,6 +1797,92 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     render(true);
   }
 
+  // Panorama pilot: private owner-only, independent of all existing stock records.
+  const vpAllowed=()=>vfOwner(me)&&me?.enabled===true&&(offlineMode||!navigator.onLine?sameAccount(me,offlineProfile())&&vfOwner(offlineProfile()):!!session?.access_token);
+  const vpKey="vitra_panorama_test_owner_v1";
+  const vpClear=()=>{try{localStorage.removeItem(vpKey)}catch{}};
+  window.addEventListener("vitra:logout",vpClear);
+  async function vpCrypt(data,read=false){
+    const grant=offlineGrant(),k=grant?.labelKey;
+    if(!k||!sameAccount(grant.profile,me)||!vpAllowed())return null;
+    const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(k),c=>c.charCodeAt(0)),"AES-GCM",false,[read?"decrypt":"encrypt"]);
+    if(read){
+      const parsed=JSON.parse(data),iv=Uint8Array.from(atob(parsed.iv),c=>c.charCodeAt(0)),bytes=Uint8Array.from(atob(parsed.data),c=>c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv},key,bytes)));
+    }
+    const iv=crypto.getRandomValues(new Uint8Array(12)),bytes=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(data))));
+    let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    return JSON.stringify({iv:btoa(String.fromCharCode(...iv)),data:btoa(raw)});
+  }
+  async function vpReadCache(){try{return await vpCrypt(localStorage.getItem(vpKey),true)}catch{return null}}
+  async function vpWriteCache(data){try{const encrypted=await vpCrypt(data);if(encrypted&&vpAllowed())localStorage.setItem(vpKey,encrypted);return !!encrypted;}catch{return false}}
+  function openPanoramaTest(){
+    if(!vpAllowed()||q("#va-management-modal"))return;
+    const owner=me;
+    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vp-test-dialog";dialog.setAttribute("aria-label","Teste de integração de estoque");
+    const css=`
+    #va-management-modal.vp-test-dialog{position:fixed!important;inset:0!important;margin:auto!important;display:block!important;box-sizing:border-box!important;max-width:850px!important;width:calc(100% - 24px)!important;max-height:92dvh!important;padding:0!important;border:1px solid #b8cfc3!important;border-radius:24px!important;background:#f5f7f1!important;color:#203d32!important;overflow:auto!important;box-shadow:0 20px 70px #132a2855;line-height:1.45}
+    .vp-test-dialog::backdrop{background:#102d27a8;backdrop-filter:blur(3px)}
+    .vp-test-dialog *{box-sizing:border-box}.vp-test-dialog button,.vp-test-dialog input,.vp-test-dialog select{font:inherit}
+    .vp-top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:12px;background:#143d30;color:#fff;padding:16px 20px;border-bottom:1px solid #ffffff30}
+    .vp-top h2{font-size:18px!important;line-height:1.2;margin:0!important;color:white!important}.vp-top small{color:#c1dbc9;font-size:11px;letter-spacing:.05em}.vp-back{border:1px solid #ffffff45!important;background:#ffffff15!important;border-radius:12px!important;color:white!important;width:38px;height:38px;flex:none;font-size:23px!important}
+    .vp-top .vp-top-name{flex:1;min-width:0}.vp-main{padding:18px;display:flex;flex-direction:column;gap:14px}.vp-sync{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#e7efe7;color:#33584a;font-size:12px}.vp-sync small{display:block;font-size:11px}.vp-button{border:1px solid #b9cdc0!important;background:#fff!important;color:#164637!important;border-radius:10px!important;padding:8px 12px!important;font-weight:700!important;white-space:nowrap;cursor:pointer}
+    .vp-hero{border-radius:18px;background:linear-gradient(125deg,#143d30,#29644b);color:#fff;padding:17px 18px;display:grid;grid-template-columns:1fr 1fr;gap:12px;box-shadow:0 6px 16px #143d301b}.vp-hero >div+div{border-left:1px solid #ffffff35;padding-left:18px}.vp-hero span{display:block;font-size:12px;color:#d4e6db}.vp-hero strong{font-size:32px;font-weight:750;line-height:1.2;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+    .vp-card{background:#fff;border:1px solid #dce5dc;border-radius:16px;padding:14px;min-width:0}.vp-card h3{font-size:15px;color:#224637;margin:0 0 10px!important}.vp-results{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;text-align:center}.vp-results strong{display:block;font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}.vp-results span{font-size:11px;font-weight:600;display:block}.vp-good{color:#267552}.vp-warn{color:#9a681c}.vp-bad{color:#a54848}.vp-bar{display:flex;overflow:hidden;height:7px;border-radius:7px;background:#e9eee9;margin-top:12px;gap:2px}.vp-bar i{display:block}.vp-pending{font-size:12px;margin:10px 0 0;color:#8a5919}
+    .vp-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}.vp-filters input,.vp-filters select{width:100%;min-width:0;min-height:42px;border:1px solid #cbd9ce;background:#fff;color:#214535;border-radius:10px;padding:9px;outline-color:#36694f}.vp-filters input{grid-column:1/-1}.vp-list{display:grid;gap:8px}.vp-row{display:grid!important;grid-template-columns:1fr auto!important;align-items:center;text-align:left!important;gap:10px;width:100%;border:1px solid #dbe4da!important;background:#fff!important;border-radius:14px!important;padding:12px 14px!important;color:#203e31!important;cursor:pointer;min-width:0}.vp-row strong{font-size:15px;display:block;overflow-wrap:anywhere}.vp-row small{display:block;font-size:12px;color:#62796b;margin-top:2px;overflow-wrap:anywhere}.vp-row .vp-tag{font-size:11px;font-weight:700;border-radius:8px;padding:5px 8px;background:#ecf3ee;display:inline-block;text-align:center;max-width:125px;white-space:normal}.vp-row .vp-tag.bad{background:#f8e8e7;color:#9d4646}.vp-row .vp-tag.warn{background:#faf0d9;color:#8b6024}.vp-row .vp-tag.good{background:#e3f0e7;color:#286545}
+    .vp-section{font-size:13px;color:#52705e;display:flex;align-items:center;justify-content:space-between;margin:0!important}.vp-empty{padding:25px;text-align:center;color:#6d8174}.vp-alert{background:#fcf0db;border:1px solid #e7d3ad;color:#795521;border-radius:12px;padding:10px 12px;font-size:12px}.vp-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.vp-info>div{min-width:0}.vp-info small{color:#677e70;font-size:11px;display:block}.vp-info b{font-size:14px;overflow-wrap:anywhere}.vp-detail-title h3{font-size:26px;line-height:1.2;margin:0;color:#164b36}.vp-detail-title p{margin:4px 0 0;color:#657c6e;font-size:13px}.vp-readings{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:10px}.vp-readings span{font-size:12px;background:#eef4ef;padding:6px;text-align:center;border-radius:6px}.vp-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:7px}.vp-boxbtn{border:1px solid #d9e5dc;border-radius:10px;background:#f2f7f2;padding:9px 5px;cursor:pointer;color:#284c3a;font-weight:700;font-size:12px!important}.vp-boxbtn[aria-pressed=true]{outline:2px solid #346e4b}.vp-boxbtn.rejected{background:#faecea;color:#a54848}.vp-boxbtn.restriction{background:#fbf0d8;color:#9a681c}.vp-boxbtn.approved{background:#e3f1e6;color:#267552}.vp-boxbtn span{display:block;font-size:10px;font-weight:600}.vp-fields{display:grid;gap:8px;margin-top:10px}.vp-field{border-top:1px solid #e8eee8;padding-top:7px;overflow-wrap:anywhere;font-size:13px}.vp-field small{display:block;color:#647d6a;font-size:11px}.vp-field a{display:inline-block;padding:6px 9px;background:#e8f2eb;border-radius:8px;margin:3px 5px 3px 0;color:#1e6446;text-decoration:underline}.vp-raw summary{cursor:pointer;font-size:13px;font-weight:700;color:#315e48}.vp-footer{color:#667e6d;font-size:11px;text-align:center;margin:0}.vp-test-dialog button:focus-visible,.vp-test-dialog a:focus-visible{outline:3px solid #b88f42;outline-offset:2px}
+    @media(max-width:480px){#va-management-modal.vp-test-dialog{width:100%!important;max-width:100%!important;height:100dvh!important;max-height:100dvh!important;margin:0!important;border:0!important;border-radius:0!important}.vp-top{padding:12px 15px}.vp-main{padding:12px;gap:11px}.vp-hero{padding:14px}.vp-card{padding:12px}.vp-row{padding:11px!important}.vp-hero strong{font-size:28px}.vp-results strong{font-size:23px}}
+    `;
+    const style=document.createElement("style");style.textContent=css;dialog.append(style);const host=document.createElement("div");dialog.append(host);document.body.append(dialog);dialog.showModal();
+    let payload=null,selected="",boxIndex=1,date="",query="",filter="all",busy=false,message="",offline=false,closed=false;
+    const permitted=()=>!closed&&sameAccount(owner,me)&&vpAllowed();
+    const close=()=>{if(closed)return;closed=true;clearInterval(timer);window.removeEventListener("vitra:logout",close);window.removeEventListener("vitra:authenticated",auth);if(dialog.open)dialog.close();dialog.remove();};
+    const auth=()=>{if(!permitted())close();};window.addEventListener("vitra:logout",close);window.addEventListener("vitra:authenticated",auth);
+    const fmt=d=>d?d.split("-").reverse().join("/"):"—",n=v=>v===null||v===undefined||v===""?"—":safe(v),norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g,""),number=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const head=detail=>'<header class="vp-top"><button class="vp-back" data-vp="'+(detail?"back":"close")+'" aria-label="'+(detail?"Voltar":"Fechar")+'">‹</button><div class="vp-top-name"><small>VITRA · TESTE PRIVADO</small><h2>'+(detail?"Detalhes da avaliação":"Estoque integrado")+'</h2></div><button class="vp-back" data-vp="close" aria-label="Fechar">×</button></header>';
+    const count=r=>r.boxes.reduce((a,b)=>(a[b.kind]=(a[b.kind]||0)+1,a),{approved:0,restriction:0,rejected:0});
+    const status=r=>r.issues.length?["Em conferência","warn"]:count(r).rejected?["Com reprovação","bad"]:count(r).restriction?["Com restrição","warn"]:count(r).approved?["Aprovada","good"]:["Sem resultado","warn"];
+    const field=(label,value)=>'<div><small>'+safe(label)+'</small><b>'+n(value)+'</b></div>';
+    // Only render trusted HTTPS photo-host links; no remote images are downloaded automatically.
+    const rawField=([label,val])=>{const title=label.replace(/^\d+(?:\.\d+)*\s*/,"");const photos=/ - Fotos$/.test(label)?String(val).match(/https:\/\/download\.paripassu\.com\.br\/[^\s,<>]+/g)||[]:[];return '<div class="vp-field"><small>'+safe(title)+'</small>'+(photos.length?photos.map((u,i)=>'<a href="'+safe(u)+'" target="_blank" rel="noopener noreferrer">Foto '+(i+1)+'</a>').join(""):safe(val))+'</div>';};
+    function historic(r){
+      if(typeof stockData==="undefined"||!Array.isArray(stockData))return null;
+      const hits=stockData.filter(s=>s.date===fmt(r.date)&&s.time===r.time&&norm(s.producer)===norm(r.producer)&&norm(s.pallet)===norm(r.pallet)&&norm(s.lot)===norm(r.lot)&&norm(s.class)===norm(r.klass));
+      return hits.length===1?hits[0]:null;
+    }
+    function render(){
+      if(!permitted()){close();return;}
+      const r=payload?.rows?.find(x=>x.id===selected);
+      if(r){
+        const c=count(r),b=r.readings,h=historic(r),chosen=r.boxes.find(x=>x.n===boxIndex),avg=b.length?number(b.reduce((a,x)=>a+x,0)/b.length):"—";
+        host.innerHTML=head(true)+'<main class="vp-main"><section class="vp-card vp-detail-title"><h3>'+safe(r.producer)+'</h3><p>'+safe([r.variety,r.klass,r.market].filter(Boolean).join(" · "))+'</p><p>'+fmt(r.date)+' · '+safe(r.time)+'</p></section><section class="vp-card"><h3>Identificação</h3><div class="vp-info">'+field("Lote",r.lot)+field("Pallets amostrados",r.pallet)+field("Embalagem",r.pack)+field("Data de embalagem",r.packing)+field("Tipo de caixa",r.boxType)+field("Pallets do lote",r.pallets)+field("Caixas amostradas",r.sampled)+field("Caixas avaliadas",r.evaluated)+(r.producer2?field("Segundo produtor",r.producer2):"")+(r.variety2?field("Segunda variedade",r.variety2):"")+'</div></section><section class="vp-card"><h3>Qualidade da fruta</h3><div class="vp-results"><div><strong>'+avg+'</strong><span>Brix médio</span></div><div><strong>'+(b.length?number(Math.min(...b)):"—")+'</strong><span>Mínimo</span></div><div><strong>'+(b.length?number(Math.max(...b)):"—")+'</strong><span>Máximo</span></div></div>'+(b.length?'<div class="vp-readings">'+b.map(x=>'<span>'+number(x)+'</span>').join("")+'</div>':'')+'<div class="vp-info" style="margin-top:12px">'+field("Temperatura mínima (°C)",r.tempMin)+field("Temperatura máxima (°C)",r.tempMax)+'</div></section><section class="vp-card"><h3>Resultado por caixa</h3><div class="vp-results"><div class="vp-good"><strong>'+c.approved+'</strong><span>Aprovadas</span></div><div class="vp-warn"><strong>'+c.restriction+'</strong><span>Restrição</span></div><div class="vp-bad"><strong>'+c.rejected+'</strong><span>Reprovadas</span></div></div><div class="vp-boxes" style="margin-top:12px">'+r.boxes.map(x=>'<button class="vp-boxbtn '+safe(x.kind||"")+'" data-box="'+x.n+'" aria-pressed="'+(x.n===boxIndex)+'">Caixa '+x.n+'<span>'+safe(x.kind==="approved"?"Aprovada":x.kind==="rejected"?"Reprovada":x.kind==="restriction"?"Restrição":"Pendente")+'</span></button>').join("")+'</div>'+(chosen?'<div class="vp-fields">'+chosen.fields.map(rawField).join("")+'</div>':'<p class="vp-footer">Ainda sem resultados individuais.</p>')+'</section><section class="vp-card"><h3>Rastreabilidade</h3><div class="vp-info">'+field("Avaliador na origem",r.evaluator||"Não informado")+field("Avaliador no histórico VITRA",h?.sourceIdentification?.avaliador||"Sem correspondência confirmada")+field("Revisão importada",r.revision)+field("Referências de fotos",r.photoCount)+'</div>'+(h?'<p class="vp-footer">Comparação exata de data, horário, produtor, lote, pallet e classificação; o histórico não altera a origem.</p>':'')+'</section>'+(r.issues.length?'<div class="vp-alert"><strong>Conferência necessária</strong><ul>'+r.issues.map(x=>'<li>'+safe(x)+'</li>').join("")+'</ul></div>':'')+'<details class="vp-card vp-raw"><summary>Informações originais e fotos</summary><div class="vp-fields">'+r.raw.map(rawField).join("")+'</div></details></main>';
+      }else{
+        const all=payload?.rows||[],dates=[...new Set(all.map(x=>x.date))].sort().reverse();if(!date&&dates.length)date=dates[0];
+        const day=all.filter(x=>date==="all"||x.date===date),filtered=day.filter(x=>!query||norm([x.producer,x.producer2,x.variety,x.variety2,x.lot,x.pallet,x.klass].join(" ")).includes(norm(query))).filter(x=>filter==="all"||(filter==="pending"?x.issues.length:filter==="rejected"?count(x).rejected:filter==="approved"?count(x).approved&&!count(x).rejected&&!count(x).restriction&&!x.issues.length:count(x).restriction));
+        const total=day.reduce((a,x)=>{const c=count(x);for(const k of Object.keys(a))a[k]+=c[k]||0;return a},{approved:0,restriction:0,rejected:0}),classified=total.approved+total.restriction+total.rejected,pend=day.filter(x=>x.issues.length).length;
+        const sync=payload?.status?.last_success?stamp(payload.status.last_success):"Ainda não sincronizado";
+        host.innerHTML=head(false)+'<main class="vp-main"><div class="vp-sync"><div><b>'+(offline?"Consulta offline":busy?"Consultando Panorama…":"Última sincronização")+'</b><small>'+safe(sync)+'</small></div><button class="vp-button" data-vp="refresh" '+(busy||!navigator.onLine||offlineMode?'disabled':'')+'>Atualizar</button></div>'+(message?'<div class="vp-alert" role="status">'+safe(message)+'</div>':'')+'<div class="vp-filters"><select data-vp-date aria-label="Período"><option value="all" '+(date==="all"?"selected":"")+'>Todos os dias</option>'+dates.map(d=>'<option value="'+d+'" '+(date===d?"selected":"")+'>'+fmt(d)+'</option>').join("")+'</select><select data-vp-filter aria-label="Resultado"><option value="all">Todos os resultados</option>'+[["approved","Aprovados"],["rejected","Com reprovação"],["restriction","Com restrição"],["pending","Em conferência"]].map(([v,l])=>'<option value="'+v+'" '+(v===filter?"selected":"")+'>'+l+'</option>').join("")+'</select><input data-vp-search placeholder="Buscar área, produtor, lote ou pallet" aria-label="Buscar avaliação" value="'+safe(query)+'"></div><div class="vp-hero"><div><span>Avaliações recebidas</span><strong>'+day.length+'</strong></div><div><span>Caixas classificadas</span><strong>'+classified+'</strong></div></div><section class="vp-card"><div class="vp-results"><div class="vp-good"><strong>'+total.approved+'</strong><span>Aprovadas</span></div><div class="vp-warn"><strong>'+total.restriction+'</strong><span>Restrição</span></div><div class="vp-bad"><strong>'+total.rejected+'</strong><span>Reprovadas</span></div></div><div class="vp-bar">'+[["#387b59",total.approved],["#d5aa58",total.restriction],["#c77373",total.rejected]].map(([color,v])=>'<i style="background:'+color+';width:'+(classified?v/classified*100:0)+'%"></i>').join("")+'</div>'+(pend?'<p class="vp-pending">'+pend+' em conferência</p>':'')+'</section><div class="vp-section"><b>Avaliações</b><span>'+filtered.length+' de '+day.length+'</span></div><div class="vp-list">'+filtered.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).map(x=>{const st=status(x),c=count(x);return '<button class="vp-row" data-id="'+safe(x.id)+'"><div><strong>'+safe(x.producer)+'</strong><small>'+safe([x.variety,x.klass].filter(Boolean).join(" · "))+'</small><small>Lote '+n(x.lot)+' · '+safe(x.time)+' · '+(c.approved+c.restriction+c.rejected)+' caixas classificadas</small></div><span class="vp-tag '+st[1]+'">'+st[0]+' ›</span></button>';}).join("")+(filtered.length?"":'<div class="vp-empty">'+(busy?"Consultando avaliações…":"Nenhuma avaliação encontrada.")+'</div>')+'</div><p class="vp-footer">Ambiente de teste · '+all.length+' avaliações preservadas. Estoque e índices oficiais intactos.</p></main>';
+      }
+    }
+    async function load(refresh=false){
+      if(busy||!permitted())return;
+      busy=true;message="";render();
+      try{
+        if(offlineMode||!navigator.onLine){offline=true;payload=await vpReadCache();if(!payload)message="Não há cópia offline disponível neste aparelho.";return;}
+        await freshSession();if(!permitted())return;
+        const response=await fetch(settings.url+"/functions/v1/vitra-panorama-test",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:refresh?"refresh":"list"}),signal:AbortSignal.timeout(65000)});
+        const data=await response.json().catch(()=>null);if(!permitted())return;if(response.status===401||response.status===403){vpClear();close();return;}if(!response.ok||!data?.ok||!Array.isArray(data.rows))throw Error(data?.message||"Sincronização indisponível.");
+        payload=data;offline=false;message=data.warning||"";const cached=await vpWriteCache(data);if(!cached&&!message)message="Dados online; não foi possível salvar a cópia offline.";
+      }catch(e){if(!permitted())return;const cache=payload||await vpReadCache();if(cache){payload=cache;offline=true;message="Consulta indisponível; exibindo a última cópia."}else message=String(e?.message||"Sem conexão. Tente novamente.");}finally{busy=false;if(permitted())render();}
+    }
+    host.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!permitted())return;const act=b.dataset.vp;if(act==="close")close();if(act==="back"){selected="";render();dialog.scrollTop=0;}if(act==="refresh")load(true);if(b.dataset.id){selected=b.dataset.id;boxIndex=1;render();dialog.scrollTop=0;}if(b.dataset.box){boxIndex=Number(b.dataset.box);render();}});
+    host.addEventListener("change",e=>{if(e.target.hasAttribute("data-vp-date")){date=e.target.value;render()}if(e.target.hasAttribute("data-vp-filter")){filter=e.target.value;render()}});
+    host.addEventListener("input",e=>{if(e.target.hasAttribute("data-vp-search")){query=e.target.value;const pos=e.target.selectionStart;render();const input=q("[data-vp-search]",host);input?.focus();input?.setSelectionRange(pos,pos);}});
+    dialog.addEventListener("cancel",e=>{e.preventDefault();if(selected){selected="";render()}else close()});
+    const timer=setInterval(()=>{if(permitted()&&!selected&&navigator.onLine&&!offlineMode)load(false)},60000);
+    render();load(false);
+  }
+
   function unlock() {
     root.innerHTML = "";
     document.documentElement.classList.remove("va-locked");
@@ -1849,6 +1935,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (labelAllowed()?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      (vpAllowed()?'<button type="button" id="va-panorama-test">Estoque integrado · Teste</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -1862,6 +1949,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       account.open = false;
       openManagement();
     });
+    q("#va-panorama-test", account)?.addEventListener("click",()=>{account.open=false;openPanoramaTest();});
     q("#va-mobile-labels", account)?.addEventListener("click", () => {
       account.open = false;
       openLabelReview();
