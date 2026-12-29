@@ -61,6 +61,7 @@ jobs:
             /imagens/
             /scripts/
             /tools/vitra-agenda/access-edge.ts
+            /tools/vitra-agenda/report-core.ts
             /relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1796212766254-pt_BR.pdf
       - uses: actions/setup-node@v4
         with:
@@ -85,6 +86,8 @@ jobs:
       - run: node scripts/testar-layout-acessos-local.mjs
       - run: node scripts/testar-gestao-redesign.mjs
       - run: node scripts/testar-permissoes-relatorios.mjs
+      - run: node scripts/testar-sincronizacao-relatorios.mjs
+      - run: node scripts/testar-relatorios-nuvem.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs
 

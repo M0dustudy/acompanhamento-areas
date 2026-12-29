@@ -3,10 +3,10 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const src=fs.readFileSync('tools/vitra-agenda/access-edge.ts','utf8');
 const action=src.slice(src.indexOf('  if (action === "reports_permission") {'),src.indexOf('  if (action === "logout") {'));
-const code=vm.runInNewContext('(caller,payload)=>{const action="reports_permission",reportActions=new Set(["reports_write","reports_export","reports_restore"]);const fail=(message,status)=>({status,message}),respond=body=>({status:200,...body});'+action+'}');
+const code=vm.runInNewContext('(caller,payload)=>{const action="reports_permission",reportActions=new Set(["reports_write","reports_export","reports_restore","reports_titulation"]);const fail=(message,status)=>({status,message}),respond=body=>({status:200,...body});'+action+'}');
 const master={role:'master',username:'carlos.chagas',module_access:{},action_access:{}};
 const member={role:'member',username:'colab',module_access:{},action_access:{}};
-for(const operation of ['view','reports_write','reports_export','reports_restore']){
+for(const operation of ['view','reports_write','reports_export','reports_restore','reports_titulation']){
  assert.equal(code(master,{operation}).status,200);
  assert.equal(code({...master,username:'other'},{operation}).status,403);
  assert.equal(code(member,{operation}).status,403);

@@ -246,7 +246,7 @@
     if(!same||(!grantFor(p)&&old?.agendaKey))forgetOffline();
     try{
       const {id,username,display_name,role,module_access,action_access}=p;
-      const g={profile:{id,username,display_name,role,module_access:module_access||{},action_access:Object.fromEntries(Object.entries(action_access||{}).filter(([k,v])=>["reports_write","reports_export","reports_restore"].includes(k)&&v===true)),enabled:true},verifiedAt:Date.now()};
+      const g={profile:{id,username,display_name,role,module_access:module_access||{},action_access:Object.fromEntries(Object.entries(action_access||{}).filter(([k,v])=>["reports_write","reports_export","reports_restore","reports_titulation"].includes(k)&&v===true)),enabled:true},verifiedAt:Date.now()};
       if(labelGrant(p))g.labelKey=(same&&labelGrant(old.profile)&&old.labelKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       if(grantFor(p))g.agendaKey=(same&&grantFor(old.profile)&&old.agendaKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       localStorage.setItem(OFFLINE_KEY,JSON.stringify(g));
@@ -978,13 +978,67 @@
     const key=vfHistoryPrefix(owner)+id,old=storage.getItem(key);let at=Date.now();if(old){const prev=JSON.parse(old);if(prev?.version!==1||prev.id!==id)throw Error("Registro anterior inválido");at=prev.at;}
     const val={version:1,id,at,updatedAt:Date.now(),d:vfClone(d),report:vfClone(r)};storage.setItem(key,JSON.stringify(val));return val;
   }
+  // Cloud registry is shared across authorized accounts and remains locally cached per session.
+  let vfCloud=null,vfCloudAccount="",vfProjectionJson="";
+  const vfCanReadType=type=>vfAllowed()&&(type==="titulacao"?vfActionAllowed("reports_titulation"):type==="caixas"||type==="contentores"||vfOwner(me));
+  const vfCanWriteType=type=>vfCanReadType(type)&&vfActionAllowed("reports_write");
+  const vfCanResults=()=>!!me&&window.VITRA_MODULE_ALLOWED?.("titulation")===true;
+  async function vfCloudRequest(owner,payload){
+    if(!sameAccount(owner,me)||!navigator.onLine||offlineMode)throw serviceError("Sem conexão para sincronizar.",503);
+    await freshSession();
+    if(!sameAccount(owner,me)||!session?.access_token)throw Error("Sessão alterada.");
+    const response=await timedFetch(settings.url+"/functions/v1/vitra-reports",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","apikey":settings.publishableKey,"Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});
+    const result=await response.json().catch(()=>null);
+    if(!sameAccount(owner,me))throw Error("Sessão alterada.");
+    if(!response.ok||!result?.ok){const e=serviceError(result?.message||"Histórico indisponível.",response.status);e.current=result?.current;throw e;}
+    return result;
+  }
+  function vfProjectResults(){
+    const rows=vfCloud?.projected()||[],next=JSON.stringify(rows);
+    if(next!==vfProjectionJson){vfProjectionJson=next;window.VitraTitulationProjection?.apply(rows);}
+    window.dispatchEvent(new Event("vitra:reports-updated"));
+  }
+  function vfCloudReset(){
+    vfCloud?.dispose();vfCloud=null;vfCloudAccount="";vfProjectionJson="";window.VitraTitulationProjection?.clear();
+  }
+  function vfGetCloud(){
+    if(!me||!window.VitraReportSync||(!vfAllowed()&&!vfCanResults())){vfCloudReset();return null;}
+    const owner=me,account=JSON.stringify([owner.username,owner.id]);
+    if(vfCloud&&vfCloudAccount===account)return vfCloud;
+    vfCloudReset();vfCloudAccount=account;
+    vfCloud=window.VitraReportSync.create({account,request:p=>vfCloudRequest(owner,p),canRead:t=>sameAccount(owner,me)&&vfCanReadType(t),canWrite:t=>sameAccount(owner,me)&&vfCanWriteType(t),canResults:()=>sameAccount(owner,me)&&vfCanResults(),legacy:()=>vfHistoryRead(owner),onChange:vfProjectResults});
+    return vfCloud;
+  }
+  async function vfRefreshCloud(){
+    const c=vfGetCloud();if(!c)return;
+    try{await c.load();if(navigator.onLine&&!offlineMode)await c.sync();}catch(e){console.warn("Vitra: histórico local preservado",e?.message);}
+  }
+  window.addEventListener("vitra:authenticated",vfRefreshCloud);
+  window.addEventListener("vitra:logout",vfCloudReset);
+  window.addEventListener("online",vfRefreshCloud);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me)vfRefreshCloud()});
+  setInterval(()=>{if(me&&!document.hidden)vfRefreshCloud()},60000);
+  function vfCombinedHistory(owner){
+    const cloud=vfGetCloud()?.list()||[],records=cloud.filter(r=>["caixas","contentores"].includes(r.type)&&r.payload?.report?.rows?.length).map(r=>({...r.payload,id:r.id,_cloud:r}));
+    const known=new Set(records.flatMap(r=>[r.id,r.legacyId].filter(Boolean)));
+    return [...records,...vfHistoryRead(owner).filter(h=>!known.has(h.id))].sort((a,b)=>b.at-a.at||b.id.localeCompare(a.id));
+  }
+  function vfHistoryState(){
+    const s=vfCloud?.status();
+    if(!s?.loaded)return "Carregando histórico da conta…";
+    if(s.conflicts)return s.conflicts+" revisão(ões) em conflito; cópias locais preservadas.";
+    if(s.pending)return s.pending+" avaliação(ões) aguardando sincronização.";
+    if(s.error)return "Histórico local disponível; sincronização pendente.";
+    if(!s.lastSync&&navigator.onLine&&!offlineMode)return "Consultando histórico na nuvem…";
+    return navigator.onLine&&!offlineMode?"Histórico da nuvem sincronizado.":"Histórico disponível neste aparelho · offline.";
+  }
   async function openFormsPilot(){
     if(!vfAllowed()||q("#va-management-modal"))return;
     const owner=me;
     if(!await vfVerify(owner,"view"))return;
     if(q("#va-management-modal"))return;
     const fresh=mode=>({date:vfDate(),mode,area:"",variety:"",pack:"",cls:"",selectedClasses:[],selectedLines:[],lines:mode==="contentor"?[{line:1,count:1,boxes:[]}]:[]});
-    let d=fresh("box"),step=0,notice="",url=null,filename="",closed=false,exported=false,draftId=null,viewing=null,historySelected=[],picker=null,pickValues=[];
+    let d=fresh("box"),step=0,notice="",url=null,filename="",closed=false,exported=false,draftId=null,viewing=null,historySelected=[],picker=null,pickValues=[],titulacaoMount=null,editingRevision=null;
     const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog";dialog.setAttribute("aria-label","Relatórios VITRA");
     document.body.append(dialog);dialog.showModal();
     const permitted=()=>!closed&&dialog.isConnected&&vfAllowed()&&sameAccount(owner,me);
@@ -994,18 +1048,31 @@
     let actionBusy=false;
     const denyAction=()=>{notice="Ação não autorizada ou não foi possível verificar a permissão. Atualize a conexão e tente novamente.";const n=q(".vf-notice",dialog);if(n)n.textContent=notice;return false;};
     const verifyAction=async key=>actionAllowed(key)&&await vfVerify(owner,key)&&permitted()||denyAction();
-    const authChanged=()=>{if(!permitted()||([1,2,5].includes(step)&&!actionAllowed("reports_write")))close();else {if(!actionBusy)render();}};
+    const authChanged=()=>{if(!permitted()||([1,2,5].includes(step)&&!actionAllowed("reports_write"))||(step===6&&!actionAllowed("reports_titulation")))close();else if(!actionBusy&&step!==6)render();};
     const report=()=>viewing?.report||vfReport(d);
     const resetPdf=()=>{if(url){const old=url;setTimeout(()=>URL.revokeObjectURL(old),60000);}url=null;filename="";};
-    const saveCurrent=async()=>{if(viewing||!await verifyAction("reports_write"))return false;try{draftId ||= vfHistoryId();vfHistorySave(owner,draftId,d,report());exported=true;notice="Avaliação salva no histórico deste aparelho.";return true;}catch{notice="Não foi possível salvar no histórico. Baixe o PDF ou copie o texto antes de sair.";return false;}};
+    const saveCurrent=async()=>{if(viewing||!await verifyAction("reports_write"))return false;try{
+      draftId ||= vfHistoryId();const type=vfContainer(d)?"contentores":"caixas",r=report();
+      const old=vfCombinedHistory(owner).find(h=>h.id===draftId);
+      const cloud=vfGetCloud();
+      if(!cloud)throw Error("Histórico sincronizado indisponível.");
+      const payload={version:1,id:draftId,at:old?.at||Date.now(),updatedAt:Date.now(),d:vfClone(d),report:vfClone(r)};
+      // Persist in the new offline queue before any remote request.
+      const saved=await cloud.save(type,payload,editingRevision);
+      draftId=saved.record.id;editingRevision=cloud.list(type).find(h=>h.id===draftId)?.revision??null;
+      exported=true;notice=saved.message;return true;
+    }catch(e){notice=String(e?.message||"Não foi possível salvar. Confira a conexão e tente novamente.");return false;}};
     let fullHeight=Math.max(window.innerHeight,window.visualViewport?.height||0);
     const viewport=()=>{if(closed)return;const height=window.visualViewport?.height||window.innerHeight;const editing=dialog.contains(document.activeElement)&&document.activeElement.matches("input:not([readonly]):not([type=checkbox])");if(!editing)fullHeight=Math.max(window.innerHeight,height,fullHeight);const keyboard=editing&&fullHeight-height>120;dialog.classList.toggle("vf-keyboard",keyboard);dialog.style.setProperty("--vf-height",height+"px");if(keyboard)document.activeElement.scrollIntoView({block:"nearest",inline:"nearest"});};
-    function close(){if(closed)return;closed=true;resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:authenticated",authChanged);window.removeEventListener("vitra:logout",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
+    function close(){if(closed)return;closed=true;titulacaoMount?.destroy();window.removeEventListener("vitra:reports-updated",cloudChanged);resetPdf();dialog.close();dialog.remove();window.removeEventListener("vitra:authenticated",authChanged);window.removeEventListener("vitra:logout",close);window.removeEventListener("resize",viewport);window.visualViewport?.removeEventListener("resize",viewport);}
+    const cloudChanged=()=>{if(permitted()&&step===4&&!actionBusy)render();};
+    window.addEventListener("vitra:reports-updated",cloudChanged);
+    vfRefreshCloud();
     window.addEventListener("vitra:authenticated",authChanged);window.addEventListener("vitra:logout",close);window.addEventListener("resize",viewport);window.visualViewport?.addEventListener("resize",viewport);
     const hasMeasurement=b=>[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!=="");
     const hasValues=()=>d.lines.some(l=>l.boxes?.some(hasMeasurement));
     const askClose=()=>{if(!hasValues()||exported||confirm("Descartar esta avaliação ainda não salva?"))close();};
-    dialog.addEventListener("cancel",e=>{e.preventDefault();if(step===5){picker=null;step=1;render(true);}else askClose();});
+    dialog.addEventListener("cancel",e=>{e.preventDefault();if(step===6){if(confirm("Sair da titulação? Alterações não salvas serão descartadas."))close();return;}if(step===5){picker=null;step=1;render(true);}else askClose();});
     const field=(label,options,value,attr)=>'<label class="vf-field"><span>'+label+'</span><select '+attr+'><option value="">Selecione</option>'+options.map(v=>'<option '+(v===value?'selected ':'')+'value="'+safe(v)+'">'+safe(v)+'</option>').join("")+'</select></label>';
     const count=()=>d.lines.reduce((n,l)=>n+l.count,0);
     const sorted=()=>d.lines.sort((a,b)=>a.line-b.line);
@@ -1026,22 +1093,25 @@
       d.selectedClasses=classes;d.selectedLines=lines;d.lines=groups;exported=false;resetPdf();return true;
     }
     function historyMarkup(){
-      let list=[];try{list=vfHistoryRead(owner);}catch{notice="Histórico indisponível neste aparelho.";}
+      let list=[];try{list=vfCombinedHistory(owner);}catch{notice="Histórico indisponível neste aparelho.";}
       const nrm=v=>String(v||"").trim().toLocaleLowerCase("pt-BR"),selected=list.filter(h=>historySelected.includes(h.id)).sort((a,b)=>a.at-b.at);
       let comparison="";
       if(selected.length===2){const [a,b]=selected,compatible=a.report.contentor===b.report.contentor&&!!nrm(a.d.area)&&!!nrm(a.d.variety)&&nrm(a.d.area)===nrm(b.d.area)&&nrm(a.d.variety)===nrm(b.d.variety);
         if(compatible){const delta=b.report.mean-a.report.mean,n=delta.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});comparison='<section class="vf-block vf-history-comparison"><h3>Comparação · '+safe(a.d.variety)+" · "+safe(a.d.area)+'</h3><div class="vf-compare-grid"><div><span>'+safe(a.d.date+" · "+vfHistoryTime(a))+'</span><strong>'+vfPct(a.report.mean)+'</strong></div><div><span>'+safe(b.d.date+" · "+vfHistoryTime(b))+'</span><strong>'+vfPct(b.report.mean)+'</strong></div></div><div class="vf-delta"><span>Variação</span><b>'+(delta>0?"+":"")+n+' p.p.</b></div><p>Amostras distintas; considere as classificações e o volume avaliado.</p></section>';}
         else comparison='<p class="vf-empty">Selecione avaliações do mesmo tipo, área e variedade para comparar.</p>';}
-      return '<div class="vf-intro"><h3>Avaliações salvas</h3><p>Salvo neste aparelho. Abra qualquer avaliação ou marque duas para comparar.</p></div>'+comparison+'<div class="vf-history-list">'+(list.length?list.map(h=>'<article class="vf-history-row"><div class="vf-history-top"><div><span>'+safe(h.report.contentor?"CONTENTOR":"CAIXA")+' · '+safe(h.d.date+" · "+vfHistoryTime(h))+'</span><strong>'+safe([h.d.variety,h.d.area?"Área "+h.d.area:""].filter(Boolean).join(" · ")||"Sem identificação")+'</strong></div><b>'+vfPct(h.report.mean)+'</b></div><small>'+plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+'</small><div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button></div></article>').join(""):'<div class="vf-block vf-empty">Nenhuma avaliação salva neste aparelho.</div>')+'</div><details class="vf-block vf-history-backup"><summary>Backup e transferência</summary><p>Copie o histórico para guardar ou restaurar em outro aparelho com a mesma conta.</p><button type="button" class="vf-secondary" data-act="backup-copy">Copiar backup</button><textarea data-backup-input aria-label="Backup a restaurar" placeholder="Cole aqui um backup do histórico"></textarea><button type="button" class="vf-secondary" data-act="backup-restore">Restaurar backup</button></details>';
+      const tit=actionAllowed("reports_titulation")?(vfCloud?.list("titulacao")||[]):[];
+      const titMarkup=tit.length?'<section class="vf-block"><h3>Brix e Acidez</h3>'+tit.map(h=>'<article class="vf-history-row"><div class="vf-history-top"><div><span>'+safe(h.payload.date)+'</span><strong>'+safe(h.payload.area+" · "+h.payload.variety)+'</strong></div><small>'+safe(h.conflict?"Conflito de revisão":h.pending?"Pendente":"Na nuvem")+'</small></div><button type="button" class="vf-primary" data-tit-open="'+safe(h.id)+'">Abrir'+(actionAllowed("reports_write")&&!h.conflict?" / editar":"")+'</button>'+(h.conflict&&h.remote?'<button type="button" class="vf-secondary" data-tit-remote="'+safe(h.id)+'">Abrir revisão da nuvem</button>':'')+'</article>').join("")+'</section>':"";
+      return '<div class="vf-intro"><h3>Avaliações salvas</h3><p>'+safe(vfHistoryState())+' Abra uma avaliação ou marque duas de degrana para comparar.</p></div>'+titMarkup+comparison+'<div class="vf-history-list">'+(list.length?list.map(h=>'<article class="vf-history-row"><div class="vf-history-top"><div><span>'+safe(h.report.contentor?"CONTENTOR":"CAIXA")+' · '+safe(h.d.date+" · "+vfHistoryTime(h))+'</span><strong>'+safe([h.d.variety,h.d.area?"Área "+h.d.area:""].filter(Boolean).join(" · ")||"Sem identificação")+'</strong></div><b>'+vfPct(h.report.mean)+'</b></div><small>'+plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+'</small><div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button></div></article>').join(""):'<div class="vf-block vf-empty">Nenhuma avaliação de degrana disponível.</div>')+'</div>';
     }
     function render(reset=false){
       if(!permitted()){close();return;}
+      if(step===6)return;
       const scroll=reset?0:q(".vf-body",dialog)?.scrollTop||0,completed=step===2?validRows().length:0;
       const title=step===0?"Relatórios":step===4?"Histórico":step===5?(picker==="classes"?"Classificações":"Linhas"):vfContainer(d)?"Degrana por contentor":"Degrana por caixa";
       const header='<div class="vf-head"><button type="button" class="vf-back" data-act="back" aria-label="'+(step===0?"Fechar":"Voltar")+'">'+icon(step===0?"close":"back")+'</button><div class="vf-head-title"><span>VITRA · RELATÓRIOS</span><h2>'+title+'</h2></div></div>'+((step>=1&&step<=3)?'<div class="vf-steps" aria-label="Etapa '+step+' de 3">'+["Amostra","Medições","Relatório"].map((s,i)=>'<div class="vf-step '+(i+1===step?'is-current':i+1<step?'is-done':'')+'" '+(i+1===step?'aria-current="step"':'')+'><i></i><span>'+s+'</span></div>').join("")+'</div>':"");
       let body="",footer="";
       if(step===0){
-        body='<section class="vf-intro vf-landing"><span class="vf-kicker">CONTROLE DE QUALIDADE</span><h3>Nova avaliação</h3><p>Escolha o formulário de acordo com a amostra.</p></section><div class="vf-models vf-landing-models"><button class="vf-model" type="button" data-open-mode="box"><span class="vf-model-tag">EMBALAMENTO</span><strong>Degrana por caixa</strong><small>Classificações e linhas na mesma avaliação.</small><i aria-hidden="true">›</i></button><button class="vf-model" type="button" data-open-mode="contentor"><span class="vf-model-tag">RECEPÇÃO</span><strong>Degrana por contentor</strong><small>Pesos em kg e cálculo automático.</small><i aria-hidden="true">›</i></button><button class="vf-model vf-history-model" type="button" data-act="history"><span class="vf-model-tag">CONSULTA</span><strong>Histórico de avaliações</strong><small>Consulte relatórios salvos e compare resultados.</small><i aria-hidden="true">›</i></button></div>';
+        body='<section class="vf-intro vf-landing"><span class="vf-kicker">CONTROLE DE QUALIDADE</span><h3>Nova avaliação</h3><p>Escolha o formulário de acordo com a amostra.</p></section><div class="vf-models vf-landing-models"><button class="vf-model" type="button" data-open-mode="box"><span class="vf-model-tag">EMBALAMENTO</span><strong>Degrana por caixa</strong><small>Classificações e linhas na mesma avaliação.</small><i aria-hidden="true">›</i></button><button class="vf-model" type="button" data-open-mode="contentor"><span class="vf-model-tag">RECEPÇÃO</span><strong>Degrana por contentor</strong><small>Pesos em kg e cálculo automático.</small><i aria-hidden="true">›</i></button>'+(actionAllowed("reports_titulation")&&actionAllowed("reports_write")?'<button class="vf-model" type="button" data-act="titulacao"><span class="vf-model-tag">LABORATÓRIO</span><strong>Análise de Brix e Acidez</strong><small>Leituras, cálculos e publicação automática.</small><i aria-hidden="true">›</i></button>':"")+'<button class="vf-model vf-history-model" type="button" data-act="history"><span class="vf-model-tag">CONSULTA</span><strong>Histórico de avaliações</strong><small>Consulte relatórios salvos e compare resultados.</small><i aria-hidden="true">›</i></button></div>';
       }else if(step===4){
         body=historyMarkup();footer=primary("Nova avaliação","new");
       }else if(step===5){
@@ -1100,7 +1170,7 @@
         if(contentor){const w=vfWeight(b);q('[data-weight-result="'+id+'"]',dialog).textContent=w.valid?vfPct(w.value):"—";q('[data-net="'+id+'"]',dialog).textContent=Number.isFinite(w.net)&&w.net>0?vfKg(w.net):"—";}});}
     }
     function commitCount(t){const l=d.lines.find(x=>x.line===+t.dataset.count),n=Number(t.value),min=vfContainer(d)?1:0;if(l&&/^\d+$/.test(t.value)&&Number.isInteger(n)&&n>=min){const qty=Math.min(n,100-(count()-l.count));if(l.count!==qty){l.count=qty;exported=false;resetPdf();}}if(l)t.value=l.count;liveSetup();}
-    function startNew(mode="box"){resetPdf();d=fresh(mode);draftId=null;viewing=null;historySelected=[];picker=null;pickValues=[];exported=false;}
+    function startNew(mode="box"){resetPdf();d=fresh(mode);draftId=null;editingRevision=null;viewing=null;historySelected=[];picker=null;pickValues=[];exported=false;}
     dialog.addEventListener("focusin",()=>requestAnimationFrame(viewport));
     dialog.addEventListener("focusout",()=>requestAnimationFrame(viewport));
     dialog.addEventListener("input",e=>{if(!permitted()){close();return;}if(actionBusy||step>=1&&step<=2&&!actionAllowed("reports_write"))return;const t=e.target;if(t.dataset.boxNumber){lookup(t.dataset.boxNumber).boxNumber=t.value;exported=false;resetPdf();live();}else if(t.dataset.weight){const [l,i,k]=t.dataset.weight.split(":");lookup(l+":"+i)[k]=vfMask(t,3,e);exported=false;resetPdf();live();}else if(t.dataset.value){const b=lookup(t.dataset.value);b.value=vfMask(t,2,e);exported=false;resetPdf();t.setAttribute("aria-invalid",String(t.value!==""&&!vfValid(t.value)));live();}else if(t.dataset.meta==="area"){d.area=t.value;exported=false;resetPdf();}});
@@ -1113,16 +1183,32 @@
     });
     dialog.addEventListener("keydown",e=>{if(e.key!=="Enter"||actionBusy)return;const t=e.target;if(t.dataset.weight||t.dataset.value){e.preventDefault();if(t.dataset.weight?!Number.isFinite(vfNum(t.value)):!vfValid(t.value))return;const inputs=[...dialog.querySelectorAll(t.dataset.weight?"[data-weight]":"[data-value]")],next=inputs[inputs.indexOf(t)+1];if(next){next.focus();next.scrollIntoView({block:"nearest"});}else t.blur();}else if(t.dataset.count){e.preventDefault();commitCount(t);t.blur();}});
     dialog.addEventListener("click",async e=>{
-      const b=e.target.closest("button");if(!b||!permitted()||actionBusy)return;actionBusy=true;notice="";const act=b.dataset.act;
+      const b=e.target.closest("button");if(!b||!permitted()||actionBusy||step===6||e.composedPath().some(x=>x?.hasAttribute?.("data-titulation-host")))return;actionBusy=true;notice="";const act=b.dataset.act;
       try{
+      if(act==="titulacao"||b.dataset.titOpen||b.dataset.titRemote){
+        if(!await verifyAction("reports_titulation"))return;
+        if(act==="titulacao"&&!await verifyAction("reports_write"))return;
+        const store=vfGetCloud();if(!store||!window.VitraTitulacao)throw Error("Módulo laboratorial indisponível.");
+        const key=b.dataset.titOpen||b.dataset.titRemote;const located=key?store.list("titulacao").find(x=>x.id===key):null;const entry=b.dataset.titRemote?located?.remote:located;
+        if(key&&!entry)throw Error("Avaliação não encontrada.");
+        step=6;dialog.dataset.step="6";
+        dialog.innerHTML='<div class="vf-body" data-titulation-host></div>';
+        const host=q("[data-titulation-host]",dialog);let rev=entry?.revision??null;
+        titulacaoMount=window.VitraTitulacao.mount(host,{areas:window.VitraTitulationProjection?.areas()||[],factor:0.15,record:entry?.payload,
+          canWrite:()=>actionAllowed("reports_write")&&actionAllowed("reports_titulation")&&!entry?.conflict&&!b.dataset.titRemote,
+          canExport:()=>actionAllowed("reports_titulation"),onBack:()=>{titulacaoMount?.destroy();titulacaoMount=null;step=key?4:0;render(true)},
+          onSave:async record=>{if(!await verifyAction("reports_titulation")||!await verifyAction("reports_write"))throw Error("Sem autorização.");
+            const result=await store.save("titulacao",record,rev);rev=store.list("titulacao").find(x=>x.id===result.record.id)?.revision??null;return result;}
+        });return;
+      }
       if(b.dataset.openMode){if(!await verifyAction("reports_write"))return;startNew(b.dataset.openMode);step=1;render(true);return;}
       if(b.dataset.pick){if(!actionAllowed("reports_write"))return;picker=b.dataset.pick;pickValues=picker==="classes"?d.selectedClasses.slice():d.selectedLines.map(String);step=5;render(true);return;}
       if(b.dataset.qty){if(!actionAllowed("reports_write"))return;const l=d.lines.find(x=>x.line===+b.dataset.qty);l.count=Math.max(vfContainer(d)?1:0,Math.min(100-(count()-l.count),l.count+Number(b.dataset.delta)));exported=false;resetPdf();render();return;}
       if(b.dataset.edit){if(!actionAllowed("reports_write"))return;const box=lookup(b.dataset.edit);box.override=!box.override;b.setAttribute("aria-expanded",String(box.override));q('[data-override="'+b.dataset.edit+'"]',dialog).hidden=!box.override;return;}
       if(b.dataset.histToggle){const id=b.dataset.histToggle;historySelected=historySelected.includes(id)?historySelected.filter(x=>x!==id):[...historySelected.slice(-1),id];render();return;}
-      if(b.dataset.histOpen){try{const record=vfHistoryRead(owner).find(h=>h.id===b.dataset.histOpen);if(!record)throw Error();resetPdf();viewing=record;draftId=null;d=vfClone(record.d);exported=true;step=3;render(true);}catch{notice="Não foi possível abrir a avaliação.";render();}return;}
+      if(b.dataset.histOpen){try{const record=vfCombinedHistory(owner).find(h=>h.id===b.dataset.histOpen);if(!record)throw Error();resetPdf();viewing=record;draftId=null;d=vfClone(record.d);exported=true;step=3;render(true);}catch{notice="Não foi possível abrir a avaliação.";render();}return;}
       if(act==="pick-confirm"||act==="pick-cancel"){if(!actionAllowed("reports_write"))return;if(act==="pick-confirm"&&!applyPicker())return;picker=null;step=1;render(true);return;}
-      if(act==="history"){if(step===3&&!viewing&&!exported&&!await saveCurrent()){render();return;}resetPdf();viewing=null;historySelected=[];step=4;render(true);return;}
+      if(act==="history"){if(step===3&&!viewing&&!exported&&!await saveCurrent()){render();return;}resetPdf();viewing=null;historySelected=[];step=4;render(true);vfRefreshCloud();return;}
       if(act==="back"){if(step===5){picker=null;step=1;render(true);}else if(step===4){startNew();step=0;render(true);}else if(step===3&&viewing){viewing=null;resetPdf();step=4;render(true);}else if(step>1){resetPdf();step--;render(true);}else if(step===1){if(hasValues()&&!exported&&!confirm("Voltar aos formulários e descartar a avaliação?"))return;startNew();step=0;render(true);}else askClose();return;}
       if(act==="next"&&!b.disabled&&ready()){if(!await verifyAction("reports_write"))return;
         if(step===1){for(const l of d.lines){if(l.boxes.slice(l.count).some(hasMeasurement)&&!confirm("Remover valores das caixas excluídas?"))return;}for(const l of d.lines)l.boxes=Array.from({length:l.count},(_,i)=>l.boxes[i]||{value:"",full:"",empty:"",loose:"",boxNumber:String(i+1).padStart(2,"0")});}
@@ -1892,7 +1978,7 @@
         '<div class="va-module-choices">'+fields.map(([key,label])=>'<label class="va-module-choice"><input type="checkbox" name="'+key+'" '+(current[key]===true?"checked":"")+'>'+safe(key==="reports"?label+" (consulta e PDF)":label)+'</label>').join("")+'</div>',
         f=>call("modules",{id:u.id,modules:Object.fromEntries(fields.map(([key])=>[key,f.has(key)]))}));
     } else if (action === "actions") {
-      const fields=actionCatalog.filter(x=>typeof x.key==="string"&&/^[a-z][a-z0-9_]{2,63}$/.test(x.key));
+      const fields=actionCatalog.filter(x=>x.key!=="reports_restore"&&typeof x.key==="string"&&/^[a-z][a-z0-9_]{2,63}$/.test(x.key));
       if(!fields.length){notify("Catálogo de edições indisponível. Atualize os dados.",true);return;}
       const current=u.action_access||{};
       modal("Permissões de edição","Escolha as ações que @"+u.username+" poderá executar. As demais permanecem bloqueadas.",
@@ -1950,7 +2036,7 @@
   window.addEventListener("storage",event=>{
     if(event.key===OFFLINE_KEY&&me&&!working){
       const other=offlineProfile();
-      if(!sameAccount(me,other)||grantFor(me)&&!grantFor(other)||perfGrant(me)&&!perfGrant(other)||vfGrant(me)&&(!vfGrant(other)||["reports_write","reports_export","reports_restore"].some(k=>vfAction(k,me)&&!vfAction(k,other)))||JSON.stringify(me.module_access||{})!==JSON.stringify(other?.module_access||{})){
+      if(!sameAccount(me,other)||grantFor(me)&&!grantFor(other)||perfGrant(me)&&!perfGrant(other)||vfGrant(me)&&(!vfGrant(other)||["reports_write","reports_export","reports_restore","reports_titulation"].some(k=>vfAction(k,me)&&!vfAction(k,other)))||JSON.stringify(me.module_access||{})!==JSON.stringify(other?.module_access||{})){
         // Fechar esta visualização sem apagar a autorização verificada em outra aba.
         generation++;lastList=null;listPending=null;me=null;session=null;offlineMode=false;
         try{sessionStorage.removeItem(KEY)}catch{}

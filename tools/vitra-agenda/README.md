@@ -8,3 +8,12 @@ Agenda privada, separada das avaliações oficiais e dos eventos de colheita. A 
 - Agenda: botão no painel e na navegação; semana atual e anterior/próxima, seletor de semanas, progresso, poda, colheita prevista, área e variedade, exportação em texto vertical para WhatsApp.
 - Esquema aplicado no Supabase em 17/12/2026 juntamente com a fonte privada. schema.sql é cópia de referência do DDL, sem dados reais: não reaplicar sobre produção. agenda-edge.ts é a função isolada; a atualização compatível de vitra-access foi preparada para integrar o novo módulo à Gestão de acessos.
 - Testes: auditoria estrutural original, datas/ciclos e continuidade, RPC de conclusão e autorização em transação revertida, testes de navegador com dados fictícios em 7 larguras. Não afirmar resultados de testes ainda não executados.
+
+## Relatórios Vitra — regra de arquitetura (29/12/2026)
+
+- O histórico de todos os formulários deve ser centralizado no registro de relatórios da nuvem (vitra-reports), não depender de backup ou transferência manual entre aparelhos. Cada registro tem ID estável, revisões e validação no servidor. Não criar registros duplicados por uma tentativa de sincronização.
+- O dispositivo mantém cópia local por conta e fila persistente para operar offline. A publicação oficial ocorre somente após confirmação do servidor. Registros anteriores do piloto de degrana são importados automaticamente ao abrir a versão atualizada conectado, sem apagar dados de origem.
+- Novos tipos começam exclusivos do titular. A Gestão de Acessos permite a concessão explícita. Resultados laboratoriais visíveis no acompanhamento não concedem acesso aos dados brutos do laboratório.
+- Relatórios novos são módulos web versionados, incluídos nos recursos de sincronização do shell existente (site e APK); não se cria APK novo para adicionar um formulário. Somente mudança de capacidade nativa exige instalador.
+- Brix/Acidez: registrar área/ciclo/poda/data, condição, ruas, Brix e leituras da bureta. Confirmar método ATT = (VF - VI) * 0,15. Calcular ratio com precisão integral antes da apresentação. Imagem e PDF devem sair da mesma avaliação validada. O PDF A4 reúne leituras brutas e resultados finais, com paginação; a imagem é resumida para compartilhar.
+- A publicação de resultados utiliza o ID da área e ciclo (incluindo poda), não apenas o nome da área. A camada dinâmica mantém os documentos e as titulações históricas originais imutáveis. Uma edição atualiza a mesma avaliação, não cria outra.

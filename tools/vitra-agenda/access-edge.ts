@@ -25,7 +25,7 @@ const moduleCatalog = [
   ["reception","Recepção"],["titulation","Titulação"],["stock","Estoque"],["labels","Conferência de etiquetas"],
   ["agenda","Calendário de poda"],["performance","Índices de desempenho"],["reports","Relatórios"]
 ].map(([key,label])=>({key,label}));
-const reportActions = new Set(["reports_write","reports_export","reports_restore"]);
+const reportActions = new Set(["reports_write","reports_export","reports_restore","reports_titulation"]);
 const userField = "id, username, display_name, role, enabled, module_access, action_access, last_login_at, created_at";
 const CORS = {
   "Access-Control-Allow-Origin": ORIGIN,

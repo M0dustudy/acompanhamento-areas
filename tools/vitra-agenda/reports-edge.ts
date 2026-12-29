@@ -1,0 +1,73 @@
+// Dedicated VITRA report API. Deploy verify_jwt=true; getUser additionally validates the live session.
+import {createClient} from "npm:@supabase/supabase-js@2.119.0";
+import {UUID,canonicalType,normalizeTitulacao,titulationProjection,normalizeDegrana} from "./report-core.ts";
+const URL=Deno.env.get("SUPABASE_URL")||"";
+const SECRET=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+const ORIGIN=Deno.env.get("VITRA_ALLOWED_ORIGIN")||"https://m0dustudy.github.io";
+const db=createClient(URL,SECRET,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
+const HEADERS={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"content-type, apikey, authorization","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Cache-Control":"no-store","Content-Type":"application/json; charset=utf-8"};
+const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:HEADERS});
+const fail=(message,status=400)=>response({ok:false,message},status);
+const TYPE=/^[a-z][a-z0-9_-]{0,63}$/;
+const FIELDS="id,type,payload,revision,created_at,updated_at,created_by,updated_by";
+Deno.serve(async(req)=>{
+ try{
+  if(req.method==='OPTIONS')return new Response(null,{headers:HEADERS,status:204});
+  if(req.method!=='POST')return fail("Método inválido.",405);
+  const token=/^Bearer (.+)$/i.exec(req.headers.get("authorization")||"")?.[1];
+  if(!token)return fail("Sessão inválida.",401);
+  const {data,error}=await db.auth.getUser(token);
+  if(error||!data?.user?.id)return fail("Sessão inválida.",401);
+  const raw=await req.text();
+  if(raw.length>600000)return fail("Relatório excede o limite de tamanho.",413);
+  let p;try{p=JSON.parse(raw);}catch{return fail("Formato inválido.");}
+  if(!p||typeof p!=='object'||Array.isArray(p))return fail("Formato inválido.");
+  const action=p.action;
+  const op=action==='list'?'view':action==='save'?'write':action==='titulation_results'?'titulation_results':null;
+  if(!op)return fail("Operação inválida.");
+  const permitted=await db.rpc("vitra_report_permitted",{p_actor:data.user.id,p_operation:op});
+  if(permitted.error)throw Error("Permissão indisponível");
+  if(permitted.data!==true)return fail("Sem autorização.",403);
+  if(action==='save'){
+    const id=p.id,type=canonicalType(p.type);
+    if(typeof id!=='string'||!UUID.test(id)||typeof type!=='string'||!TYPE.test(type)||!Number.isInteger(p.expected_revision)||p.expected_revision<0||!p.payload||typeof p.payload!=='object'||Array.isArray(p.payload))return fail("Dados inválidos.");
+    let payload=p.payload;
+    try{if(type==='titulacao')payload=normalizeTitulacao(payload,id); else if(['caixas','contentores'].includes(type))payload=normalizeDegrana(payload,id,type);}catch(e){return fail(e.message);}
+    const result=await db.rpc("vitra_save_report",{p_actor:data.user.id,p_id:id,p_type:type,p_payload:payload,p_expected_revision:p.expected_revision});
+    if(result.error)throw Error("Falha ao salvar");
+    const out=result.data;
+    if(out.status==='ok')return response({ok:true,report:out.report});
+    if(out.status==='conflict')return response({ok:false,message:"Relatório alterado em outro dispositivo ou duplicado para a mesma área/ciclo/data.",current:out.current},409);
+    return fail("Não foi possível salvar.",out.status==='forbidden'?403:out.status==='missing'?404:400);
+  }
+  const type=action==='titulation_results'?'titulacao':canonicalType(p.type);
+  if(type!=null&&(typeof type!=='string'||!TYPE.test(type)))return fail("Tipo inválido.");
+  let rawAllowed=true,ownerAllowed=true;
+  if(action==='list'){
+    const raw=await db.rpc("vitra_report_permitted",{p_actor:data.user.id,p_operation:'titulation_raw'});
+    if(raw.error)throw Error("Permissão indisponível");
+    rawAllowed=raw.data===true;
+    const owner=await db.rpc('vitra_report_permitted',{p_actor:data.user.id,p_operation:'owner'});
+    if(owner.error)throw Error('Permissão indisponível');
+    ownerAllowed=owner.data===true;
+    if(type&&!ownerAllowed&&!['caixas','contentores','titulacao'].includes(type))return fail('Sem autorização.',403);
+    if(type==='titulacao'&&!rawAllowed)return fail("Sem autorização.",403);
+  }
+  const offset=p.offset??0;
+  if(!Number.isSafeInteger(offset)||offset<0)return fail("Paginação inválida.");
+  const requested=p.limit??200;
+  if(!Number.isSafeInteger(requested)||requested<1||requested>200)return fail("Limite inválido.");
+  let query=db.from("vitra_reports").select(FIELDS).order("updated_at",{ascending:false}).order("id",{ascending:false});
+  if(type)query=query.eq("type",type);
+  if(action==='list'&&!ownerAllowed)query=query.in('type',rawAllowed?['caixas','contentores','titulacao']:['caixas','contentores']);
+  if(action==='titulation_results'&&p.area!=null){
+    if(typeof p.area!=='string'||!p.area.trim()||p.area.length>40)return fail("Área inválida.");
+    query=query.eq("payload->>area",p.area.trim().toUpperCase());
+  }
+  const listed=await query.range(offset,offset+requested);
+  if(listed.error)throw Error("Histórico indisponível");
+  const records=listed.data||[];
+  return response({ok:true,reports:records.slice(0,requested).map(r=>action==='titulation_results'?titulationProjection(r):r),next_offset:records.length>requested?offset+requested:null});
+ }catch(e){console.error("VITRA reports:",String(e?.message||e));return fail("Não foi possível concluir a operação.",503);}
+});
+
