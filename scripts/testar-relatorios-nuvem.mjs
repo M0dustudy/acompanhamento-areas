@@ -66,7 +66,7 @@ try{
  assert.equal(await md.locator('[data-tit-open]').count(),1);
  await md.locator('[data-tit-open]').click();assert.equal(await md.locator('[data-k=brix]').nth(0).inputValue(),'16,0');
  if(process.env.VF_SCREENSHOTS)await m.page.screenshot({path:'/tmp/vitra-lab4-form-desktop.png'});
- assert.equal(await m.page.evaluate(()=>titulacaoRuas['309B-2026-09-14|29/12/2026'].rows[0][2]),'16');
+ assert.equal(await m.page.evaluate(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']),undefined,'Rascunhos de homologação não podem entrar no acompanhamento');
  await m.page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
  const [download]=await Promise.all([m.page.waitForEvent('download'),md.locator('[data-act=pdf]').click()]);assert.match(download.suggestedFilename(),/\.pdf$/);const raw=readFileSync(await download.path()).toString('latin1');assert.ok(raw.includes('(1,01)'));assert.ok(!raw.includes('(1,005)'),'acidez em duas casas no PDF');assert.ok(raw.includes('(16)'),'Brix inteiro sem zero desnecessário');
  // Android v10 shell: verify the actual payloads routed to the native generic channel.
@@ -82,6 +82,6 @@ try{
  await m.page.evaluate(()=>{delete window.VitraNative;});
  const [imageDownload]=await Promise.all([m.page.waitForEvent('download'),md.locator('[data-act=png]').click()]);assert.match(imageDownload.suggestedFilename(),/\.png$/);assert.deepEqual([...readFileSync(await imageDownload.path()).subarray(0,8)],[137,80,78,71,13,10,26,10]);
  const r=await setup(reader);const rd=await open(r.page);assert.equal(await rd.locator('[data-act=titulacao]').count(),0);await rd.locator('[data-act=history]').click();assert.equal(await rd.locator('[data-tit-open]').count(),0);
- await r.page.waitForFunction(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']?.rows?.length===10);
- await m.c.close();await r.c.close();await w.c.close();console.log('PASS: cálculo, publicação, edição de mesmo ID, novo dispositivo, permissões, PDF.');
+ assert.equal(await r.page.evaluate(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']),undefined,'Rascunhos não devem aparecer para leitores');
+ await m.c.close();await r.c.close();await w.c.close();console.log('PASS: cálculo, isolamento da homologação, edição de mesmo ID, novo dispositivo, permissões, PDF.');
 }finally{await browser.close();server.close();}

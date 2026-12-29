@@ -2,6 +2,7 @@
  * Os documentos/medições históricas originais não são modificados no repositório. */
 (() => {
  "use strict";
+ const PUBLICACAO_AUTOMATICA_HABILITADA=false; // Somente após aprovação expressa do responsável.
  const layer=[], iso=s=>{const x=String(s||"").trim();const m=x.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?m[3]+"-"+m[2]+"-"+m[1]:/^\d{4}-\d\d-\d\d$/.test(x)?x:"";};
  const br=s=>iso(s)?iso(s).split("-").reverse().join("/"):"";
  const normalized=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
@@ -45,6 +46,7 @@
  function apply(input){
   if(typeof A==="undefined"||typeof titulacaoRuas==="undefined")return false;
   clear();
+  if(!PUBLICACAO_AUTOMATICA_HABILITADA)return true;
   const seen=new Set();
   for(const wrapper of [...input].sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||"")))){
    const r=wrapper.results||wrapper.payload||wrapper;

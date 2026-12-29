@@ -34,7 +34,7 @@
    if(loaded)return;
    const records=await storage.all(account);
    if(!active)return;
-   for(const row of records){if(row.id==="projection"){if(canResults())projection=row.results||[];}else if(row.id&&row.account===account)items.set(row.id,row);}
+   for(const row of records){if(row.id==="projection"){projection=[];}else if(row.id&&row.account===account)items.set(row.id,row);}
    loaded=true;publish();
   }
   function serial(fn){const next=tail.then(fn);tail=next.catch(()=>{});return next;}
@@ -107,7 +107,7 @@
      }
     }
     if(active&&canResults()){
-     const res=await allPages("titulation_results");
+     const res=[]; // Publicação automática suspensa durante a homologação.
      projection=clone(res);
      await storage.put({id:"projection",key:key("projection"),account,results:projection});
     }
