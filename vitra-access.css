@@ -3192,6 +3192,7 @@ html.va-no-reception .reception-column{display:none!important}
 .vt .vt-date-control input[type=date]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;opacity:0!important;padding:0!important;cursor:pointer}
 .vt .vt-date-control input[type=date]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
 .vt .vt-date-control:focus-within{outline:2px solid #7a9d84;outline-offset:1px}
+.vt-export-notice:empty{display:none}.vt-export-notice{color:#24483f;border:1px solid #dce5df;background:#f4f8f5;padding:.7rem .9rem;border-radius:10px;font-size:.85rem;font-weight:600;margin:.5rem 0;overflow-wrap:anywhere}
 
 /* END VITRA REPORTS CSS BUNDLE */
 

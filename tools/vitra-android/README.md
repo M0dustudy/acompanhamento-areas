@@ -1,0 +1,5 @@
+# Exportação Android (v10)
+A v9 rejeitava nomes que não fossem de relatórios de degrana e não tinha suporte a PNG. O canal de exportação v10 mantém origem HTTPS, frame principal, caminho confiável, limite de tamanho, identificador e validação da extensão com assinatura binária. Aceita nomes VITRA- seguidos por letras, números, hífens ou underscores, terminados em .pdf ou .png. A gravação no MediaStore de Downloads/VITRA confirma a leitura integral do arquivo e a publicação antes do sucesso. Em Android antigo, ou erro de gravação com indicação de pasta, oferece o seletor nativo. PNG usa MIME image/png; PDF usa application/pdf.
+
+O shell do APK expõe VitraNative.hasFileChannel() e saveFile() (mesmo canal WebMessage, com resposta por ID). Mantém savePdf() para a degrana. Para futuros relatórios, use o canal genérico, sem alterar o APK novamente. Não simular sucesso quando o dispositivo não confirmar a gravação.
+O patch documenta a alteração no código smali da classe VitraPdfChannel da v9; a validação de nomes PDF também foi generalizada no plugin legado VitraPdfExport.

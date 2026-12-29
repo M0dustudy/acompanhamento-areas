@@ -1,0 +1,198 @@
+--- VitraPdfChannel.smali
++++ VitraPdfChannel.smali
+@@ -331,7 +331,9 @@
+ 
+     invoke-virtual {v0, v1}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
+ 
+-    const-string v1, "application/pdf"
++    invoke-static {p1}, Lbr/com/vitra/qualidade/VitraPdfChannel;->fileMime(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v1
+ 
+     invoke-virtual {v0, v1}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
+ 
+@@ -531,7 +533,7 @@
+ 
+     if-eqz v7, :cond_7
+ 
+-    const-string v7, "VITRA-degrana-(caixa|contentor)-[0-9-]{6,10}\\.pdf"
++    const-string v7, "VITRA-[A-Za-z0-9][A-Za-z0-9_-]{0,90}\\.(pdf|png)"
+ 
+     invoke-virtual {v2, v7}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
+ 
+@@ -620,41 +622,11 @@
+ 
+     if-gt v11, v12, :cond_6
+ 
+-    aget-byte v11, v7, v4
+-
+-    const/16 v12, 0x25
+-
+-    if-ne v11, v12, :cond_6
+-
+-    aget-byte v10, v7, v10
+-
+-    const/16 v11, 0x50
+-
+-    if-ne v10, v11, :cond_6
+-
+-    const/4 v10, 0x2
+-
+-    aget-byte v10, v7, v10
+-
+-    const/16 v11, 0x44
+-
+-    if-ne v10, v11, :cond_6
+-
+-    const/4 v10, 0x3
+-
+-    aget-byte v10, v7, v10
+-
+-    const/16 v11, 0x46
+-
+-    if-ne v10, v11, :cond_6
+-
+-    const/4 v10, 0x4
+-
+-    aget-byte v10, v7, v10
++    invoke-static {v2, v7}, Lbr/com/vitra/qualidade/VitraPdfChannel;->validFile(Ljava/lang/String;[B)Z
+ 
+-    const/16 v11, 0x2d
++    move-result v11
+ 
+-    if-ne v10, v11, :cond_6
++    if-eqz v11, :cond_6
+ 
+     .line 56
+     new-instance v10, Lbr/com/vitra/qualidade/VitraPdfChannel$Request;
+@@ -717,7 +689,7 @@
+ 
+     new-instance v8, Ljava/lang/IllegalArgumentException;
+ 
+-    const-string v10, "Arquivo PDF inv\u00e1lido."
++    const-string v10, "Arquivo inv\u00e1lido."
+ 
+     invoke-direct {v8, v10}, Ljava/lang/IllegalArgumentException;-><init>(Ljava/lang/String;)V
+ 
+@@ -745,7 +717,7 @@
+     :goto_2
+     new-instance v7, Ljava/lang/IllegalArgumentException;
+ 
+-    const-string v8, "Nome ou pedido de PDF inv\u00e1lido."
++    const-string v8, "Nome ou tipo de arquivo inv\u00e1lido."
+ 
+     invoke-direct {v7, v8}, Ljava/lang/IllegalArgumentException;-><init>(Ljava/lang/String;)V
+ 
+@@ -797,7 +769,7 @@
+     :try_start_4
+     new-instance v0, Ljava/lang/IllegalArgumentException;
+ 
+-    const-string v6, "PDF muito grande."
++    const-string v6, "Arquivo muito grande."
+ 
+     invoke-direct {v0, v6}, Ljava/lang/IllegalArgumentException;-><init>(Ljava/lang/String;)V
+ 
+@@ -1100,7 +1072,11 @@
+     .line 81
+     const-string v5, "mime_type"
+ 
+-    const-string v6, "application/pdf"
++    iget-object v6, v2, Lbr/com/vitra/qualidade/VitraPdfChannel$Request;->name:Ljava/lang/String;
++
++    invoke-static {v6}, Lbr/com/vitra/qualidade/VitraPdfChannel;->fileMime(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v6
+ 
+     invoke-virtual {v12, v5, v6}, Landroid/content/ContentValues;->put(Ljava/lang/String;Ljava/lang/String;)V
+ 
+@@ -1757,7 +1733,7 @@
+     :cond_2
+     new-instance v6, Ljava/io/IOException;
+ 
+-    const-string v7, "Conte\u00fado do PDF divergente."
++    const-string v7, "Conte\u00fado do arquivo divergente."
+ 
+     invoke-direct {v6, v7}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V
+ 
+@@ -1826,7 +1802,7 @@
+     :try_start_2
+     new-instance v4, Ljava/io/IOException;
+ 
+-    const-string v6, "PDF incompleto."
++    const-string v6, "Arquivo incompleto."
+ 
+     invoke-direct {v4, v6}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V
+ 
+@@ -2061,3 +2037,72 @@
+ 
+     return v0
+ .end method
++
++
++.method private static fileMime(Ljava/lang/String;)Ljava/lang/String;
++    .locals 1
++    const-string v0, ".png"
++    invoke-virtual {p0, v0}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
++    move-result v0
++    if-eqz v0, :pdf
++    const-string v0, "image/png"
++    return-object v0
++    :pdf
++    const-string v0, "application/pdf"
++    return-object v0
++.end method
++
++.method private static validFile(Ljava/lang/String;[B)Z
++    .locals 4
++    const/4 v0, 0x0
++    array-length v1, p1
++    const/16 v2, 0xa
++    if-lt v1, v2, :invalid
++    const-string v1, ".png"
++    invoke-virtual {p0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
++    move-result v1
++    if-eqz v1, :pdf
++    const/16 v1, 0x8
++    new-array v1, v1, [B
++    fill-array-data v1, :png_header
++    goto :check
++    :pdf
++    const/4 v1, 0x5
++    new-array v1, v1, [B
++    fill-array-data v1, :pdf_header
++    :check
++    const/4 v2, 0x0
++    :loop
++    array-length v3, v1
++    if-ge v2, v3, :valid
++    aget-byte v3, p1, v2
++    aget-byte v0, v1, v2
++    if-ne v3, v0, :invalid
++    add-int/lit8 v2, v2, 0x1
++    goto :loop
++    :invalid
++    const/4 v0, 0x0
++    return v0
++    :valid
++    const/4 v0, 0x1
++    return v0
++    :png_header
++    .array-data 1
++        -0x77t
++        0x50t
++        0x4et
++        0x47t
++        0xdt
++        0xat
++        0x1at
++        0xat
++    .end array-data
++    :pdf_header
++    .array-data 1
++        0x25t
++        0x50t
++        0x44t
++        0x46t
++        0x2dt
++    .end array-data
++.end method

@@ -69,6 +69,18 @@ try{
  assert.equal(await m.page.evaluate(()=>titulacaoRuas['309B-2026-09-14|29/12/2026'].rows[0][2]),'16');
  await m.page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
  const [download]=await Promise.all([m.page.waitForEvent('download'),md.locator('[data-act=pdf]').click()]);assert.match(download.suggestedFilename(),/\.pdf$/);const raw=readFileSync(await download.path()).toString('latin1');assert.ok(raw.includes('(1,01)'));assert.ok(!raw.includes('(1,005)'),'acidez em duas casas no PDF');assert.ok(raw.includes('(16)'),'Brix inteiro sem zero desnecessário');
+ // Android v10 shell: verify the actual payloads routed to the native generic channel.
+ await m.page.evaluate(()=>{window.savedNative=[];window.VitraNative={hasFileChannel:()=>true,saveFile:async (args,pick)=>{window.savedNative.push({...args,pick});return {saved:true,filename:args.filename};}};});
+ await md.locator('[data-act=pdf]').click();await md.locator('[data-export-notice]').filter({hasText:'PDF salvo em Downloads/VITRA'}).waitFor();
+ await md.locator('[data-act=png]').click();await md.locator('[data-export-notice]').filter({hasText:'Imagem salva em Downloads/VITRA'}).waitFor();
+ const native=await m.page.evaluate(()=>window.savedNative.map(({filename,base64,pick})=>({filename,header:Array.from(atob(base64).slice(0,8),c=>c.charCodeAt(0)),pick,size:atob(base64).length})));
+ assert.equal(native.length,2);assert.match(native[0].filename,/^VITRA-titulacao-309B-2026-12-29\.pdf$/);assert.deepEqual(native[0].header.slice(0,5),[37,80,68,70,45]);assert.match(native[1].filename,/\.png$/);assert.deepEqual(native[1].header,[137,80,78,71,13,10,26,10]);assert.ok(native.every(x=>x.size>1000&&!x.pick));
+ await m.page.evaluate(()=>{window.VitraNative={hasFileChannel:()=>true,saveFile:async (args,pick)=>pick?{saved:true,filename:args.filename}:{saved:false,message:'Use Salvar em…'}}});
+ await md.locator('[data-act=png]').click();await md.locator('[data-export-notice]').filter({hasText:'Imagem salva na pasta escolhida'}).waitFor();
+ await m.page.evaluate(()=>{window.VitraNative={hasPdfChannel:()=>true,savePdf:async()=>{throw Error('não chamar v9')}}});
+ await md.locator('[data-act=pdf]').click();await md.locator('[data-export-notice]').filter({hasText:'Atualize o Vitra para a versão 10'}).waitFor();
+ await m.page.evaluate(()=>{delete window.VitraNative;});
+ const [imageDownload]=await Promise.all([m.page.waitForEvent('download'),md.locator('[data-act=png]').click()]);assert.match(imageDownload.suggestedFilename(),/\.png$/);assert.deepEqual([...readFileSync(await imageDownload.path()).subarray(0,8)],[137,80,78,71,13,10,26,10]);
  const r=await setup(reader);const rd=await open(r.page);assert.equal(await rd.locator('[data-act=titulacao]').count(),0);await rd.locator('[data-act=history]').click();assert.equal(await rd.locator('[data-tit-open]').count(),0);
  await r.page.waitForFunction(()=>titulacaoRuas['309B-2026-09-14|29/12/2026']?.rows?.length===10);
  await m.c.close();await r.c.close();await w.c.close();console.log('PASS: cálculo, publicação, edição de mesmo ID, novo dispositivo, permissões, PDF.');
