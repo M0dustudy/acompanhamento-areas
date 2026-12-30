@@ -93,6 +93,14 @@ function audit(){
  assert(vitraVarietyPng("Arra 36")==="imagens/variedades/png/arra-cherry.png"&&vitraVarietyPng("Ísis")==="imagens/variedades/png/brs-isis.png","Aliases do calendário reutilizam imagens");
  assert(vitraVarietyPng("Timpson")==="imagens/variedades/png/timpson.png"&&vitraVarietyInline("Timpson").startsWith("data:image/webp;base64,"),"PNG Timpson com miniatura offline");
  assert(titulacaoRuas["105A-2026-09-21|30/12/2026"].rows.length===10&&A["105A"].t.filter(t=>t[0]==="30/12/2026").length===1&&!A["209B"].t.some(t=>t[0]==="30/12/2026")&&!A["309B"].t.some(t=>t[0]==="30/12/2026"),"Titulação externa por imagem sem duplicar publicações na nuvem");
+ // Simular três áreas em formação apenas na auditoria; produção mantém apenas os dados reais.
+ const oldFormation=groups.formacao.slice(),oldSt=st,oldAr=ar,oldTab=vitraAcompTab,oldSearch=areaSearch;
+ try{
+   A["990A"]={...A["205A"],v:"Scarlota",fieldPdf:""};A["990B"]={...A["205A"],fieldPdf:""};
+   groups.formacao.push("990A","990B");st="acomp";ar="990A";vitraAcompTab="formation";areaSearch="";render();
+   const result=document.querySelector("#panel").innerHTML;
+   assert(result.includes("3 áreas")&&result.includes('data-preview-area="205A"')&&result.includes('data-preview-area="990A" aria-pressed="true"')&&result.includes('data-preview-area="990B"')&&result.includes('id="area-990A"')&&!result.includes('id="area-990B"'),"Formação múltipla: um seletor por válvula, apenas cartão selecionado; sem dados fictícios persistidos");
+ }finally{groups.formacao.splice(0,groups.formacao.length,...oldFormation);delete A["990A"];delete A["990B"];st=oldSt;ar=oldAr;vitraAcompTab=oldTab;areaSearch=oldSearch;}
  const actual111=renderDamagePanel("Cachos enganchados e compactos em grande quantidade; cachos ralos em quantidade moderada; glomerela e desuniformidade de coloração em quantidade mínima. Pré-limpeza necessária.");
  assert(actual111.includes("Cachos enganchados e cachos compactos")&&actual111.includes("Pré-limpeza não necessária")&&!actual111.includes("Pré-limpeza necessária"),"Caso real 111B, 14 dias: impacto preservado e pré-limpeza dispensada");
  assert(!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade mínima.").length,"Não acionar por quantidade mínima");

@@ -28,18 +28,22 @@ const fixture={ok:true,status:{last_success:'2026-12-29T14:00:00Z'},rows:[rec,mi
 
 try {
  const make=(i,date,n,kinds,evaluator,start,finish,rev=1)=>({...rec,id:"p"+i,inspectionId:String(1234567+i),date,time:start,startedAt:date+"T"+start,finishedAt:date+"T"+finish,evaluated:n,evaluator,revision:rev,issues:[],boxes:kinds.map((k,j)=>box(j+1,k,"TESTE"))});
- fixture.rows=[make(1,"2026-12-30",3,["approved","approved","rejected"],"CQ01","10:00","10:15"),make(2,"2026-12-30",2,["restriction","approved"],"CQ 01","15:20","15:25"),make(3,"2026-12-29",4,["approved","approved","rejected","restriction"],"CQ02","08:00","08:15"),make(4,"2026-12-16",5,["approved","approved","approved","approved","approved"],"CQ02","08:00","08:15")];
+ fixture.rows=[make(1,"2026-12-30",3,["approved","approved","rejected"],"CQ01","10:00","10:15"),make(2,"2026-12-30",2,["restriction","approved"],"CQ 01","15:20","15:25"),make(3,"2026-12-29",4,["approved","approved","rejected","restriction"],"CQ02","08:00","08:15"),make(4,"2026-12-16",5,["approved","approved","approved","approved","approved"],"CQ02","08:00","08:15"),make(7,"2026-11-18",6,["approved","approved","restriction","rejected","rejected"],"CQ02","08:00","08:15")];
  const {c,page}=await setup(profile);
- await page.waitForFunction(()=>document.querySelector('[data-section="stock"] .kpi-total strong')?.textContent==="4");
+ await page.waitForFunction(()=>document.querySelector('[data-section="stock"] .kpi-total strong')?.textContent==="5");
  assert.equal(await page.locator("#va-panorama-test").count(),0);
  await page.locator('[data-section="stock"]').click();await page.locator('.vp-row').first().waitFor();assert.equal(await page.locator('#vitraKpis').isVisible(),false);
- assert.equal(await page.locator('[data-vp-count]').innerText(),"4");assert(!(await page.locator(".vf-head").innerText()).includes("TESTE"));
+ assert.equal(await page.locator('[data-vp-count]').innerText(),"5");assert.equal(await page.locator('.vp-stats-context').count(),0);assert.equal(await page.locator('.vp-summary-reconcile').innerText(),'1 caixa sem resultado');assert(!(await page.locator(".vf-head").innerText()).includes("TESTE"));
  await page.locator('[data-id="p1"]').click();await page.locator('[data-tab="photos"]').click();
  const photo=page.locator('.vp-photo[data-ready="true"]').first();await photo.waitFor();await photo.click();await page.locator('.vp-zoom').waitFor();
  await page.waitForFunction(()=>new Promise(resolve=>{let r=indexedDB.open("vitra-panorama-private-v2",1);r.onsuccess=()=>{const t=r.result.transaction("owner","readonly"),q=t.objectStore("owner").get("vitra_panorama_opened_photos_v1");q.onsuccess=()=>{resolve(!!q.result);r.result.close()}}}));
  await page.locator('[data-vp="zoom-close"]').click();
  for(const w of [320,390,844,1366]){await page.setViewportSize({width:w,height:w===844?390:844});const d=await page.locator(".vp-main").evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));assert(d.scroll<=d.client+1,JSON.stringify(d));}
- await page.locator('[data-vp="home"]').click();assert.equal(await page.locator('#vitraKpis').isVisible(),true);await page.locator('.vip-kpi').click();await page.locator('[data-perf-period="week"]').click();
+ await page.locator('[data-vp="home"]').click();assert.equal(await page.locator('#vitraKpis').isVisible(),true);await page.locator('.vip-kpi').click();await page.locator('[data-perf-period="month"]').click();
+ assert.equal(await page.locator('[data-vip-total]').innerText(),"14","Dezembro inclui 16/12 anterior ao corte retirado");assert.equal(await page.locator('[data-perf-month] option').count(),2);
+ await page.locator('[data-perf-month]').selectOption("2026-11");assert.equal(await page.locator('[data-vip-total]').innerText(),"6","Novembro disponível sem inventar meses");
+ assert(await page.locator('[data-perf-step="-1"]').isDisabled());await page.locator('[data-perf-step="1"]').click();assert.equal(await page.locator('[data-vip-total]').innerText(),"14");
+ await page.locator('[data-perf-period="week"]').click();
  assert.equal(await page.locator('[data-vip-total]').innerText(),"9");assert.equal(await page.locator('[data-vip-extra]').innerText(),"+1h extra");
  await page.locator(".vip-details summary").click();assert((await page.locator('.vip-detail-meta').innerText()).includes("9/9"));
  for(const w of [320,390,844,1366]){await page.setViewportSize({width:w,height:w===844?390:844});const d=await page.locator(".vip-card").evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));assert(d.scroll<=d.client+1,JSON.stringify(d));await page.screenshot({path:"official-indices-"+w+".png"});}
@@ -56,8 +60,8 @@ try {
  await page.locator('[data-vp="zoom-close"]').click();await page.locator('[data-vp="home"]').click();await page.locator('.vip-kpi').click();await page.locator('[data-vip-total]').waitFor();assert.equal(await page.locator('[data-vip-total]').innerText(),"7");await c.close();
  // independent access, even without label permission; authorize offline first access.
  const member={id:"m1",username:"test.member",display_name:"Membro",role:"member",enabled:true,module_access:{stock:true,performance:false,labels:false},action_access:{}};
- const m=await setup(member);await m.page.waitForFunction(()=>document.querySelector('[data-section="stock"] .kpi-total strong')?.textContent==="5");assert.equal(await m.page.locator('.vip-kpi').count(),0);
- await m.c.setOffline(true);await m.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));await m.page.locator('[data-section="stock"]').click();await m.page.locator('.vp-row').first().waitFor();assert.equal(await m.page.locator('[data-vp-count]').innerText(),"5");await m.c.close();
+ const m=await setup(member);await m.page.waitForFunction(()=>document.querySelector('[data-section="stock"] .kpi-total strong')?.textContent==="6");assert.equal(await m.page.locator('.vip-kpi').count(),0);
+ await m.c.setOffline(true);await m.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));await m.page.locator('[data-section="stock"]').click();await m.page.locator('.vp-row').first().waitFor();assert.equal(await m.page.locator('[data-vp-count]').innerText(),"6");await m.c.close();
  const indexOnly={...member,id:"m2",username:"test.index",module_access:{stock:false,performance:true,labels:false}};
  const o=await setup(indexOnly);assert.equal(await o.page.locator('[data-section="stock"]').isVisible(),false);await o.page.locator('.vip-kpi').click();await o.page.locator('[data-vip-total]').waitFor();assert.equal(await o.page.locator('[data-vip-total]').innerText(),"11");await o.c.close();
  console.log("PASS official stock, isolated permissions, index refresh, responsive, prefetch and cached opened photos offline.");

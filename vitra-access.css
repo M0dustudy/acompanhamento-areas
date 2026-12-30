@@ -3343,3 +3343,6 @@ html.va-no-reception .reception-column{display:none!important}
 #va-management-modal.va-permissions-dialog .va-modal-buttons{position:sticky;bottom:0;background:#fffefa;padding:8px 0 max(8px,env(safe-area-inset-bottom));box-shadow:0 -5px 10px #fffefa;z-index:2}
 @media(min-width:650px){#va-management-modal.va-permissions-dialog .va-perm-groups{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 @media(max-width:380px){#va-management-modal.va-permissions-dialog .va-modal{padding:12px!important}#va-management-modal.va-permissions-dialog .va-perm-copy strong{font-size:12px}#va-management-modal.va-permissions-dialog .va-perm-group{padding:5px 8px 6px}}
+
+/* Seletor mensal do histórico oficial: apenas meses efetivamente disponíveis. */
+.vip-card .vip-month-select{min-width:160px;max-width:100%;height:40px;padding:0 10px;border:1px solid var(--vip-line);border-radius:9px;background:#fff;color:#315c4c;font-size:13px;font-weight:700;text-transform:capitalize;text-align:center;cursor:pointer}.vip-card .vip-month-select:focus-visible{outline:2px solid #357657;outline-offset:2px}@media(max-width:760px){.vip-card .vip-month-select{flex:1;min-width:0;font-size:12px;width:auto}}
