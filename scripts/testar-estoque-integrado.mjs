@@ -33,7 +33,7 @@ try {
  await page.waitForFunction(()=>document.querySelector('[data-section="stock"] .kpi-total strong')?.textContent==="5");
  assert.equal(await page.locator("#va-panorama-test").count(),0);
  await page.locator('[data-section="stock"]').click();await page.locator('.vp-row').first().waitFor();assert.equal(await page.locator('#vitraKpis').isVisible(),false);
- assert.equal(await page.locator('[data-vp-count]').innerText(),"5");assert.equal(await page.locator('.vp-stats-context').count(),0);assert.equal(await page.locator('.vp-summary-reconcile').innerText(),'1 caixa sem resultado');assert(!(await page.locator(".vf-head").innerText()).includes("TESTE"));
+ assert.equal(await page.locator('[data-vp-count]').innerText(),"5");assert.equal(await page.locator('.vp-stats-context').count(),0);assert.equal((await page.locator('.vp-summary-reconcile').innerText()).trim(),'1 caixa sem resultado');assert(!(await page.locator(".vf-head").innerText()).includes("TESTE"));
  await page.locator('[data-id="p1"]').click();await page.locator('[data-tab="photos"]').click();
  const photo=page.locator('.vp-photo[data-ready="true"]').first();await photo.waitFor();await photo.click();await page.locator('.vp-zoom').waitFor();
  await page.waitForFunction(()=>new Promise(resolve=>{let r=indexedDB.open("vitra-panorama-private-v2",1);r.onsuccess=()=>{const t=r.result.transaction("owner","readonly"),q=t.objectStore("owner").get("vitra_panorama_opened_photos_v1");q.onsuccess=()=>{resolve(!!q.result);r.result.close()}}}));
