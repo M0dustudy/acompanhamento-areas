@@ -29,19 +29,10 @@ const stock = collection('stockData').filter(r => !r.pendingPdf);
 const areas = collection('A');
 const fields = [...new Set(Object.values(areas).flatMap(a=>[a,...(a.cycleHistory||[]).map(x=>x.data)]).flatMap(a =>
   [a.fieldPdf, a.fieldPdfSource, ...Object.values(a.fieldPdfHistory || {})].filter(Boolean)))];
-if (!stock.length || !fields.length) throw new Error('Coleções sem relatórios');
-const historic = JSON.parse(viewer.match(/const historicLegacyIds=new Set\((\[[^;]+\])\);/)?.[1] || '[]');
-if (!historic.length) throw new Error('Histórico de PDFs ausente');
-const large = stock.filter(x => Number(x.sourceBytes) > 25 * 1024 * 1024)
-  .sort((a, b) => b.sourceBytes - a.sourceBytes)[0];
-const smallest = [...stock].filter(x => x.sourceBytes > 0)
-  .sort((a, b) => a.sourceBytes - b.sourceBytes)[0] || stock[0];
+if (!fields.length || stock.length) throw new Error('Campo sem relatórios ou estoque estático ainda presente');
 const examples = [
-  {label: 'Estoque recente', kind: 'estoque', file: stock[0].file},
   {label: 'Campo', kind: 'campo', file: fields[0]},
   {label: 'Campo no celular', kind: 'campo', file: fields[fields.length - 1], mobile: true},
-  {label: 'PDF histórico', kind: 'pdf', file: historic[0]},
-  ...(large ? [{label: 'PDF grande', kind: 'estoque', file: large.file}] : []),
 ];
 const chrome = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium', '/opt/google/chrome/chrome'].find(p => p && existsSync(p));
@@ -78,7 +69,7 @@ try {
         throw new Error('Botões de visualização/download sem o mesmo PDF');
       // O clique de download deve resultar em arquivo salvo, não só em link HTTP.
       // Selecionar arquivo pequeno evita baixar grandes laudos duas vezes.
-      if (sample.label === 'Estoque recente' && Number(smallest.sourceBytes) < 5 * 1024 * 1024) {
+      if (sample.label === 'Campo') {
         const [download] = await Promise.all([
           page.waitForEvent('download', {timeout: 60000}),
           page.locator('#downloadPdf').click()

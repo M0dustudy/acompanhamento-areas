@@ -31,6 +31,7 @@ on:
       - "vitra-labels-smart.css"
       - "visualizador.html"
       - "index.html"
+      - "scripts/testar-estoque-integrado.mjs"
       - "scripts/testar-offline-navegador.mjs"
       - ".github/workflows/vitra-offline.yml"
   workflow_dispatch:
@@ -52,6 +53,7 @@ on:
       - 'scripts/testar-placeholders-local.mjs'
       - 'visualizador.html'
       - 'index.html'
+      - 'scripts/testar-estoque-integrado.mjs'
       - 'scripts/testar-offline-navegador.mjs'
       - 'scripts/testar-formularios-navegador.mjs'
       - 'scripts/testar-layout-acessos-local.mjs'
@@ -80,7 +82,7 @@ jobs:
             /scripts/
             /tools/vitra-agenda/access-edge.ts
             /tools/vitra-agenda/report-core.ts
-            /relatorios/estoque/AVALIACAO_DE_ESTOQUE_EM_CAMARA_FRIA_-_FOR.CQ.-1796212766254-pt_BR.pdf
+            /relatorios/acompanhamento de área/ACOMPANHAMENTO_DE_AREA_PRE_-_COLHEITA-1791556756759-pt_BR.pdf
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -111,7 +113,44 @@ jobs:
       - run: node scripts/testar-bureta-navegador.mjs
       - run: node scripts/testar-placeholders-local.mjs
       - run: node scripts/testar-relatorios-nuvem.mjs
+      - run: node scripts/testar-estoque-integrado.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs
 
       - run: node scripts/testar-snapshot-offline.mjs
+
+  estoque-webkit:
+    name: Estoque integrado no motor Safari/WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            index.html
+            vitra-access.js
+            vitra-access.css
+            vitra-areas.js
+            vitra-areas.css
+            vitra-labels-smart.js
+            vitra-labels-smart.css
+            vitra-titulacao.js
+            vitra-titulacao.css
+            vitra-titulacao-projection.js
+            vitra-report-sync.js
+            vitra-auto-update.js
+            vitra-offline.js
+            vitra-sw.js
+            permissions-editor.js
+            manifest.webmanifest
+            imagens
+            scripts/testar-estoque-integrado.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: npx playwright-core install --with-deps webkit
+      - run: node scripts/testar-estoque-integrado.mjs
+        env:
+          VITRA_BROWSER: webkit

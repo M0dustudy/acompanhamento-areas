@@ -798,6 +798,8 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     try{
       const {id,username,display_name,role,module_access,action_access}=p;
       const g={profile:{id,username,display_name,role,module_access:module_access||{},action_access:Object.fromEntries(Object.entries(action_access||{}).filter(([k,v])=>["reports_write","reports_export","reports_restore","reports_titulation"].includes(k)&&v===true)),enabled:true},verifiedAt:Date.now()};
+      if(stockGrant(p))g.stockKey=(same&&stockGrant(old.profile)&&(old.stockKey||(vfOwner(p)?old.labelKey:null)))||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+      if(perfGrant(p))g.stockIndexKey=(same&&perfGrant(old.profile)&&old.stockIndexKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       if(labelGrant(p))g.labelKey=(same&&labelGrant(old.profile)&&old.labelKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       if(grantFor(p))g.agendaKey=(same&&grantFor(old.profile)&&old.agendaKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       localStorage.setItem(OFFLINE_KEY,JSON.stringify(g));
@@ -1120,6 +1122,19 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     }
     return records;
   }
+  // The pilot's indices use its synchronized inspections, never the legacy PDF list.
+  // Identity is independent of photos. Future sources must implement their own stage adapter.
+  function perfPanoramaRecords(source){
+    const adapted=(source||[]).map(r=>{
+      const inspection=String(r.inspectionId??"").trim(),id=/^\d+$|^\d{1,3}(?:\.\d{3})+$/.test(inspection)?inspection.replace(/\./g,""):"";
+      const end=/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?$/.exec(String(r.finishedAt||""));
+      const n=Number(r.evaluated),valid= r.evaluated!==null&&r.evaluated!==undefined&&r.evaluated!==""&&Number.isSafeInteger(n)&&n>=0;
+      if(!id||!valid)return null;
+      return {id,date:r.date,time:r.time,endDate:end?.[1],timeEnd:end?.[2],evaluator:r.evaluator,evaluatedBoxes:n,
+        results:(r.boxes||[]).filter(b=>["approved","restriction","rejected"].includes(b.kind)).map(b=>({approved:"Aprovada",restriction:"Aprovada com restrição",rejected:"Reprovada"})[b.kind])};
+    }).filter(Boolean);
+    return perfRecords(adapted);
+  }
   function perfBounds(period,date){
     if(period==="week"){
       const monday=perfShift(date,-((perfDate(date).getUTCDay()+6)%7));
@@ -1155,14 +1170,15 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   }
   const perfLatest=rs=>rs.reduce((latest,r)=>r.date>latest?r.date:latest,"");
   const perfIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16M6 15v-4m6 4V6m6 9V9"/><path d="m4 8 5-3 5 1 6-3"/></svg>';
-  function perfMarkup(root,rs){
-    if(!canPerformance()){root.remove();return;}
-    const header='<div class="vip-head"><button type="button" class="vip-back" aria-label="Voltar ao início" title="Voltar ao início"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><div class="vip-heading"><h2>Índices de desempenho</h2><p>'+(performanceLocal()?"Câmara fria · Consulta offline":"Câmara fria")+'</p></div></div>';
+  function perfMarkup(root,rs,opts={}){
+    const state=opts.state||perfState, allowed=opts.allowed||canPerformance, back=opts.back||(()=>window.showHome?.());
+    if(!allowed()){root.remove();return;}
+    const header='<div class="vip-head"><button type="button" class="vip-back" aria-label="Voltar" title="Voltar"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><div class="vip-heading"><h2>Índices de desempenho</h2><p>'+(opts.subtitle||(performanceLocal()?"Câmara fria · Consulta offline":"Câmara fria"))+'</p></div></div>';
     const latest=perfLatest(rs);
-    if(!latest){root.innerHTML=header+'<div class="vip-empty">Nenhuma avaliação de estoque disponível.</div>';root.querySelector(".vip-back").addEventListener("click",()=>window.showHome?.());return;}
-    if(!perfISO(perfState.date)||perfState.date>latest)perfState.date=latest;
-    if(perfState.date<PERF_FIRST_DATE)perfState.date=PERF_FIRST_DATE;
-    const p=perfState.period,s=perfSummarize(rs,p,perfState.date);
+    if(!latest){root.innerHTML=header+'<div class="vip-empty">Nenhuma avaliação de estoque disponível.</div>';root.querySelector(".vip-back").addEventListener("click",back);return;}
+    if(!perfISO(state.date)||state.date>latest)state.date=latest;
+    if(state.date<PERF_FIRST_DATE)state.date=PERF_FIRST_DATE;
+    const p=state.period,s=perfSummarize(rs,p,state.date);
     const has=s.rows.length>0,rate=s.minutes>0?s.attributed*60/s.minutes:NaN,pace=s.attributed>0?s.minutes/s.attributed:NaN;
     const daily=s.days.length?s.boxes/s.days.length:NaN,maxUser=Math.max(1,...s.people.map(u=>u.n),s.unknown);
     const avg=n=>perfFmt(n,Number.isInteger(n)?0:1);
@@ -1176,31 +1192,36 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const detailOpen=!!root.querySelector(".vip-details[open]");
     root.innerHTML=header+
       '<div class="vip-control"><div class="vip-segments" role="group" aria-label="Período">'+[["day","Dia"],["week","Semana"],["month","Mês"]].map(([v,label])=>'<button type="button" data-perf-period="'+v+'" aria-pressed="'+(p===v)+'" class="'+(p===v?"vip-selected":"")+'">'+label+'</button>').join("")+'</div>'+
-      '<div class="vip-date-control"><button type="button" data-perf-step="-1" aria-label="Período anterior" '+(s.from<=PERF_FIRST_DATE?"disabled":"")+'>‹</button><label class="vip-date" title="Escolher data"><span>'+safe(perfRangeLabel(p,s))+'</span><input aria-label="Escolher data de referência" type="date" min="'+PERF_FIRST_DATE+'" max="'+latest+'" value="'+perfState.date+'"></label><button type="button" data-perf-step="1" aria-label="Próximo período" '+(s.to>=latest?"disabled":"")+'>›</button></div></div>'+
+      '<div class="vip-date-control"><button type="button" data-perf-step="-1" aria-label="Período anterior" '+(s.from<=PERF_FIRST_DATE?"disabled":"")+'>‹</button><label class="vip-date" title="Escolher data"><span>'+safe(perfRangeLabel(p,s))+'</span><input aria-label="Escolher data de referência" type="date" min="'+PERF_FIRST_DATE+'" max="'+latest+'" value="'+state.date+'"></label><button type="button" data-perf-step="1" aria-label="Próximo período" '+(s.to>=latest?"disabled":"")+'>›</button></div></div>'+
       (has?'<div class="vip-metrics"><div class="vip-volume"><span>Caixas avaliadas</span><strong data-vip-total>'+perfFmt(s.boxes)+'</strong></div><div class="vip-metric"><span>Caixas / dia</span><strong data-vip-daily>'+avg(daily)+'</strong></div><div class="vip-metric" title="Caixas por hora de referência por avaliador"><span>Caixas / hora</span><strong data-vip-rate>'+perfFmt(rate,2)+'</strong></div><div class="vip-metric vip-pace"><span>Tempo estimado / caixa</span><strong data-vip-pace>'+perfTime(pace)+'</strong></div></div>'+
       '<div class="vip-section-heading"><h3>Comparativo por avaliador</h3>'+(s.extraHours?'<span class="vip-extra-summary" data-vip-extra title="Horas extras estimadas no período">+'+s.extraHours+'h extra</span>':"")+'</div>'+
       '<div class="vip-person-grid"><div class="vip-person vip-person-head"><span>Avaliador</span><span>Caixas</span><span>Caixas/h</span><span>Tempo/cx</span></div>'+people+unknown+'</div>'+
       (s.unknown||s.unquantified?'<p class="vip-coverage">'+(s.unknown?coverage+'% das caixas atribuídas a avaliadores; tempos calculados somente sobre esse subconjunto. ':'')+(s.unquantified?s.unquantified+' relatório(s) sem total de caixas avaliado.':"")+'</p>':"")+
       '<details class="vip-details" '+(detailOpen?"open":"")+'><summary>Detalhar período <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="vip-detail-body"><div class="vip-quality-heading"><h3>Resultado das caixas</h3><div class="vip-detail-meta"><span><b>'+perfFmt(s.rows.length)+'</b> relatórios</span><span><b>'+perfFmt(s.classified)+'/'+perfFmt(s.boxes)+'</b> classificadas</span></div></div>'+quality+trend+'</div></details>':
       '<div class="vip-empty"><strong>Sem avaliações neste período</strong><span>Escolha outra data.</span></div>');
-    root.querySelector(".vip-back").addEventListener("click",()=>window.showHome?.());
-    root.querySelectorAll("[data-perf-period]").forEach(b=>b.addEventListener("click",()=>{perfState.period=b.dataset.perfPeriod;perfMarkup(root,rs);}));
+    root.querySelector(".vip-back").addEventListener("click",back);
+    root.querySelectorAll("[data-perf-period]").forEach(b=>b.addEventListener("click",()=>{state.period=b.dataset.perfPeriod;perfMarkup(root,rs,opts);}));
     root.querySelectorAll("[data-perf-step]").forEach(b=>b.addEventListener("click",()=>{
-      const step=Number(b.dataset.perfStep);if(p==="month"){const d=perfDate(s.from);d.setUTCMonth(d.getUTCMonth()+step);perfState.date=d.toISOString().slice(0,10);}
-      else perfState.date=perfShift(perfState.date,step*(p==="week"?7:1));
-      if(perfState.date>latest)perfState.date=latest;
-      if(perfState.date<PERF_FIRST_DATE)perfState.date=PERF_FIRST_DATE;
-      perfMarkup(root,rs);
+      const step=Number(b.dataset.perfStep);if(p==="month"){const d=perfDate(s.from);d.setUTCMonth(d.getUTCMonth()+step);state.date=d.toISOString().slice(0,10);}
+      else state.date=perfShift(state.date,step*(p==="week"?7:1));
+      if(state.date>latest)state.date=latest;
+      if(state.date<PERF_FIRST_DATE)state.date=PERF_FIRST_DATE;
+      perfMarkup(root,rs,opts);
     }));
     const dateInput=root.querySelector("input[type=date]");
-    dateInput?.addEventListener("change",()=>{if(perfISO(dateInput.value)&&dateInput.value>=PERF_FIRST_DATE&&dateInput.value<=latest){perfState.date=dateInput.value;perfMarkup(root,rs);}});
+    dateInput?.addEventListener("change",()=>{if(perfISO(dateInput.value)&&dateInput.value>=PERF_FIRST_DATE&&dateInput.value<=latest){state.date=dateInput.value;perfMarkup(root,rs,opts);}});
     root.querySelector(".vip-date")?.addEventListener("click",()=>{try{dateInput?.showPicker?.()}catch{}});
   }
   function performanceBlock(host){
     if(!canPerformance()||!host)return;
     const root=document.createElement("section");root.className="vip-card";root.setAttribute("aria-label","Índices de desempenho");
     host.appendChild(root);
-    perfMarkup(root,perfRecords(typeof stockData!=="undefined"?stockData:[]));
+    root.innerHTML='<div class="vip-empty">Consultando índices…</div>';
+    void acquireStock("index").then(r=>updateOfficialPerformance(root,r)).catch(e=>{
+      if(!root.isConnected||!canPerformance())return;
+      root.innerHTML='<div class="vip-head"><button type="button" class="vip-back" aria-label="Voltar">‹</button><div class="vip-heading"><h2>Índices de desempenho</h2><p>Câmara fria</p></div></div><div class="vip-empty">'+safe(e.message)+'</div>';
+      root.querySelector(".vip-back")?.addEventListener("click",()=>window.showHome?.());
+    });
   }
   function showPerformance(owner){
     if(!sameAccount(me,owner)||!canPerformance())return;
@@ -1904,19 +1925,22 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     render(true);
   }
 
-  // Panorama pilot: private owner-only, independent of all existing stock records.
-  const vpAllowed=()=>vfOwner(me)&&me?.enabled===true&&(offlineMode||!navigator.onLine?sameAccount(me,offlineProfile())&&vfOwner(offlineProfile()):!!session?.access_token);
-  const vpKey="vitra_panorama_test_owner_v1";
+  // Official stock: existing stock permission; performance has its own independent permission.
+  const stockGrant=p=>p?.enabled===true&&(p.role==="master"||p.module_access?.stock!==false);
+  const vpAllowed=()=>stockGrant(me)&&(offlineMode||!navigator.onLine?sameAccount(me,offlineProfile())&&stockGrant(offlineProfile()):!!session?.access_token);
+  const vpKey="vitra_panorama_test_owner_v1",vpPhotoKey="vitra_panorama_opened_photos_v1",vpIndexKey="vitra_stock_indices_v1";
+  let vpPhotoQueue=Promise.resolve();
   let vpCacheEpoch=0;
+  const stockMem={stock:null,index:null},stockPending={stock:null,index:null};
   async function vpStore(mode,op){
     const db=await new Promise((resolve,reject)=>{const req=indexedDB.open("vitra-panorama-private-v2",1);req.onupgradeneeded=()=>req.result.createObjectStore("owner");req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error("Cache indisponível"));});
     try{return await new Promise((resolve,reject)=>{const tx=db.transaction("owner",mode);let req;tx.oncomplete=()=>resolve(req?.result);tx.onabort=()=>reject(tx.error||Error("Cache cancelado"));tx.onerror=()=>reject(tx.error||Error("Cache indisponível"));try{req=op(tx.objectStore("owner"));}catch(e){tx.abort();reject(e);}});}finally{db.close();}
   }
-  const vpClear=()=>{vpCacheEpoch++;try{localStorage.removeItem(vpKey)}catch{};void vpStore("readwrite",s=>s.delete(vpKey)).catch(()=>{});};
+  const vpClear=()=>{vpCacheEpoch++;stockMem.stock=stockMem.index=null;stockPending.stock=stockPending.index=null;try{localStorage.removeItem(vpKey);localStorage.removeItem(vpIndexKey)}catch{};void vpStore("readwrite",s=>{s.delete(vpPhotoKey);s.delete(vpIndexKey);return s.delete(vpKey)}).catch(()=>{});};
   window.addEventListener("vitra:logout",vpClear);
-  async function vpCrypt(data,read=false){
-    const grant=offlineGrant(),k=grant?.labelKey;
-    if(!k||!sameAccount(grant.profile,me)||!vpAllowed())return null;
+  async function vpCrypt(data,read=false,kind="stock"){
+    const grant=offlineGrant(),allowed=kind==="index"?canPerformance:vpAllowed,k=kind==="index"?grant?.stockIndexKey:grant?.stockKey||(vfOwner(me)?grant?.labelKey:null);
+    if(!k||!sameAccount(grant.profile,me)||!allowed())return null;
     const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(k),c=>c.charCodeAt(0)),"AES-GCM",false,[read?"decrypt":"encrypt"]);
     if(read){
       const parsed=JSON.parse(data),iv=Uint8Array.from(atob(parsed.iv),c=>c.charCodeAt(0)),bytes=Uint8Array.from(atob(parsed.data),c=>c.charCodeAt(0));
@@ -1926,22 +1950,109 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
     return JSON.stringify({iv:btoa(String.fromCharCode(...iv)),data:btoa(raw)});
   }
-  async function vpReadCache(){
-    if(!vpAllowed())return null;
-    try{const encrypted=await vpStore("readonly",s=>s.get(vpKey));if(encrypted&&vpAllowed()){const data=await vpCrypt(encrypted,true);if(data)return data;}}catch{}
-    try{return await vpCrypt(localStorage.getItem(vpKey),true)}catch{return null}
+  async function vpReadCache(kind="stock"){
+    const allowed=kind==="index"?canPerformance:vpAllowed,key=kind==="index"?vpIndexKey:vpKey;
+    if(!allowed())return null;
+    try{const encrypted=await vpStore("readonly",s=>s.get(key));if(encrypted&&allowed()){const data=await vpCrypt(encrypted,true,kind);if(data)return data;}}catch{}
+    try{return await vpCrypt(localStorage.getItem(key),true,kind)}catch{return null}
   }
-  async function vpWriteCache(data){
-    const epoch=vpCacheEpoch,owner=me;const valid=()=>epoch===vpCacheEpoch&&sameAccount(owner,me)&&vpAllowed();
-    try{const encrypted=await vpCrypt(data);if(!encrypted||!valid())return false;
-      try{await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,vpKey)});if(!valid())return false;try{localStorage.removeItem(vpKey)}catch{};return true;}
-      catch{if(!valid())return false;localStorage.setItem(vpKey,encrypted);return true;}
+  async function vpWriteCache(data,kind="stock"){
+    const allowed=kind==="index"?canPerformance:vpAllowed,key=kind==="index"?vpIndexKey:vpKey;
+    const epoch=vpCacheEpoch,owner=me;const valid=()=>epoch===vpCacheEpoch&&sameAccount(owner,me)&&allowed();
+    try{const encrypted=await vpCrypt(data,false,kind);if(!encrypted||!valid())return false;
+      try{await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,key)});if(!valid())return false;try{localStorage.removeItem(key)}catch{};return true;}
+      catch{if(!valid())return false;localStorage.setItem(key,encrypted);return true;}
     }catch{return false}
   }
-  function openPanoramaTest(){
+  // One authenticated cache pipeline for both official views. Fetch only on a new source revision.
+  function acquireStock(kind="stock"){
+    const allow=kind==="index"?canPerformance:vpAllowed;
+    if(!allow())return Promise.reject(Error("Sem autorização."));
+    const owner=me,epoch=vpCacheEpoch,valid=()=>epoch===vpCacheEpoch&&sameAccount(owner,me)&&allow();
+    if(stockPending[kind]&&sameAccount(stockPending[kind].owner,owner))return stockPending[kind].promise;
+    const pending={owner,promise:null};
+    pending.promise=(async()=>{
+      const inMemory=stockMem[kind],prior=(inMemory&&sameAccount(inMemory.owner,owner)?inMemory.data:null)||await vpReadCache(kind);
+      if(!valid())throw Error("Sessão alterada.");
+      if(offlineMode||!navigator.onLine){
+        if(!prior)throw Error("Não há cópia offline disponível neste aparelho.");
+        stockMem[kind]={owner,data:prior};return {data:prior,offline:true,warning:""};
+      }
+      try{
+        await freshSession();if(!valid())throw Error("Sessão alterada.");
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
+        let response,data;try{
+          response=await fetch(settings.url+"/functions/v1/vitra-panorama-test",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:kind==="index"?"stock-index":"stock-list",known:prior?.status?.last_success||null}),signal:controller.signal});
+          data=await response.json().catch(()=>null);
+        }finally{clearTimeout(timer)}
+        if(!valid())throw Error("Sessão alterada.");
+        if(response.status===401||response.status===403){stockMem[kind]=null;throw Object.assign(Error("Sem autorização."),{denied:true})}
+        if(!response.ok||!data?.ok)throw Error(data?.message||"Consulta indisponível.");
+        if(data.unchanged&&prior){stockMem[kind]={owner,data:prior};return {data:prior,offline:false,warning:""};}
+        if(!Array.isArray(data.rows))throw Error("Histórico inválido.");
+        const ids=new Set(data.rows.map(r=>r.id)),vendors=new Set(data.rows.map(r=>String(r.inspectionId??"").replace(/\./g,"")));
+        const count=Number(data.status?.source_rows);
+        if(ids.size!==data.rows.length||vendors.size!==data.rows.length||vendors.has("")||data.rows.some(r=>!r.id||!perfISO(r.date))||(Number.isFinite(count)&&count>data.rows.length)||prior?.rows?.some(r=>!ids.has(r.id)))throw Error("Histórico recebido incompleto.");
+        stockMem[kind]={owner,data};
+        const saved=await vpWriteCache(data,kind);
+        if(!valid())throw Error("Sessão alterada.");
+        return {data,offline:false,warning:saved?"":"Dados online; cópia offline indisponível."};
+      }catch(e){
+        if(!valid()||e.denied)throw e;
+        if(prior){stockMem[kind]={owner,data:prior};return {data:prior,offline:true,warning:"Consulta indisponível; exibindo o histórico preservado."};}
+        throw e;
+      }
+    })().finally(()=>{if(stockPending[kind]===pending)stockPending[kind]=null;});
+    stockPending[kind]=pending;return pending.promise;
+  }
+  const stockCountUI=data=>{
+    const node=q('#vitraKpis [data-section="stock"] .kpi-total');if(!node)return;
+    const count=data?.rows?.length;const strong=q("strong",node),unit=q("span",node);
+    if(strong)strong.textContent=Number.isFinite(count)?String(count):"—";
+    if(unit)unit.textContent=count===1?"avaliação":"avaliações";
+  };
+  function updateOfficialPerformance(root,result){
+    if(!root?.isConnected||!canPerformance())return;
+    const rs=perfPanoramaRecords(result.data.rows);
+    const latest=perfLatest(rs);if(root.dataset.latest&&perfState.date===root.dataset.latest)perfState.date=latest;
+    const signature=result.data.status?.last_success||result.data.rows.map(r=>r.id+":"+r.revision).join("|");
+    if(root.dataset.signature===signature&&root.dataset.offline===String(result.offline))return;
+    root.dataset.signature=signature;root.dataset.offline=String(result.offline);root.dataset.latest=latest;
+    perfMarkup(root,rs,{subtitle:result.offline?"Câmara fria · Consulta offline":"Câmara fria"});
+  }
+  function refreshOfficialStock(){
+    if(vpAllowed())void acquireStock("stock").then(r=>stockCountUI(r.data)).catch(()=>{if(!stockMem.stock)stockCountUI(null)});
+    else stockCountUI(null);
+    if(canPerformance())void acquireStock("index").then(r=>updateOfficialPerformance(q("#panel > .vip-card"),r)).catch(()=>{});
+  }
+  window.addEventListener("online",refreshOfficialStock);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshOfficialStock()});
+  setInterval(()=>{if(!document.hidden)refreshOfficialStock()},60000);
+  // Only enlarged photos are retained, with encryption and a bounded local cache.
+  // No bulk download; explicit logout clears both pilot caches.
+  async function vpOpenedPhotos(){
+    if(!vpAllowed())return [];
+    try{const value=await vpStore("readonly",s=>s.get(vpPhotoKey));if(!value)return [];const decoded=await vpCrypt(value,true);return Array.isArray(decoded)?decoded:[];}catch{return []}
+  }
+  function vpRememberPhoto(url,blobUrl){
+    const localBlob=fetch(blobUrl).then(r=>r.blob()).catch(()=>null);
+    const epoch=vpCacheEpoch,owner=me,valid=()=>epoch===vpCacheEpoch&&sameAccount(me,owner)&&vpAllowed();
+    vpPhotoQueue=vpPhotoQueue.catch(()=>{}).then(async()=>{
+      if(!valid())return;
+      try{
+        const blob=await localBlob;if(!valid()||!blob?.size||blob.size>12*1024*1024||!["image/jpeg","image/png","image/webp"].includes(blob.type))return;
+        const bytes=new Uint8Array(await blob.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+        const item={url,mime:blob.type,data:btoa(binary)},existing=(await vpOpenedPhotos()).filter(x=>x.url!==url&&typeof x.data==="string");
+        let total=item.data.length;const next=[item];for(const x of existing){if(total+x.data.length>24*1024*1024)continue;next.push(x);total+=x.data.length;}
+        if(!valid())return;const encrypted=await vpCrypt(next);if(!encrypted||!valid())return;
+        await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,vpPhotoKey)});
+      }catch{}
+    });
+  }
+  function openOfficialStock(){
     if(!vpAllowed()||q("#va-management-modal"))return;
     const owner=me;
-    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog vp-test-dialog";dialog.setAttribute("aria-label","Teste de integração de estoque");
+    const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog vp-test-dialog";dialog.setAttribute("aria-label","Estoque câmara fria");
     const css=`
     #va-management-modal.vf-dialog.vp-test-dialog{width:100%!important;max-width:100%!important;margin:0!important}
     #va-management-modal.vf-dialog.vp-test-dialog>.vp-host{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
@@ -2289,6 +2400,11 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       #va-management-modal.vp-test-dialog .vp-identity-meta .vp-data-field>b{font-size:12px}
       #va-management-modal.vp-test-dialog .vp-result-cell b{font-size:22px}
     }
+      #va-management-modal.vp-test-dialog .vp-list-title{align-items:center;gap:8px}
+      #va-management-modal.vp-test-dialog .vp-list-title h3{margin-right:auto}
+      #va-management-modal.vp-test-dialog .vp-trace-list dt,#va-management-modal.vp-test-dialog .vp-trace-list dd{color:#405c4e}
+      #va-management-modal.vp-test-dialog .vp-report-tabs button{min-height:44px}
+      #va-management-modal.vp-test-dialog .vp-row:focus-visible{outline:2px solid #46765e;outline-offset:2px}
     @media(max-width:350px){#va-management-modal.vp-test-dialog .vp-report-shell{padding:10px;gap:8px}#va-management-modal.vp-test-dialog .vp-identity-meta{gap:6px}#va-management-modal.vp-test-dialog .vp-trace-list dt,#va-management-modal.vp-test-dialog .vp-trace-list dd{font-size:10px}}
 
     `;
@@ -2298,15 +2414,30 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const close=()=>{if(closed)return;closed=true;disposePhotos();clearInterval(timer);window.removeEventListener("vitra:logout",close);window.removeEventListener("vitra:authenticated",auth);window.removeEventListener("online",autoRefresh);document.removeEventListener("visibilitychange",autoRefresh);if(dialog.open)dialog.close();dialog.remove();};
     const auth=()=>{if(!permitted())close();};window.addEventListener("vitra:logout",close);window.addEventListener("vitra:authenticated",auth);
     const fmt=d=>d?d.split("-").reverse().join("/"):"—",n=v=>v===null||v===undefined||v===""?"—":safe(v),norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g,""),number=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
-    let origin="all",showFilters=false,detailTab="overview",photoObserver=null,photoAbort=null,photoBlobs=[];
-    const disposePhotos=()=>{photoObserver?.disconnect();photoObserver=null;photoAbort?.abort();photoAbort=null;photoBlobs.forEach(u=>URL.revokeObjectURL(u));photoBlobs=[];};
+    let origin="all",showFilters=false,detailTab="overview",photoObserver=null,photoAbort=null,photoBlobs=[],openedPhotoCache=null;
+    const disposePhotos=()=>{openedPhotoCache=null;photoObserver?.disconnect();photoObserver=null;photoAbort?.abort();photoAbort=null;photoBlobs.forEach(u=>URL.revokeObjectURL(u));photoBlobs=[];};
     const photoURL=value=>{try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="download.paripassu.com.br"&&!u.username&&!u.password&&!u.port&&/^\/public\/clicq\/\d+\/(?:[^/]+\/)*aplicacoes-de-questionario\/[0-9a-f-]{36}\//i.test(u.pathname)?u.href:null;}catch{return null}};
     const photos=value=>[...new Set((String(value??"").match(/https:\/\/download\.paripassu\.com\.br\/[^\s,<>]+/g)||[]).map(photoURL).filter(Boolean))];
     const photoGrid=(values,caption,compact=false)=>{const urls=[...new Set(values.flatMap(photos))];return urls.length?'<div class="vp-photos'+(compact?' vp-compact-photos':'')+'">'+urls.map((u,i)=>'<button type="button" class="vp-photo" data-photo="'+safe(u)+'" aria-label="'+safe(caption+" · foto "+(i+1))+'" data-ready="false"><span>'+(offline||!navigator.onLine?"Conecte-se para carregar":"Foto "+(i+1)+" · carregar")+'</span></button>').join("")+'</div>'+(compact?'':'<p class="vp-photo-caption">'+urls.length+' '+(urls.length===1?'foto':'fotos')+' · toque para ampliar</p>'):""};
+    function displayPhoto(btn,blob){
+      if(!permitted()||!btn.isConnected)return;
+      const src=URL.createObjectURL(blob);photoBlobs.push(src);
+      const im=document.createElement("img");im.alt=btn.getAttribute("aria-label")||"Foto da avaliação";im.onload=()=>{if(permitted()&&btn.isConnected){btn.dataset.ready="true";btn.dataset.blob=src;}};
+      im.onerror=()=>{im.remove();btn.querySelector("span").textContent="Foto indisponível · tentar novamente";};im.src=src;btn.append(im);
+    }
     async function loadImage(btn,retry=false){
       if(!permitted()||!btn.isConnected||btn.dataset.ready==="true"||btn.dataset.loading==="true"||(!retry&&btn.dataset.attempted))return;
       const url=photoURL(btn.dataset.photo);if(!url)return;
-      if(offline||!navigator.onLine){btn.querySelector("span").textContent="Conecte-se para carregar";return;}
+      if(offline||!navigator.onLine){
+        btn.dataset.loading="true";btn.dataset.attempted="true";
+        try{
+          openedPhotoCache??=vpOpenedPhotos();const items=await openedPhotoCache,hit=items.find(x=>x.url===url);
+          if(hit&&["image/jpeg","image/png","image/webp"].includes(hit.mime)&&permitted()&&btn.isConnected){
+            const bytes=Uint8Array.from(atob(hit.data),c=>c.charCodeAt(0));displayPhoto(btn,new Blob([bytes],{type:hit.mime}));return;
+          }
+        }catch{}finally{delete btn.dataset.loading;}
+        if(btn.isConnected)btn.querySelector("span").textContent="Conecte-se para carregar";return;
+      }
       const signal=photoAbort?.signal;if(!signal||signal.aborted)return;
       btn.dataset.loading="true";btn.dataset.attempted="true";btn.querySelector("span").textContent="Carregando…";
       try{
@@ -2319,23 +2450,22 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         const sample=new Uint8Array(12);let copied=0;for(const c of chunks){const n=Math.min(12-copied,c.length);sample.set(c.subarray(0,n),copied);copied+=n;if(copied>=12)break;}
         const mime=sample[0]===255&&sample[1]===216&&sample[2]===255?"image/jpeg":sample[0]===137&&sample[1]===80&&sample[2]===78&&sample[3]===71&&sample[4]===13&&sample[5]===10&&sample[6]===26&&sample[7]===10?"image/png":String.fromCharCode(...sample.slice(0,4))==="RIFF"&&String.fromCharCode(...sample.slice(8,12))==="WEBP"?"image/webp":"";
         if(!mime)throw Error("Formato não reconhecido");
-        const src=URL.createObjectURL(new Blob(chunks,{type:mime}));photoBlobs.push(src);
-        const im=document.createElement("img");im.alt=btn.getAttribute("aria-label")||"Foto da avaliação";im.onload=()=>{if(permitted()&&btn.isConnected){btn.dataset.ready="true";btn.dataset.blob=src;}};
-        im.onerror=()=>{im.remove();btn.querySelector("span").textContent="Foto indisponível · tentar novamente";};im.src=src;btn.append(im);
+        displayPhoto(btn,new Blob(chunks,{type:mime}));
       }catch(e){if(btn.isConnected&&!signal.aborted)btn.querySelector("span").textContent="Foto indisponível · tentar novamente";}
       finally{if(btn.isConnected)delete btn.dataset.loading;}
     }
     function activatePhotos(){
-      photoAbort=new AbortController();if(offline||!navigator.onLine)return;
+      photoAbort=new AbortController();
       if("IntersectionObserver" in window){photoObserver=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){photoObserver?.unobserve(e.target);loadImage(e.target);}}),{root:host.querySelector(".vp-main"),rootMargin:"80px"});host.querySelectorAll(".vp-photo").forEach(b=>photoObserver.observe(b));}
     }
     function zoom(btn){
       if(!permitted()||!photoBlobs.includes(btn.dataset.blob))return;
+      if(!offline&&navigator.onLine)vpRememberPhoto(photoURL(btn.dataset.photo),btn.dataset.blob);
       host.querySelector(".vp-zoom")?.remove();const panel=document.createElement("div");panel.className="vp-zoom";panel.setAttribute("role","dialog");panel.setAttribute("aria-label","Foto ampliada");
       const hdr=document.createElement("header"),label=document.createElement("b"),closeBtn=document.createElement("button"),img=document.createElement("img");
       label.textContent=btn.getAttribute("aria-label")||"Foto";closeBtn.type="button";closeBtn.dataset.vp="zoom-close";closeBtn.textContent="Fechar";hdr.append(label,closeBtn);img.alt=label.textContent;img.src=btn.dataset.blob;panel.append(hdr,img);host.append(panel);closeBtn.focus();
     }
-    const head=title=>'<header class="vf-head"><button type="button" class="vf-back vf-nav-button" data-vp="back" aria-label="Voltar" title="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div class="vf-head-title"><span>VITRA · TESTE PRIVADO</span><h2>'+safe(title)+'</h2></div><button type="button" class="vf-home vf-nav-button" data-vp="home" aria-label="Tela inicial" title="Tela inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5.5 9v11h13V9M9.5 20v-6h5v6"/></svg></button></header>';
+    const head=title=>'<header class="vf-head"><button type="button" class="vf-back vf-nav-button" data-vp="back" aria-label="Voltar" title="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div class="vf-head-title"><span>VITRA · QUALIDADE</span><h2>'+safe(title)+'</h2></div><button type="button" class="vf-home vf-nav-button" data-vp="home" aria-label="Tela inicial" title="Tela inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5.5 9v11h13V9M9.5 20v-6h5v6"/></svg></button></header>';
     const count=r=>(r.boxes||[]).reduce((a,b)=>(a[b.kind]=(a[b.kind]||0)+1,a),{approved:0,restriction:0,rejected:0});
     const status=r=>(r.issues||[]).length?["Em conferência","warn"]:count(r).rejected?["Com reprovação","bad"]:count(r).restriction?["Com restrição","warn"]:count(r).approved?["Aprovada","good"]:["Sem resultado","warn"];
     const kindLabel=k=>({approved:"Aprovada",rejected:"Reprovada",restriction:"Restrição"})[k]||"Pendente";
@@ -2382,7 +2512,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const sourceKindMemo=new Map();
     const sourceKinds=r=>{
       const keys=[r.producer,r.producer2].filter(Boolean),key=JSON.stringify(keys);if(sourceKindMemo.has(key))return sourceKindMemo.get(key);const known=keys.map(k=>{
-        if(typeof stockData!=="undefined"&&Array.isArray(stockData)){const hits=[...new Set(stockData.filter(s=>[norm(k),norm(keys.join(" / ")),norm(keys.join(" "))].includes(norm(s.producer))).map(s=>s.origin).filter(x=>x==="own"||x==="external"))];if(hits.length===1)return hits[0];if(hits.length>1)return "unknown";}const area=String(k).replace(/\s+/g,"").toUpperCase();if(typeof A!=="undefined"&&A&&Object.prototype.hasOwnProperty.call(A,area))return "own";return "unknown";
+        if(typeof stockOriginCatalog!=="undefined"){const known=stockOriginCatalog[norm(k)];if(known==="own"||known==="external")return known;}const area=String(k).replace(/\s+/g,"").toUpperCase();if(typeof A!=="undefined"&&A&&Object.prototype.hasOwnProperty.call(A,area))return "own";return "unknown";
       });
       sourceKindMemo.set(key,known);return known;
     };
@@ -2469,7 +2599,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         const panel=showFilters?'<section class="vp-refine" aria-label="Filtros de avaliações"><label>Período<select data-vp-date>'+options([["all","Histórico integral"],...dates.map(d=>[d,reportDate(d)])],date)+'</select></label><label>Origem<select data-vp-origin>'+options(origins,origin)+'</select></label><label>Resultado<select data-vp-filter>'+options(results,filter)+'</select></label><div class="vp-refine-end">'+(activeCount?'<button type="button" class="vp-soft-btn" data-vp="clear-filters">Limpar filtros</button>':"")+'<button type="button" class="vp-soft-btn" data-vp="filters">Concluir</button></div></section>':"";
         const chips=activeCount?'<div class="vp-chips">'+(date!=="all"?'<button class="vp-chip" data-vp="all-dates">'+safe(reportDate(date))+' ×</button>':"")+(origin!=="all"?'<button class="vp-chip" data-vp="reset-origin">'+safe(origins.find(x=>x[0]===origin)?.[1])+' ×</button>':"")+(filter!=="all"?'<button class="vp-chip" data-vp="reset-result">'+safe(results.find(x=>x[0]===filter)?.[1])+' ×</button>':"")+'</div>':"";
         let lastDay=null;const rows=filtered.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).slice(0,listLimit).map(x=>{const st=status(x),lots=[x.lot,secondLot(x)].filter(Boolean).join(" / "),heading=date==="all"&&lastDay!==x.date?'<div class="vp-day">'+reportDate(x.date)+'</div>':"";lastDay=x.date;return heading+'<button type="button" class="vp-row '+sourceOrigin(x)+'" data-id="'+safe(x.id)+'"><div>'+originBadge(x)+'<strong>'+safe([x.producer,x.producer2].filter(Boolean).join(" / "))+'</strong><small>'+safe([x.variety,x.variety2,x.klass].filter(Boolean).join(" · "))+'</small><small>'+safe(x.time)+' · '+safe(x.evaluator||"Avaliador não informado")+' · Lote '+n(lots)+' · '+n(x.evaluated)+' cx.</small></div>'+tag(st[1],st[0]==='Com reprovação'?'Reprovação':st[0]==='Com restrição'?'Restrição':st[0])+svgIcon("next")+'</button>';}).join("");
-        host.innerHTML=head("Estoque integrado")+'<main class="vf-body vp-main vp-list-screen"><div class="vp-dashboard-top">'+(offline&&!message?'<span class="vp-history-offline">Consulta offline</span>':"")+(message?'<div class="vp-alert" role="status">'+safe(message)+'</div>':"")+controls+panel+chips+(payload?summary:"")+'</div><div class="vp-list-title"><h3>Histórico</h3><small>Mais recentes primeiro</small></div><div class="vp-list">'+(rows||'<div class="vp-empty">'+(busy?"Consultando avaliações…":payload?"Nenhuma avaliação encontrada.":"Histórico indisponível.")+'</div>')+'</div>'+(filtered.length>listLimit?'<button type="button" class="vp-more" data-vp="more">Carregar mais avaliações</button>':"")+'</main>';
+        host.innerHTML=head("Estoque câmara fria")+'<main class="vf-body vp-main vp-list-screen"><div class="vp-dashboard-top">'+(offline&&!message?'<span class="vp-history-offline">Consulta offline</span>':"")+(message?'<div class="vp-alert" role="status">'+safe(message)+'</div>':"")+controls+panel+chips+(payload?summary:"")+'</div><div class="vp-list-title"><h3>Histórico</h3>'+'</div><div class="vp-list">'+(rows||'<div class="vp-empty">'+(busy?"Consultando avaliações…":payload?"Nenhuma avaliação encontrada.":"Histórico indisponível.")+'</div>')+'</div>'+(filtered.length>listLimit?'<button type="button" class="vp-more" data-vp="more">Carregar mais avaliações</button>':"")+'</main>';
       }
     }
     async function load(){
@@ -2477,30 +2607,24 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       const before=payload,priorMessage=message,priorOffline=offline;let redraw=!before;busy=true;
       if(!before){message="";render();}
       try{
-        if(offlineMode||!navigator.onLine){offline=true;payload=before||await vpReadCache();message=payload?"":"Não há cópia offline disponível neste aparelho.";redraw=true;return;}
-        await freshSession();if(!permitted())return;
-        const response=await fetch(settings.url+"/functions/v1/vitra-panorama-test",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"list"}),signal:AbortSignal.timeout(65000)});
-        const data=await response.json().catch(()=>null);if(!permitted())return;if(response.status===401||response.status===403){vpClear();close();return;}if(!response.ok||!data?.ok||!Array.isArray(data.rows))throw Error(data?.message||"Sincronização indisponível.");
-        const knownCount=Number(data.status?.source_rows),ids=new Set(data.rows.map(r=>r.id));
-        if(ids.size!==data.rows.length||data.rows.some(r=>!r.id||!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date)))||(Number.isFinite(knownCount)&&knownCount>data.rows.length))throw Error("Histórico recebido incompleto");
-        const prior=before||await vpReadCache();
-        if(prior?.rows?.length>data.rows.length){payload=prior;offline=true;message="Histórico recebido incompleto; última cópia integral preservada.";redraw=true;return;}
-        const unchanged=before?.rows?.length===data.rows.length&&data.rows.every((r,i)=>r.id===before.rows[i].id&&r.revision===before.rows[i].revision);
-        payload=data;offline=false;message=data.warning||"";redraw=!unchanged||priorOffline||message!==priorMessage;
-        if(!unchanged||!before){const cached=await vpWriteCache(data);if(!cached&&!message){message="Dados online; cópia offline indisponível.";redraw=true;}}
-      }catch(e){if(!permitted())return;const cache=before||await vpReadCache();if(cache){payload=cache;offline=true;message="Consulta indisponível; exibindo o histórico preservado.";}else message=String(e?.message||"Sem conexão. Tente novamente.");redraw=true;}
-      finally{busy=false;if(permitted()&&redraw&&!selected){const pos=q(".vp-main",host)?.scrollTop||0,active=document.activeElement,search=!!active?.hasAttribute?.("data-vp-search"),selection=search?active.selectionStart:null;render();const main=q(".vp-main",host);if(main)main.scrollTop=pos;if(search){const input=q("[data-vp-search]",host);input?.focus({preventScroll:true});if(selection!==null)input?.setSelectionRange(selection,selection);}}}
+        const result=await acquireStock("stock");if(!permitted())return;
+        const data=result.data,unchanged=before?.rows?.length===data.rows.length&&data.rows.every((r,i)=>r.id===before.rows[i].id&&r.revision===before.rows[i].revision);
+        payload=data;offline=result.offline;message=result.warning||"";stockCountUI(data);redraw=!unchanged||priorOffline!==offline||message!==priorMessage;
+        if(selected&&before){const old=before.rows.find(r=>r.id===selected),next=data.rows.find(r=>r.id===selected);redraw=!!next&&old?.revision!==next.revision;}
+      }catch(e){if(!permitted())return;if(e.denied){vpClear();close();return;}const cache=before||await vpReadCache();if(cache){payload=cache;offline=true;message="Consulta indisponível; exibindo o histórico preservado.";}else message=String(e?.message||"Sem conexão. Tente novamente.");redraw=true;}
+      finally{busy=false;if(permitted()&&redraw&&(!selected||!host.querySelector(".vp-zoom"))){const pos=q(".vp-main",host)?.scrollTop||0,active=document.activeElement,search=!!active?.hasAttribute?.("data-vp-search"),selection=search?active.selectionStart:null;render();const main=q(".vp-main",host);if(main)main.scrollTop=pos;if(search){const input=q("[data-vp-search]",host);input?.focus({preventScroll:true});if(selection!==null)input?.setSelectionRange(selection,selection);}}}
     }
     host.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!permitted())return;const act=b.dataset.vp;if(act==="home")close();if(act==="back"){if(selected){selected="";render();}else close();}if(act==="filters"){showFilters=!showFilters;render();}if(act==="reset-origin"){origin="all";listLimit=50;render()}if(act==="all-dates"){date="all";listLimit=50;render()}if(act==="clear-filters"){date="all";filter="all";origin="all";listLimit=50;render()}if(act==="more"){listLimit+=50;render()}if(act==="reset-result"){filter="all";listLimit=50;render()}if(b.dataset.id){selected=b.dataset.id;detailTab="overview";render();}if(b.dataset.originSelect){origin=b.dataset.originSelect;listLimit=50;render();}if(b.dataset.tab){detailTab=b.dataset.tab;render();}if(b.dataset.jump)host.querySelector(b.dataset.jump)?.scrollIntoView({block:"start",behavior:"smooth"});if(b.classList.contains("vp-photo")){if(b.dataset.ready==="true")zoom(b);else loadImage(b,true);}if(act==="zoom-close")host.querySelector(".vp-zoom")?.remove();});
     host.addEventListener("change",e=>{if(e.target.hasAttribute("data-vp-date")){date=e.target.value;listLimit=50;render()}if(e.target.hasAttribute("data-vp-filter")){filter=e.target.value;listLimit=50;render()}if(e.target.hasAttribute("data-vp-origin")){origin=e.target.value;listLimit=50;render()}});
     host.addEventListener("input",e=>{if(e.target.hasAttribute("data-vp-search")){query=e.target.value;listLimit=50;const pos=e.target.selectionStart;render();const input=q("[data-vp-search]",host);input?.focus();input?.setSelectionRange(pos,pos);}});
     dialog.addEventListener("cancel",e=>{e.preventDefault();if(host.querySelector(".vp-zoom")){host.querySelector(".vp-zoom").remove();return;}if(selected){selected="";detailTab="overview";render()}else close()});
-    const autoRefresh=()=>{if(permitted()&&!selected&&navigator.onLine&&!offlineMode&&!document.hidden&&!document.activeElement?.matches?.("input,select,textarea"))load()};
+    const autoRefresh=()=>{if(permitted()&&navigator.onLine&&!offlineMode&&!document.hidden&&!host.querySelector(".vp-zoom")&&!document.activeElement?.matches?.("input,select,textarea"))load()};
     const timer=setInterval(autoRefresh,60000);
     window.addEventListener("online",autoRefresh);document.addEventListener("visibilitychange",autoRefresh);
     render();load();
   }
 
+  window.VitraStockOpen=openOfficialStock;
   function unlock() {
     root.innerHTML = "";
     document.documentElement.classList.remove("va-locked");
@@ -2553,7 +2677,6 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (labelAllowed()?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
-      (vpAllowed()?'<button type="button" id="va-panorama-test">Estoque integrado · Teste</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
@@ -2567,7 +2690,6 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       account.open = false;
       openManagement();
     });
-    q("#va-panorama-test", account)?.addEventListener("click",()=>{account.open=false;openPanoramaTest();});
     q("#va-mobile-labels", account)?.addEventListener("click", () => {
       account.open = false;
       openLabelReview();
@@ -2581,7 +2703,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     document.documentElement.classList.toggle("vitra-offline-mode",offlineMode);
     if(offlineMode){const note=document.createElement("div");note.setAttribute("role","status");note.style.cssText="font-size:12px;padding:6px 10px;color:inherit";note.textContent=navigator.onLine?"Consulta local · sincronização pendente":"Sem internet · consulta local disponível";q(".va-account-options",account)?.prepend(note);if(!session?.access_token){const b=document.createElement("button");b.type="button";b.textContent="Reconectar conta";b.addEventListener("click",()=>{if(navigator.onLine)loginPage("Entre para sincronizar novamente.");});q(".va-account-options",account)?.prepend(b);}}
     window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:offlineMode?"member":me?.role||"member",offline:offlineMode}}));
-    prepareCalendar();prepareLabels();
+    prepareCalendar();prepareLabels();refreshOfficialStock();
   }
   const moduleKeys={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished","external-reception":"reception",stock:"stock",recep:"reception",titul:"titulation",estoque:"stock"};
   function applyModuleVisibility(){
