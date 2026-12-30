@@ -89,6 +89,10 @@ function audit(){
  assert(vitraPruningFacts({formationStatus:true,formationSourcePruning:"28/09/2026"},new Date("2026-12-30T14:00:00Z")).age===93,"Poda de formação 205A");
  assert(vitraFormationCard("205A",A["205A"]).includes("28/09/2026")&&vitraFormationCard("205A",A["205A"]).includes("data:image/webp;base64,")&&vitraFormationCard("205A",A["205A"]).includes("Sem previsão"),"Formação com poda real, foto offline ilustrativa e sem previsão");
  assert(vitraIsTimpson("Timpson")&&vitraIsTimpson(" TIMPSON™ ")&&!vitraIsTimpson("Thompson"),"Foto reutilizada por variedade, não por válvula, sem confundir cultivares");
+ assert(vitraVarietyPng("Scarlota")==="imagens/variedades/png/scarlotta.png"&&vitraVarietyPng("Scarlotta Seedless®")==="imagens/variedades/png/scarlotta.png"&&vitraVarietyInline("Scarlota").startsWith("data:image/webp;base64,"),"Scarlotta com imagem offline por variedade");
+ assert(vitraVarietyPng("Arra 36")==="imagens/variedades/png/arra-cherry.png"&&vitraVarietyPng("Ísis")==="imagens/variedades/png/brs-isis.png","Aliases do calendário reutilizam imagens");
+ assert(vitraVarietyPng("Timpson")==="imagens/variedades/png/timpson.png"&&vitraVarietyInline("Timpson").startsWith("data:image/webp;base64,"),"PNG Timpson com miniatura offline");
+ assert(titulacaoRuas["105A-2026-09-21|30/12/2026"].rows.length===10&&A["105A"].t.filter(t=>t[0]==="30/12/2026").length===1&&!A["209B"].t.some(t=>t[0]==="30/12/2026")&&!A["309B"].t.some(t=>t[0]==="30/12/2026"),"Titulação externa por imagem sem duplicar publicações na nuvem");
  const actual111=renderDamagePanel("Cachos enganchados e compactos em grande quantidade; cachos ralos em quantidade moderada; glomerela e desuniformidade de coloração em quantidade mínima. Pré-limpeza necessária.");
  assert(actual111.includes("Cachos enganchados e cachos compactos")&&actual111.includes("Pré-limpeza não necessária")&&!actual111.includes("Pré-limpeza necessária"),"Caso real 111B, 14 dias: impacto preservado e pré-limpeza dispensada");
  assert(!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade mínima.").length,"Não acionar por quantidade mínima");
