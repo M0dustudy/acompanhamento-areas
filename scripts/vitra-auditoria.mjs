@@ -149,6 +149,14 @@ function audit(){
  const renderOne=(code,status)=>{
   st=status;ar=code;
   const markup=renderAreaCard(code);
+  const record=vitraCycleData(code);
+  if(record.formationStatus){
+   assert(markup.includes("vitra-formation-card")&&markup.includes("Sem previsão")&&markup.includes("Poda de formação"),code+" cartão de formação incompleto");
+   assert(!markup.includes("area-information")&&!markup.includes("data-field-stage")&&!markup.includes("Potencial Geral")&&!markup.includes("overdue-forecast"),code+" formação não pode simular produção");
+   assert((record.c||[]).every(c=>!c[1])&&!record.t?.length&&!record.r?.length&&!record.f,code+" dados produtivos indevidos na formação");
+   assert(record.fieldPdf&&markup.includes(encodeURIComponent(record.fieldPdf)),code+" fonte de formação ausente");
+   return markup;
+  }
   assert(markup.includes('class="area-identity')&&markup.includes('class="area-information"'),code+" sem estrutura de cartão");
   assert(markup.indexOf('class="area-identity')<markup.indexOf('class="area-information"'),code+" ordem estrutural inválida");
   for(const cls of ["field-column","tit-column","reception-column"])assert(markup.includes(cls),code+" painel ausente: "+cls);
@@ -215,3 +223,4 @@ function audit(){
  assert(vitraRecepcaoData("4ª viagem · 13/10",{cycleId:"A-LEGADO-2026"})==="4ª viagem · 13/10/2026","Regressão de data histórica");
  return total;
 }
+

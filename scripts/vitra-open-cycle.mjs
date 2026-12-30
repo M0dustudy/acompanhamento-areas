@@ -20,13 +20,14 @@ const br=x=>x.slice(8)+"/"+x.slice(5,7)+"/"+x.slice(0,4);
 const snapshot=structuredClone(old);delete snapshot.cycleHistory;
 const prefix=(old.cycleId.includes("-LEGADO-")?area:old.cycleId)+"|";
 const archivedRows=Object.fromEntries(Object.entries(rows).filter(([k])=>k.startsWith(prefix)).map(([k,v])=>[k.slice(prefix.length),v]));
+for(const key of Object.keys(rows)){if(key.startsWith(prefix))delete rows[key]}
 const allEvents=payload.events.filter(e=>e.area===area&&e.id>(old.cycleOpenedAfterEvent||0)&&e.id<=marker);
 const newMovements=allEvents.map(e=>({id:e.id,action:e.action,date:br(e.effective_date),from_status:e.from_status,to_status:e.to_status,kind:e.action==="start"?"inicio":e.action==="finish"?"fim":e.action==="resume"?"retomada":e.from_status==="acomp"?"pausa_acomp":"pausa"}));
 snapshot.vitraMovementEvents=[...(snapshot.vitraMovementEvents||[]),...newMovements.filter(e=>!(snapshot.vitraMovementEvents||[]).some(x=>x.id===e.id))];
 areas[area]={v:variety.trim(),f:br(forecast),originalHarvestDate:br(forecast),cycleId:id,cyclePoda:br(pruning),cyclePodaSource:source,cycleOpenedAfterEvent:marker,cycleHistory:[...history,{id:old.cycleId,data:snapshot,rows:archivedRows}],c:[],t:[],r:[]};
 for(const key of Object.keys(groups))groups[key]=groups[key].filter(x=>x!==area);
 groups.acomp.push(area);groups.acomp.sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true}));
-const out=original.replace(gm[1],JSON.stringify(groups)).replace(am[1],JSON.stringify(areas));
+const out=original.replace(gm[1],JSON.stringify(groups)).replace(am[1],JSON.stringify(areas)).replace(rm[1],JSON.stringify(rows));
 new vm.Script([...out.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).find(x=>x.includes("const stockData=")));
 fs.writeFileSync("index.html",out);
 console.log("Ciclo "+id+" preparado; produção anterior e dados por rua preservados. Revise e publique com verificação do GitHub.");
