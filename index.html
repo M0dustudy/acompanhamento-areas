@@ -1048,6 +1048,9 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 .premium-area-card [data-field-damage-panel] .field-preclean-indication.needed{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;max-width:100%;margin:8px 0 0!important;padding:4px 8px!important;border:1px solid #dec89c!important;border-radius:7px!important;background:#f8edda!important;box-shadow:none!important;color:#714d19!important}
 .premium-area-card [data-field-damage-panel] .field-harvest-symbol{display:inline-grid!important;place-items:center;border-radius:50%;height:15px;width:15px;flex:0 0 15px;background:#e8d4ae;color:#78501c!important;font-size:10px;font-weight:800}
 .premium-area-card [data-field-damage-panel] .field-preclean-indication strong{font-size:11.5px!important;color:#714d19!important;line-height:1.3!important;font-weight:800}
+.premium-area-card [data-field-damage-panel] .field-preclean-indication.not-needed{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;max-width:100%;margin:8px 0 0!important;padding:4px 8px!important;border:1px solid #bfd6c7!important;border-radius:7px!important;background:#edf6ef!important;box-shadow:none!important;color:#28583a!important}
+.premium-area-card [data-field-damage-panel] .field-preclean-indication.not-needed strong{color:#28583a!important}
+.premium-area-card [data-field-damage-panel] .field-preclean-indication.not-needed .field-harvest-symbol{background:#d4e7da!important;color:#28583a!important}
 .premium-area-card [data-field-damage-panel] .field-damage-impact{border-top:1px solid #e0e7df;padding:10px 14px 12px!important;margin:0!important;background:#f6f8f3}
 .premium-area-card [data-field-damage-panel] .field-damage-impact p{font-size:11.5px!important;color:#50665a!important}
 .premium-area-card [data-field-damage-panel] .field-damage-empty{padding:13px 14px!important;color:#61756a!important}
@@ -1309,7 +1312,7 @@ function cachosTranslucidosEmGrandeQuantidade(original){
 // demandam limpeza/manuseio adicional antes de colocar os cachos no contentor.
 // Glomerela permanece elegível conforme regra explícita anterior do usuário.
 // Os demais danos continuam registrados; não acionam pré-limpeza por si sós.
-const vitraCleaningDefects=[
+const vitraHarvestDefects=[
  ["Bagas duras",/\bbagas?\s+duras?\b/gi],
  ["Podridão",/\b(?:podrid[aã]o|podres?|bagas?\s+apodrecidas?)\b/gi],
  ["Mosca-da-fruta",/\bmoscas?[-\s]+d(?:a|as|e)[-\s]+frutas?\b/gi],
@@ -1317,6 +1320,8 @@ const vitraCleaningDefects=[
  ["Cachos enganchados",/\bcachos?\s+(?:(?:ralos?|compactos?|transl[uú]cidos?|pequenos?|desuniformes?)\s*(?:,\s*|\s+e\s+))*enganchados?\b/gi],
  ["Cachos compactos",/\bcachos?\s+(?:(?:ralos?|enganchados?|transl[uú]cidos?|pequenos?|desuniformes?)\s*(?:,\s*|\s+e\s+))*compactos?\b/gi]
 ];
+// Enganchados e compactos afetam a colheita/embalamento; não exigem manejo prévio em campo.
+const vitraCleaningDefects=vitraHarvestDefects.filter(([label])=>!["Cachos enganchados","Cachos compactos"].includes(label));
 function vitraTextoConfirmado(text){
  return String(text||"").split(/[;.\n]/).map(t=>t.trim()).filter(Boolean).flatMap(t=>t.split(/\b(?:por[eé]m|contudo|entretanto|mas|enquanto|j[aá])\b/i));
 }
@@ -1374,20 +1379,23 @@ function vitraClassificarOcorrencias(original){
  for(const sentence of String(original||"").split(/;|\.(?=\s|$)|\n/))parse(sentence);
  return {groups,other,impacts,orientations};
 }
-function vitraDanosLimpeza(original,parsed=null){
+function vitraDanosElegiveis(original,parsed,taxonomia){
  const {groups}=parsed||vitraClassificarOcorrencias(original);
  const confirmed=[...groups.grande,...groups.moderada];
- return vitraCleaningDefects.filter(([,pattern])=>confirmed.some(s=>{
+ return taxonomia.filter(([,pattern])=>confirmed.some(s=>{
   pattern.lastIndex=0;
   return !vitraCampoIncerto.test(s)&&pattern.test(s);
  })).map(([label])=>label);
 }
+function vitraDanosLimpeza(original,parsed=null){return vitraDanosElegiveis(original,parsed,vitraCleaningDefects)}
+function vitraDanosColheita(original,parsed=null){return vitraDanosElegiveis(original,parsed,vitraHarvestDefects)}
 function vitraOrientacaoLimpeza(original,parsed=null){
  const p=parsed||vitraClassificarOcorrencias(original);
  const text=p.orientations.join("; ");
  const dispensa=/(?:pr[eé][- ]limpeza dispensada|sem necessidade de pr[eé][- ]limpeza|pr[eé][- ]limpeza n[aã]o necess[aá]ria|n[aã]o precisa de pr[eé][- ]limpeza)/i.test(text);
- const defects=vitraDanosLimpeza(original,p),status=defects.length?"necessária":"";
- return {status,defects,explicit:p.orientations.length>0,conflict:p.orientations.length>0&&(dispensa?!!status:!status),dispensa,selection:cachosTranslucidosEmGrandeQuantidade(original)};
+ const cleaningDefects=vitraDanosLimpeza(original,p),defects=vitraDanosColheita(original,p),needs=cleaningDefects.length>0;
+ const status=needs?"necessária":defects.length?"não necessária":"";
+ return {status,defects,cleaningDefects,explicit:p.orientations.length>0,conflict:p.orientations.length>0&&(dispensa?needs:!needs),dispensa,selection:cachosTranslucidosEmGrandeQuantidade(original)};
 }
 // A enumeração dos motivos operacionais não repete as causas da variação.
 // O texto original fica intacto.
@@ -1487,11 +1495,11 @@ function vitraObservacoesColheita(impacts,defects){
  return {reasons,notes:[...new Set(notes)],text:reasons+(plural?" podem":" pode")+" dificultar o processo."+(remark?" "+remark+".":"")};
 }
 function indicacaoPreLimpeza(status,summary){
- if(status!=="necessária"||!summary.reasons)return "";
+ if(!["necessária","não necessária"].includes(status)||!summary.reasons)return "";
  // Span sem quebra de linha preserva a identificação dos motivos para testes;
  // a informação toda é apresentada ao leitor em um único parágrafo.
- const tail=summary.text.slice(summary.reasons.length);
- return '<section class="field-harvest-impact" role="note"><h5>Problemas que dificultam a colheita</h5><p class="field-harvest-text"><span class="field-harvest-reasons">'+esc(summary.reasons)+'</span>'+esc(tail)+'</p><div class="field-preclean-indication needed"><span class="field-harvest-symbol" aria-hidden="true">!</span><strong>Pré-limpeza necessária</strong></div></section>';
+ const tail=summary.text.slice(summary.reasons.length),needed=status==="necessária";
+ return '<section class="field-harvest-impact" role="note"><h5>Problemas que dificultam a colheita</h5><p class="field-harvest-text"><span class="field-harvest-reasons">'+esc(summary.reasons)+'</span>'+esc(tail)+'</p><div class="field-preclean-indication '+(needed?"needed":"not-needed")+'"><span class="field-harvest-symbol" aria-hidden="true">'+(needed?"!":"✓")+'</span><strong>Pré-limpeza '+(needed?"necessária":"não necessária")+'</strong></div></section>';
 }
 function renderDamagePanel(original,area=null,indice=null,origem="campo"){
  const texto=String(original||"").trim();
@@ -1510,7 +1518,8 @@ function renderDamagePanel(original,area=null,indice=null,origem="campo"){
  // Observações não operacionais preservam seu conteúdo fora do cartão de dificuldade.
  const noteTitle=summary.notes.every(s=>/percentua|potencial de exporta|estimativa de exporta/i.test(s))?"Variação dos percentuais":summary.notes.every(s=>/mist(?:a|ura|ar)|embalamento/i.test(s))?"Embalamento":"Observações da avaliação";
  const notes=summary.notes.length?'<section class="field-damage-impact"><h5>'+noteTitle+'</h5><p>'+esc(summary.notes.map(s=>s+".").join(" "))+'</p></section>':"";
- const originalNote=p.orientations.length&&(!o.status||o.conflict||!p.orientations.every(s=>/^pr[eé][- ]limpeza necess[aá]ria$/i.test(s)))?
+ const resolvedStructural=o.status==="não necessária";
+ const originalNote=p.orientations.length&&!resolvedStructural&&(!o.status||o.conflict||!p.orientations.every(s=>/^pr[eé][- ]limpeza necess[aá]ria$/i.test(s)))?
   '<details class="field-damage-source"><summary>'+(o.conflict?"Conferir orientação do laudo":"Orientação do laudo")+'</summary><p>'+join(p.orientations)+'</p></details>':"";
  const ledger=rows?'<div class="field-damage-ledger">'+rows+'</div>':'<p class="field-damage-empty">'+(texto?"Não há quantidade definida para exibição.":"Não informado.")+'</p>';
  return '<div class="prob campodanos" data-field-damage-panel><div class="field-damage-heading"><h4>Danos observados</h4><p>Quantidade de cachos afetados por cada problema</p></div>'+ledger+operational+notes+originalNote+'</div>';

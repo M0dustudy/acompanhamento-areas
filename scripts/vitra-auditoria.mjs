@@ -59,7 +59,7 @@ function audit(){
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 01/12/2026"],["07 dias · 04/12/2026"]]}).extra[0].reavaliacao,"Nova avaliação após etapa de 07 dias na mesma semana");
 
  // Pré-limpeza: quantidade de cachos afetados, não gravidade do defeito.
- for(const damage of ["Podridão","Bagas duras","Mosca-da-fruta","Glomerela","Glomerella","Cachos enganchados","Cachos compactos"]){
+ for(const damage of ["Podridão","Bagas duras","Mosca-da-fruta","Glomerela","Glomerella"]){
   for(const quantity of ["em grande quantidade","em quantidade elevada","em quantidade moderada"])assert(vitraOrientacaoLimpeza(damage+" "+quantity+".").status==="necessária",damage+" "+quantity);
   for(const quantity of ["em pequena quantidade","em quantidade mínima","em menor quantidade","", "em quantidade representativa"])assert(!vitraOrientacaoLimpeza(damage+" "+quantity+".").status,"Não ativar sem quantidade suficiente: "+damage+" "+quantity);
  }
@@ -69,8 +69,20 @@ function audit(){
  assert(vitraDanosLimpeza("Suspeita de mosca-da-fruta em grande quantidade. Bagas duras não observadas.").length===0,"Não sinalizar hipótese/ausência");
  assert(!vitraOrientacaoLimpeza("Desuniformidade de tamanho e cor em grande quantidade; cigarrinha, cicatrizes, cachos ralos e enganchados.").status,"Não sinalizar dano visual ou cachos enganchados sem quantidade");
  for(const damage of ["Toquinhos","Bagas mocadas","Bagas rachadas","Bagas rompidas","Bagas aguadas","Cigarrinha","Cicatrizes","Cachos ralos"]){assert(!vitraOrientacaoLimpeza(damage+" em grande quantidade.").status,"Não acionar por dano fora da regra: "+damage);}
- assert(vitraDanosLimpeza("Cachos ralos, compactos e enganchados em grande quantidade.").length===2,"Reconhecer compactação e enganchados em enumeração");
- assert(vitraDanosLimpeza("Cachos enganchados e compactos em quantidade moderada, podendo dificultar a colheita.").length===2,"Impacto registrado e duas ocorrências elegíveis");
+ assert(vitraDanosColheita("Cachos ralos, compactos e enganchados em grande quantidade.").length===2&&!vitraDanosLimpeza("Cachos ralos, compactos e enganchados em grande quantidade.").length,"Reconhecer compactos e enganchados somente como dificuldade da colheita");
+ assert(vitraDanosColheita("Cachos enganchados e compactos em quantidade moderada, podendo dificultar a colheita.").length===2&&!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade moderada, podendo dificultar a colheita.").length,"Impacto registrado sem pré-limpeza");
+ for(const damage of ["Cachos enganchados","Cachos compactos","Cachos enganchados e compactos"]){
+   for(const qty of ["grande quantidade","quantidade moderada"]){
+     const txt=damage+" em "+qty+". Pré-limpeza necessária.";
+     const o=vitraOrientacaoLimpeza(txt);
+     assert(o.status==="não necessária"&&o.defects.length&&!o.cleaningDefects.length,"Estrutura do cacho não exige pré-limpeza: "+txt);
+     const out=renderDamagePanel(txt);
+     assert(out.includes("Problemas que dificultam a colheita")&&out.includes("Pré-limpeza não necessária")&&!out.includes("Pré-limpeza necessária"),"Orientação atual sem aviso contraditório");
+   }
+ }
+ assert(vitraOrientacaoLimpeza("Cachos enganchados e compactos em grande quantidade; podridão em quantidade moderada.").status==="necessária","Dano de pré-limpeza concomitante mantém indicação");
+ const actual111=renderDamagePanel("Cachos enganchados e compactos em grande quantidade; cachos ralos em quantidade moderada; glomerela e desuniformidade de coloração em quantidade mínima. Pré-limpeza necessária.");
+ assert(actual111.includes("Cachos enganchados e cachos compactos")&&actual111.includes("Pré-limpeza não necessária")&&!actual111.includes("Pré-limpeza necessária"),"Caso real 111B, 14 dias: impacto preservado e pré-limpeza dispensada");
  assert(!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade mínima.").length,"Não acionar por quantidade mínima");
  assert(!vitraOrientacaoLimpeza("Cicatrizes em grande quantidade; mosca-da-fruta em quantidade mínima.").status,"Quantidade não transborda entre grupos");
  assert(!vitraOrientacaoLimpeza("Cicatrizes em grande quantidade e podridão em pequena quantidade.").status,"Separar quantidades por conjunção");
