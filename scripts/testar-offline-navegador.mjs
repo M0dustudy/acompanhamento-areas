@@ -333,10 +333,16 @@ try{
     if(code==="304B"&&brix.data==="21/12/2026"&&A[code].t.some(t=>t[0]==="21/12/2026"&&t[1].includes("Negra: Brix 17,80")&&t[1].includes("Vermelha: Brix 16,40"))&&brix.cls!=="brix-cor-alto")failures.push("304B: as duas condições acima de 16 exigem cor lilás");
    }
    for(const [status,codes] of Object.entries(groups)){
-    ps(status);
+    if(status==="formacao"){ps("fim");vitraFinishedTab="formation";render();}else ps(status);
     for(const code of codes){
      pa(code);total++;
      const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
+     if(status==="formacao"){
+      if(!card?.classList.contains("vitra-formation-card")||info||!card.textContent.includes("Sem previsão")||!card.textContent.includes("Poda de formação"))failures.push(code+" formação indevida");
+      if(card&&(card.scrollWidth>card.clientWidth+3||card.querySelector("[data-field-stage],.vq-classification,.area-overdue-notice")))failures.push(code+" formação com largura ou dados produtivos indevidos");
+      check(code,card,".vitra-formation-top,.vitra-formation-meta,.area-doc-links,.pdfbtn,.vitra-production-switch");
+      continue;
+     }
      if(!info||info.clientWidth<card.clientWidth-4)failures.push(code+" largura");
      if(innerWidth>=901&&info){const nodes=[...info.querySelectorAll(':scope > .field-column,:scope > .tit-column,:scope > .reception-column')].filter(x=>x.getClientRects().length);const boxes=nodes.map(x=>x.getBoundingClientRect());if(boxes.some((b,i)=>i>0&&(boxes[i-1].bottom>b.top+2||Math.abs(boxes[i-1].left-b.left)>2)))failures.push(code+" seções desktop");}
      const selectors=".area-column,.vtp-overview-row,.vtp-overview-head,.vtp-navigation,.vq-classification,.prob.campodanos,[data-field-damage-panel] .field-damage-row,[data-field-damage-panel] .field-damage-impact,[data-field-damage-panel] .field-harvest-impact,.vtp-period,.vtp-fruit-metrics";
