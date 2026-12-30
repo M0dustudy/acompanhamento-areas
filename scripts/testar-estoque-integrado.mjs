@@ -64,5 +64,28 @@ try {
  await m.c.setOffline(true);await m.page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));await m.page.locator('[data-section="stock"]').click();await m.page.locator('.vp-row').first().waitFor();assert.equal(await m.page.locator('[data-vp-count]').innerText(),"6");await m.c.close();
  const indexOnly={...member,id:"m2",username:"test.index",module_access:{stock:false,performance:true,labels:false}};
  const o=await setup(indexOnly);assert.equal(await o.page.locator('[data-section="stock"]').isVisible(),false);await o.page.locator('.vip-kpi').click();await o.page.locator('[data-vip-total]').waitFor();assert.equal(await o.page.locator('[data-vip-total]').innerText(),"11");await o.c.close();
+ // Excess classifications must be reconciled independently of the declared quantity.
+ fixture.rows=[
+   make(8,"2026-12-29",2,["approved","approved","rejected"],"CQ01","10:00","10:15"),
+   make(9,"2026-12-30",2,["rejected","approved","approved"],"CQ01","10:00","10:15"),
+   make(10,"2026-12-28",2,["approved"],"CQ01","10:00","10:15")
+ ];
+ const reconcile=await setup(indexOnly);
+ await reconcile.page.locator('.vip-kpi').click();await reconcile.page.locator('[data-vip-total]').waitFor();
+ await reconcile.page.locator('[data-perf-period="week"]').click();
+ await reconcile.page.locator('.vip-details summary').click();
+ assert.equal((await reconcile.page.locator('[data-vip-total]').innerText()).trim(),"6");
+ assert((await reconcile.page.locator('.vip-detail-meta').innerText()).includes("7 resultados informados"));
+ const reconciliation=(await reconcile.page.locator('[data-perf-reconcile]').innerText()).trim();
+ assert(reconciliation.includes("1 caixa sem resultado"));assert(reconciliation.includes("2 resultados excedentes"));
+ await reconcile.page.locator('[data-perf-period="day"]').click();
+ for(let i=0;i<2;i++){
+   assert.equal((await reconcile.page.locator('[data-vip-total]').innerText()).trim(),"2");
+   assert.equal((await reconcile.page.locator('.vip-quality-cell.vip-approved strong').innerText()).trim(),"2");
+   assert.equal((await reconcile.page.locator('.vip-quality-cell.vip-rejected strong').innerText()).trim(),"1");
+   assert((await reconcile.page.locator('[data-perf-reconcile]').innerText()).includes("1 resultado excedente"));
+   if(i===0)await reconcile.page.locator('[data-perf-step="-1"]').click();
+ }
+ await reconcile.c.close();
  console.log("PASS official stock, isolated permissions, index refresh, responsive, prefetch and cached opened photos offline.");
  }finally{await browser.close();server.close();}

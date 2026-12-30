@@ -1110,7 +1110,8 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       const explicit=String(r.sourceIdentification?.quantidadeCaixasAvaliadas??r.evaluatedBoxes??"").trim();
       const n=/^\d+$/.test(explicit)&&Number.isSafeInteger(Number(explicit))?Number(explicit):details.length||listed.filter(v=>/^Caixa\s*\d+\s*:/i.test(String(v))).length;
       const evaluator=perfEvaluator(r.sourceIdentification?.avaliador)||perfEvaluator(r.evaluator);
-      const results=(details.length?details.map(b=>b?.result):Array.isArray(r.results)?r.results:listed.map(v=>String(v).replace(/^Caixa\s*\d+\s*:\s*/i,""))).slice(0,n);
+      // Preserve all recorded outcomes; excess is reconciliation, not a positional choice.
+      const results=details.length?details.map(b=>b?.result):Array.isArray(r.results)?r.results:listed.map(v=>String(v).replace(/^Caixa\s*\d+\s*:\s*/i,""));
       const classified={approved:0,restricted:0,rejected:0};
       for(const result of results){
         const v=String(result||"").trim().toLocaleLowerCase("pt-BR");
@@ -1118,7 +1119,8 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         else if(v==="aprovado com restrição"||v==="aprovada com restrição")classified.restricted++;
         else if(v==="reprovado"||v==="reprovada")classified.rejected++;
       }
-      records.push({date,evaluator,n,classified,extra:perfExtraSignal(r,date),stage:"stock"});
+      const resultCount=classified.approved+classified.restricted+classified.rejected;
+      records.push({date,evaluator,n,classified,missingResults:Math.max(0,n-resultCount),excessResults:Math.max(0,resultCount-n),extra:perfExtraSignal(r,date),stage:"stock"});
     }
     return records;
   }
@@ -1150,18 +1152,19 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   function perfSummarize(records,period,date){
     const [from,to]=perfBounds(period,date);
     const rows=records.filter(r=>r.stage==="stock"&&r.date>=from&&r.date<=to), days=new Map(), users=new Map();
-    let boxes=0,unknown=0,unquantified=0,approved=0,restricted=0,rejected=0;
+    let boxes=0,unknown=0,unquantified=0,approved=0,restricted=0,rejected=0,missingResults=0,excessResults=0;
     for(const r of rows){
       boxes+=r.n; if(!r.n)unquantified++;
       const day=days.get(r.date)||{date:r.date,n:0};day.n+=r.n;days.set(r.date,day);
       approved+=r.classified.approved;restricted+=r.classified.restricted;rejected+=r.classified.rejected;
+      missingResults+=r.missingResults||0;excessResults+=r.excessResults||0;
       if(!r.evaluator){unknown+=r.n;continue;}
       const u=users.get(r.evaluator)||{name:r.evaluator,n:0,days:new Set(),extraDays:new Set()};
       u.n+=r.n;if(r.n>0)u.days.add(r.date);if(r.extra)u.extraDays.add(r.date);users.set(r.evaluator,u);
     }
     const people=[...users.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true})).map(u=>{const extraDays=[...u.extraDays].filter(d=>u.days.has(d)).length;return {...u,dayCount:u.days.size,extraDays,minutes:u.days.size*PERF_REFERENCE_MINUTES+extraDays*PERF_EXTRA_MINUTES};});
     const attributed=boxes-unknown, minutes=people.reduce((s,u)=>s+u.minutes,0), extraHours=people.reduce((s,u)=>s+u.extraDays,0), classified=approved+restricted+rejected;
-    return {from,to,rows,days:[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),people,boxes,unknown,attributed,minutes,extraHours,unquantified,approved,restricted,rejected,classified};
+    return {from,to,rows,days:[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),people,boxes,unknown,attributed,minutes,extraHours,unquantified,approved,restricted,rejected,classified,missingResults,excessResults};
   }
   function perfRangeLabel(p,s){
     if(p==="day")return perfLong(s.from);
@@ -1192,6 +1195,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const coverage=s.boxes?Math.round(s.attributed/s.boxes*100):0;
     const classes=[["Aprovadas",s.approved,"approved"],["Com restrição",s.restricted,"restricted"],["Reprovadas",s.rejected,"rejected"]];
     const quality=s.classified?'<div class="vip-quality-bar" aria-hidden="true">'+classes.filter(x=>x[1]>0).map(([label,n,k])=>'<i class="vip-'+k+'" style="width:'+(n/s.classified*100)+'%"></i>').join("")+'</div><div class="vip-quality-grid">'+classes.map(([label,n,k])=>'<div class="vip-quality-cell vip-'+k+'"><span>'+label+'</span><strong>'+perfFmt(n)+'</strong><small>'+perfFmt(n/s.classified*100,1)+'%</small></div>').join("")+'</div>':'<div class="vip-empty">Sem classificação registrada</div>';
+    const reconciliation=s.missingResults||s.excessResults?'<p class="vip-coverage" data-perf-reconcile>'+[s.missingResults?perfFmt(s.missingResults)+' '+(s.missingResults===1?"caixa sem resultado":"caixas sem resultado"):"",s.excessResults?perfFmt(s.excessResults)+' '+(s.excessResults===1?"resultado excedente":"resultados excedentes")+' — conferir':""].filter(Boolean).join(" · ")+'</p>':"";
     const dmax=Math.max(1,...s.days.map(d=>d.n));
     const trend=s.days.length>1?'<div class="vip-trend-wrap"><h3>Caixas por dia</h3><div class="vip-trend" aria-label="Evolução das caixas por data">'+s.days.map(d=>'<div class="vip-trend-item" title="'+perfLong(d.date)+': '+d.n+' caixas"><strong>'+d.n+'</strong><i style="--vip-height:'+Math.max(d.n?3:0,Math.round(d.n/dmax*100))+'%"></i><small>'+perfShort(d.date)+'</small></div>').join("")+'</div></div>':"";
     const detailOpen=!!root.querySelector(".vip-details[open]");
@@ -1202,7 +1206,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       '<div class="vip-section-heading"><h3>Comparativo por avaliador</h3>'+(s.extraHours?'<span class="vip-extra-summary" data-vip-extra title="Horas extras estimadas no período">+'+s.extraHours+'h extra</span>':"")+'</div>'+
       '<div class="vip-person-grid"><div class="vip-person vip-person-head"><span>Avaliador</span><span>Caixas</span><span>Caixas/h</span><span>Tempo/cx</span></div>'+people+unknown+'</div>'+
       (s.unknown||s.unquantified?'<p class="vip-coverage">'+(s.unknown?coverage+'% das caixas atribuídas a avaliadores; tempos calculados somente sobre esse subconjunto. ':'')+(s.unquantified?s.unquantified+' relatório(s) sem total de caixas avaliado.':"")+'</p>':"")+
-      '<details class="vip-details" '+(detailOpen?"open":"")+'><summary>Detalhar período <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="vip-detail-body"><div class="vip-quality-heading"><h3>Resultado das caixas</h3><div class="vip-detail-meta"><span><b>'+perfFmt(s.rows.length)+'</b> relatórios</span><span><b>'+perfFmt(s.classified)+'/'+perfFmt(s.boxes)+'</b> classificadas</span></div></div>'+quality+trend+'</div></details>':
+      '<details class="vip-details" '+(detailOpen?"open":"")+'><summary>Detalhar período <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="vip-detail-body"><div class="vip-quality-heading"><h3>Resultado das caixas</h3><div class="vip-detail-meta"><span><b>'+perfFmt(s.rows.length)+'</b> relatórios</span><span><b>'+(s.excessResults?perfFmt(s.classified):perfFmt(s.classified)+'/'+perfFmt(s.boxes))+'</b> '+(s.excessResults?"resultados informados":"classificadas")+'</span></div></div>'+quality+reconciliation+trend+'</div></details>':
       '<div class="vip-empty"><strong>Sem avaliações neste período</strong><span>Escolha outra data.</span></div>');
     root.querySelector(".vip-back").addEventListener("click",back);
     root.querySelectorAll("[data-perf-period]").forEach(b=>b.addEventListener("click",()=>{state.period=b.dataset.perfPeriod;perfMarkup(root,rs,opts);}));
