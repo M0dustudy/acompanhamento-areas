@@ -42,7 +42,7 @@ Deno.serve(async(req)=>{
     if(result.error)throw Error('Publicação indisponível');
     if(!result.data)return fail('Sem autorização.',403);
     const records=result.data.reports||[];
-    return response({ok:true,publication_enabled:result.data.enabled,publication_epoch:result.data.epoch,reports:records.slice(0,requested).map(r=>({...titulationProjection(r),publication:true,created_at:r.created_at})),next_offset:records.length>requested?offset+requested:null});
+    return response({ok:true,publication_enabled:result.data.enabled,publication_epoch:result.data.epoch,reports:records.slice(0,requested).filter(r=>r.payload?.origin!=='external').map(r=>({...titulationProjection(r),publication:true,created_at:r.created_at})),next_offset:records.length>requested?offset+requested:null});
   }
   if(action==='retire'){
     const id=p.id,type=canonicalType(p.type);

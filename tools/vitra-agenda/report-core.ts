@@ -13,15 +13,23 @@ function num(v,min,max,places=3){
 }
 export function normalizeTitulacao(p,id){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Relatório inválido.');
-  const area=string(p.area,40).toUpperCase(),cycleId=string(p.cycleId,128),date=string(p.date,10);
-  if(!/^\d{2,4}[A-Z]$/.test(area)||!cycleId.startsWith(area+'-')||!/^[-A-Za-z0-9_]+$/.test(cycleId))throw Error('Área ou ciclo inválidos.');
+  const isExternal=p.origin==='external';
+  if(p.origin!=null&&!['internal','external'].includes(p.origin))throw Error('Origem inválida.');
+  const area=isExternal?string(p.area,40):string(p.area,40).toUpperCase(),date=string(p.date,10);
+  let cycleId=null,poda=null,age=null;
+  if(isExternal){
+    if(p.cycleId||p.poda||p.age!=null)throw Error('Avaliação externa não deve ter ciclo, poda ou idade.');
+  }else{
+    cycleId=string(p.cycleId,128);
+    if(!/^\d{2,4}[A-Z]$/.test(area)||!cycleId.startsWith(area+'-')||!/^[-A-Za-z0-9_]+$/.test(cycleId))throw Error('Área ou ciclo inválidos.');
+    poda=string(p.poda,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(poda)||!Number.isFinite(Date.parse(poda))||new Date(poda).toISOString().slice(0,10)!==poda)throw Error('Poda inválida.');
+    age=(Date.parse(date)-Date.parse(poda))/86400000;
+    if(!Number.isInteger(age)||age<0||age>1500||num(p.age,0,1500,0)!==age)throw Error('Idade incompatível com a data de poda.');
+  }
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw Error('Data inválida.');
   if(p.factorConfirmed!==true)throw Error('Confirme o fator do método de titulação.');
-  const factor=num(p.factor,0.15,0.15,2), variety=string(p.variety,100),producer=string(p.producer,100),poda=string(p.poda,10),observation=string(String(p.observation??'').replace(/[\r\n\t]+/g,' '),2000,false);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(poda)||!Number.isFinite(Date.parse(poda))||new Date(poda).toISOString().slice(0,10)!==poda)throw Error('Poda inválida.');
-  const age=(Date.parse(date)-Date.parse(poda))/86400000;
-  if(!Number.isInteger(age)||age<0||age>1500||num(p.age,0,1500,0)!==age)throw Error('Idade incompatível com a data de poda.');
-
+  const factor=num(p.factor,0.15,0.15,2), variety=string(p.variety,100),producer=string(p.producer,100),observation=string(String(p.observation??'').replace(/[\r\n\t]+/g,' '),2000,false);
   if(!Array.isArray(p.groups)||!p.groups.length||p.groups.length>50)throw Error('Informe as condições da fruta.');
   let count=0; const seen=new Set();
   const groups=p.groups.map(g=>{
@@ -40,11 +48,11 @@ export function normalizeTitulacao(p,id){
     });
     return {condition,rows};
   });
-  return {id,version:1,type:'titulacao',date,area,cycleId,variety,producer,poda,age,observation,factor,factorConfirmed:true,groups};
+  return {id,version:1,type:'titulacao',...(isExternal?{origin:'external'}:{}),date,area,cycleId,variety,producer,poda,age,observation,factor,factorConfirmed:true,groups};
 }
 export function titulationProjection(report){
   const p=report.payload;
-  if(!p||!Array.isArray(p.groups))throw Error('Registro incompleto.');
+  if(!p||!Array.isArray(p.groups)||p.origin==='external')throw Error('Registro não publicável.');
   // Export only the finished readings; titulation-only users cannot view the bureta, audit actors or other report types.
   return {id:report.id,revision:report.revision,updated_at:report.updated_at,area:p.area,cycleId:p.cycleId,date:p.date,variety:p.variety,producer:p.producer,poda:p.poda,age:p.age,observation:p.observation,groups:p.groups.map(g=>({condition:g.condition,rows:g.rows.map(r=>({street:r.street,brix:r.brix,att:r.att,ratio:r.ratio}))}))};
 }

@@ -13,6 +13,7 @@ const baseline=readFileSync("tools/vitra-agenda/reports-schema.sql","utf8");
 await exec(baseline);
 await exec(readFileSync("tools/vitra-agenda/titulation-publication.sql","utf8"));
 await exec(readFileSync("tools/vitra-agenda/retirement-migration.sql","utf8"));
+await exec(readFileSync("tools/vitra-agenda/titulation-external.sql","utf8"));
 const writer="10000000-0000-4000-8000-000000000001",reader="10000000-0000-4000-8000-000000000002",blocked="10000000-0000-4000-8000-000000000003";
 await q("insert into public.vitra_access_users values($1,'erica.lima','member',true,'{\"reports\":true,\"titulation\":true}','{\"reports_write\":true,\"reports_titulation\":true}'),($2,'reader','member',true,'{\"titulation\":true}','{}'),($3,'blocked','member',true,'{\"titulation\":false}','{}')",[writer,reader,blocked]);
 await exec("insert into public.vitra_agenda_cycles values('303B','Arra 15','2026-08-10'),('303B','Arra 15','2027-02-01')");
@@ -24,7 +25,7 @@ const results=async(actor=reader)=>(await q("select public.vitra_titulation_publ
 const epoch=async()=> (await q("select epoch from public.vitra_titulation_gate")).rows[0].epoch;
 assert.equal((await save(old)).publication_status,"paused");
 assert.deepEqual((await results()).reports,[]);
-await exec("update public.vitra_titulation_gate set enabled=true,epoch=gen_random_uuid(),enabled_at=clock_timestamp()-interval '10 minutes'");
+await exec("update public.vitra_titulation_gate set enabled=true,epoch=gen_random_uuid(),enabled_at='2026-12-29T09:00:00Z'::timestamptz");
 const ep=await epoch();
 assert.equal((await save(old,ep,1)).publication_status,"preexisting");
 assert.equal((await save(stale)).publication_status,"epoch");
@@ -53,5 +54,14 @@ assert.equal((await q("select count(*)::int n from public.vitra_report_revisions
 
 assert.deepEqual((await results()).reports,[]);
 assert.equal((await save(fresh,await epoch(),3,bad)).status,"retired");
+const ex="10000000-0000-4000-8000-000000000011",collision="10000000-0000-4000-8000-000000000012";
+const outside={origin:"external",area:"v8",cycleId:null,poda:null,age:null,producer:"PRODUTOR TESTE"};
+let ext=await save(ex,await epoch(),0,outside);assert.equal(ext.status,"ok");assert.equal(ext.publication_status,"identity");assert.equal(ext.report.payload.area,"v8");assert.equal(ext.report.payload.cycleId,null);assert.equal(ext.report.payload.poda,null);assert.equal(ext.report.payload.age,null);assert.equal(ext.report.payload.origin,"external");
+let same=await save(collision,await epoch(),0,{...outside,area:"303B",producer:"EXPOFRUT"});assert.equal(same.status,"ok");assert.equal(same.publication_status,"identity");assert.deepEqual((await results()).reports,[]);
+let edit=await save(ex,await epoch(),1,{...outside,...changed});assert.equal(edit.status,"ok");assert.equal(edit.report.revision,2);assert.equal(edit.report.payload.area,"v8");assert.deepEqual((await results()).reports,[]);
+assert.throws(()=>payload(ex,{...outside,cycleId:"303B-LEGADO-2026"}),/não deve ter ciclo/);
+assert.throws(()=>payload(ex,{...outside,origin:"internal",area:"X"}),/inválido/);
+assert.equal((await q("select public.vitra_titulation_identity_valid($1) ok",[JSON.stringify({...payload(collision,{...outside,area:"303B",producer:"EXPOFRUT"}),cycleId:"303B-LEGADO-2026",poda:"2026-08-10",age:141})])).rows[0].ok,false);
+const retiredExternal=(await q("select public.vitra_retire_report($1,$2,'titulacao',2) r",[owner,ex])).rows[0].r;assert.equal(retiredExternal.status,"ok");assert.equal((await save(ex,await epoch(),2,outside)).status,"retired");
 console.log("PASS SQL: disabled-first, old/stale exclusion, admission, identity, role, revision, pause, retained snapshot, retired rollback.");
 await db.close();

@@ -43,7 +43,7 @@
   const seen=new Set();
   for(const wrapper of [...input].filter(x=>x?.publication===true).sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||""))||String(b.id||"").localeCompare(String(a.id||"")))){
    const r=wrapper.results||wrapper.payload||wrapper;
-   if(!r||!iso(r.date)||!iso(r.poda)||!r.area||!r.cycleId||normalized(r.producer)!=="expofrut"||!Array.isArray(r.groups)||!r.groups.length)continue;
+   if(!r||r.origin==="external"||!iso(r.date)||!iso(r.poda)||!r.area||!r.cycleId||normalized(r.producer)!=="expofrut"||!Array.isArray(r.groups)||!r.groups.length)continue;
    const root=A[r.area];if(!root)continue;
    const arc=root.cycleId===r.cycleId?null:(root.cycleHistory||[]).find(x=>x.id===r.cycleId);
    const target=arc?.data||root;if(target===root&&root.cycleId!==r.cycleId)continue;
