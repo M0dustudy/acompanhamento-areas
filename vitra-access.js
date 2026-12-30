@@ -2243,6 +2243,54 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     @media(min-width:901px){#va-management-modal.vp-test-dialog .vp-boxlist{grid-template-columns:repeat(2,minmax(0,1fr))}#va-management-modal.vp-test-dialog .vp-meta{grid-template-columns:1fr}#va-management-modal.vp-test-dialog .vp-origin-controls{grid-template-columns:repeat(4,minmax(0,1fr))}}
     @media(min-width:1200px){#va-management-modal.vp-test-dialog .vp-boxlist{grid-template-columns:repeat(6,minmax(0,1fr));align-items:start}}
     #va-management-modal.vp-test-dialog .vp-mirror-gallery .vp-photo-caption{display:none}
+    /* Compact report dossier: key facts, unobtrusive traceability and distinct results. */
+    #va-management-modal.vp-test-dialog .vp-report-screen{padding-top:10px!important}
+    #va-management-modal.vp-test-dialog .vp-report-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:12px;border-left:1px solid #dce2d8;border-radius:13px;background:#fffefa}
+    #va-management-modal.vp-test-dialog .vp-report-primary{display:grid;gap:7px;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-identity-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-identity-top .vp-tag{max-width:none!important;font-size:10px!important;padding:4px 7px!important;line-height:1.2}
+    #va-management-modal.vp-test-dialog .vp-identity-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 9px;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-report-shell .vp-identity-title h3{margin:0!important;font-size:22px!important;line-height:1.18!important;letter-spacing:-.2px;color:#253d31;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-identity-title>span{font-size:12px;color:#68796c;line-height:1.4;overflow-wrap:anywhere}
+    #va-management-modal.vp-test-dialog .vp-identity-meta{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.35fr) minmax(0,.8fr);gap:8px}
+    #va-management-modal.vp-test-dialog .vp-data-field{min-width:0;display:grid;gap:3px;align-content:start;line-height:1.35}
+    #va-management-modal.vp-test-dialog .vp-data-field>span{font-size:10.5px;color:#68786e;overflow-wrap:anywhere}
+    #va-management-modal.vp-test-dialog .vp-data-field>b{font-size:12px;color:#294335;font-weight:650;overflow-wrap:anywhere;word-break:normal}
+    #va-management-modal.vp-test-dialog .vp-identity-meta .vp-data-field>b{font-size:11px;font-weight:600}
+    #va-management-modal.vp-test-dialog .vp-identity-inline{display:grid;gap:3px;min-width:0;border-top:1px solid #e3e7df;padding-top:6px}
+    #va-management-modal.vp-test-dialog .vp-trace-list{display:grid;gap:5px;margin:0;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-trace-list>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:baseline;gap:8px;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-trace-list dt,#va-management-modal.vp-test-dialog .vp-trace-list dd{margin:0;font-size:11px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
+    #va-management-modal.vp-test-dialog .vp-trace-list dt{color:#68786e}
+    #va-management-modal.vp-test-dialog .vp-trace-list dd{text-align:right;color:#31483a;font-weight:550;font-variant-numeric:tabular-nums;user-select:text}
+    #va-management-modal.vp-test-dialog .vp-trace-list dd.vp-period-text{font-weight:450;color:#66776b}
+    #va-management-modal.vp-test-dialog .vp-trace-list dd.vp-inspection-ref{border:0!important;padding:0!important;font-size:12px;font-weight:650}
+    #va-management-modal.vp-test-dialog .vp-identity-inline .vp-file-ref{margin:3px 0 0;border-top:1px solid #e4e8e0}
+    #va-management-modal.vp-test-dialog .vp-report-results{border-top:1px solid #e4e8df;padding-top:7px;display:grid;gap:6px;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-result-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+    #va-management-modal.vp-test-dialog .vp-result-heading>span{font-size:11px;font-weight:650;color:#53675a}
+    #va-management-modal.vp-test-dialog .vp-result-heading>small{font-size:10px;color:#68796c}
+    #va-management-modal.vp-test-dialog .vp-result-cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;text-align:center;align-items:start}
+    #va-management-modal.vp-test-dialog .vp-result-cell{display:grid;gap:2px;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-result-cell+.vp-result-cell{border-left:1px solid #e6eae1}
+    #va-management-modal.vp-test-dialog .vp-result-cell b{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+    #va-management-modal.vp-test-dialog .vp-result-cell span{font-size:10px;color:#65766a;line-height:1.3;overflow-wrap:anywhere}
+    #va-management-modal.vp-test-dialog .vp-report-results .vp-bar{height:3px;margin:1px 0 0}
+    #va-management-modal.vp-test-dialog .vp-lot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 13px;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-lot-grid .vp-data-field{border-bottom:1px solid #e6eae1;padding:7px 0;min-width:0}
+    #va-management-modal.vp-test-dialog .vp-lot-grid .vp-data-field>span{font-size:11px}
+    #va-management-modal.vp-test-dialog .vp-lot-grid .vp-data-wide{grid-column:1/-1}
+    #va-management-modal.vp-test-dialog .vp-lot-grid .vp-data-field:nth-last-child(-n+2){border-bottom:0}
+    @media(min-width:901px){
+      #va-management-modal.vp-test-dialog .vp-report-shell{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:12px 20px;padding:13px 14px;align-items:start}
+      #va-management-modal.vp-test-dialog .vp-identity-inline{align-self:center;border-top:0;border-left:1px solid #e4e8df;padding:3px 0 3px 20px}
+      #va-management-modal.vp-test-dialog .vp-report-results{grid-column:1/-1}
+      #va-management-modal.vp-test-dialog .vp-report-shell .vp-identity-title h3{font-size:23px!important}
+      #va-management-modal.vp-test-dialog .vp-identity-meta .vp-data-field>b{font-size:12px}
+      #va-management-modal.vp-test-dialog .vp-result-cell b{font-size:22px}
+    }
+    @media(max-width:350px){#va-management-modal.vp-test-dialog .vp-report-shell{padding:10px;gap:8px}#va-management-modal.vp-test-dialog .vp-identity-meta{gap:6px}#va-management-modal.vp-test-dialog .vp-trace-list dt,#va-management-modal.vp-test-dialog .vp-trace-list dd{font-size:10px}}
+
     `;
     const style=document.createElement("style");style.textContent=css;dialog.append(style);const host=document.createElement("div");host.className="vp-host";dialog.append(host);document.body.append(dialog);dialog.showModal();
     let payload=null,selected="",boxIndex=1,date="all",listLimit=50,query="",filter="all",busy=false,message="",offline=false,closed=false;
@@ -2327,10 +2375,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const traceTime=(value,fallback="")=>value?reportDate(value.slice(0,10))+" · "+value.slice(11):fallback||"Não informado";
     function traceCard(r,h){
       const ref=inspectionReference(r),file=reportIdentity(r,h),date=r.startedAt?.slice(0,10)||r.date;
-      const same=!!r.finishedAt&&r.finishedAt.slice(0,10)===date;
-      const start=same?(r.startedAt?.slice(11)||r.time):traceTime(r.startedAt,reportDate(r.date)+" · "+r.time),finish=same?r.finishedAt.slice(11):traceTime(r.finishedAt);
-      const field=(label,value,klass="")=>'<div class="vp-trace-field '+klass+'"><span>'+safe(label)+'</span><b>'+safe(value)+'</b></div>';
-      return '<section class="vp-sheet vp-trace vp-trace-compact"><div class="vp-trace-top"><h3>Rastreabilidade</h3>'+(same?'<small>'+safe(reportDate(date))+'</small>':'')+'</div><div class="vp-trace-grid">'+field("Identificação do relatório",ref?.value||"Não informada","vp-inspection-ref")+field("Início",start)+field("Conclusão",finish)+'</div>'+(file?'<details class="vp-extra vp-file-ref"><summary>'+safe(file.label)+'</summary><div class="vp-file-details"><small>'+safe(file.source)+'</small><div class="vp-doc-value">'+safe(file.value)+'</div></div></details>':'')+'</section>';
+      const start=r.startedAt?.slice(11)||r.time||"",finish=r.finishedAt?.slice(11),same=!!start&&!!r.finishedAt&&r.finishedAt.slice(0,10)===date;
+      const period=same?reportDate(date)+" · "+start+" às "+finish:traceTime(r.startedAt,start?reportDate(r.date)+" · "+start:"Início não informado")+" · "+(r.finishedAt?"até "+traceTime(r.finishedAt):"Conclusão não informada");
+      return '<div class="vp-trace vp-identity-inline"><dl class="vp-trace-list"><div><dt>Identificação do relatório</dt><dd class="vp-inspection-ref">'+safe(ref?.value||"Não informada")+'</dd></div><div><dt>Data e horário</dt><dd class="vp-period-text">'+safe(period)+'</dd></div></dl>'+(file?'<details class="vp-extra vp-file-ref"><summary>'+safe(file.label)+'</summary><div class="vp-file-details"><small>'+safe(file.source)+'</small><div class="vp-doc-value">'+safe(file.value)+'</div></div></details>':'')+'</div>';
     }
     const sourceKindMemo=new Map();
     const sourceKinds=r=>{
@@ -2393,20 +2440,21 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         const pair=(p,v,lot)=>'<div class="vp-pair"><div><strong>'+n(p)+'</strong><span>'+n(v)+'</span></div>'+(lot?'<span>Lote <b>'+n(lot)+'</b></span>':'')+'</div>';
         const boxes=r.boxes||[],missing=boxes.filter(x=>!["approved","rejected","restriction"].includes(x.kind)).length,boxMarkup=boxes.map(x=>reportBox(x,r)).join(""),unseen=otherFields(r);
         const lotNote=lotComment(r),exactLotNote=l2&&semantic(lotNote)===semantic("Lote 2:"+l2)||l2&&semantic(lotNote)===semantic(l2);
-        const mixed=!!(r.producer2||r.variety2||l2),dateRow='<div class="vp-line vp-wide"><span>Data de embalagem</span><b class="vp-datevalue">'+n(r.packing)+'</b></div>';
-        const evaluatorBadge='<span><b>Avaliador</b> '+safe(r.evaluator||"Não informado")+'</span>';
-        const hero='<section class="vp-hero '+sourceOrigin(r)+'"><div>'+originBadge(r)+'<h3>'+safe([r.producer,r.producer2].filter(Boolean).join(" / "))+'</h3><p>'+safe([r.variety,r.variety2].filter(Boolean).join(" · "))+'</p></div>'+tag(st[1],st[0])+'<div class="vp-hero-meta">'+evaluatorBadge+[r.klass,r.market].filter(Boolean).map(v=>'<span>'+safe(v)+'</span>').join("")+'</div>'+
-        '<div class="vp-hero-summary"><div class="vp-overview-head"><span><strong>'+n(r.evaluated)+'</strong> caixas avaliadas</span>'+(classifiedCount(c)!==Number(r.evaluated)?'<span>'+classifiedCount(c)+' classificadas</span>':'')+'</div>'+summaryBar(c)+(missing?'<p class="vp-note">'+missing+' '+(missing===1?'registro sem classificação':'registros sem classificação')+'</p>':'')+'</div></section>';
+        const mixed=!!(r.producer2||r.variety2||l2),palletInfo=vitraPalletIdentification(r.pallet);
+        const field=(label,val,wide=false)=>'<div class="vp-data-field '+(wide?"vp-data-wide":"")+'"><span>'+safe(label)+'</span><b>'+n(val)+'</b></div>';
+        const stat=(v,label,kind="")=>'<div class="vp-result-cell '+kind+'"><b>'+n(v)+'</b><span>'+safe(label)+'</span></div>';
+        const total=classifiedCount(c),bar='<div class="vp-bar" aria-label="Distribuição das caixas">'+[["#387b59",c.approved],["#b58a39",c.restriction],["#c76b6b",c.rejected]].filter(([,v])=>v>0).map(([color,v])=>'<span style="flex:'+Number(v)+';background:'+color+'"></span>').join("")+'</div>';
+        const results='<div class="vp-report-results"><div class="vp-result-heading"><span>Resultado por caixa</span>'+(total!==Number(r.evaluated)?'<small>'+total+' classificadas</small>':'')+'</div><div class="vp-result-cells">'+stat(r.evaluated,"Avaliadas")+stat(c.approved,"Aprovadas","vp-good")+stat(c.restriction,"Restrições","vp-warn")+stat(c.rejected,"Reprovadas","vp-bad")+'</div>'+(total?bar:"")+(missing?'<p class="vp-note">'+missing+' '+(missing===1?'registro sem classificação':'registros sem classificação')+'</p>':'')+'</div>';
+        const hero='<section class="vp-hero vp-report-shell '+sourceOrigin(r)+(detailTab!=="overview"?" vp-report-shell-compact":"")+'"><div class="vp-report-primary"><div class="vp-identity-top">'+originBadge(r)+tag(st[1],st[0])+'</div><div class="vp-identity-title"><h3>'+safe([r.producer,r.producer2].filter(Boolean).join(" / "))+'</h3><span>'+safe([r.variety,r.variety2].filter(Boolean).join(" · "))+'</span></div><div class="vp-identity-meta">'+field("Classificação",r.klass)+field("Mercado",r.market)+field("Avaliador",r.evaluator)+'</div></div>'+traceCard(r,h)+(detailTab==="overview"?results:"")+'</section>';
         const tabs='<nav class="vp-report-tabs" role="tablist" aria-label="Seções da avaliação">'+[["overview","Visão geral"],["boxes","Caixas"],["photos","Fotos"]].map(([t,label])=>'<button type="button" role="tab" data-tab="'+t+'" aria-selected="'+(t===detailTab)+'">'+label+'</button>').join("")+'</nav>';
-        const overview=traceCard(r,h)+'<section class="vp-sheet vp-identification"><div class="vp-sectionhead"><h3>Dados do lote</h3></div>'+(mixed?'<div class="vp-pairs">'+pair(r.producer,r.variety,r.lot)+pair(r.producer2,r.variety2,l2)+'</div>':"")+'<div class="vp-meta">'+(!mixed?line("Lote",r.lot,true):"")+line(vitraPalletIdentification(r.pallet).label,vitraPalletIdentification(r.pallet).text,true)+dateRow+line("Embalagem",r.pack,true)+line("Tipo de caixa",r.boxType)+line("Pallets do lote",r.pallets)+line("Caixas amostradas",r.sampled)+'</div>'+(!exactLotNote?note("Comentário do lote",lotNote):"")+note("Embalagem",rawMatch(r,"1.6 TIPO EMBALAGEM"," - Comentários"))+note("Pallets amostrados",rawMatch(r,"1.3 PALTES AMOSTRADOS"," - Comentários"))+note("Pallets do lote",rawMatch(r,"1.1 QUANTIDADE DE PALETES DO LOTE"," - Comentários"))+'</section>'+
+        const overview='<section class="vp-sheet vp-identification"><div class="vp-sectionhead"><h3>Dados do lote</h3></div>'+(mixed?'<div class="vp-pairs">'+pair(r.producer,r.variety,r.lot)+pair(r.producer2,r.variety2,l2)+'</div>':"")+'<div class="vp-lot-grid">'+(!mixed?field("Lote",r.lot):"")+field(palletInfo.label,palletInfo.text,mixed)+field("Data de embalagem",r.packing)+field("Tipo de caixa",r.boxType)+field("Embalagem",r.pack,true)+field("Pallets do lote",r.pallets)+field("Caixas amostradas",r.sampled)+'</div>'+(!exactLotNote?note("Comentário do lote",lotNote):"")+note("Embalagem",rawMatch(r,"1.6 TIPO EMBALAGEM"," - Comentários"))+note("Pallets amostrados",rawMatch(r,"1.3 PALTES AMOSTRADOS"," - Comentários"))+note("Pallets do lote",rawMatch(r,"1.1 QUANTIDADE DE PALETES DO LOTE"," - Comentários"))+'</section>'+
         '<section class="vp-sheet vp-fruit"><div class="vp-sectionhead"><h3>Qualidade da fruta</h3><small>'+b.length+'/10 leituras</small></div><div class="vp-reading-summary"><div><strong>'+avg+'</strong><span>Brix médio</span></div><div><strong>'+(b.length?number(Math.min(...b)):"—")+'</strong><span>Mínimo</span></div><div><strong>'+(b.length?number(Math.max(...b)):"—")+'</strong><span>Máximo</span></div></div><details class="vp-extra"><summary>Leituras individuais</summary><div class="vp-samples">'+slots.map((v,i)=>'<div><small>'+String(i+1).padStart(2,"0")+'</small><b>'+(v===null?"—":number(v))+'</b></div>').join("")+'</div></details>'+(b.length<10?'<p class="vp-note">Leituras ausentes não entram na média.</p>':'')+'<div class="vp-meta">'+line("Temperatura alta",tempHigh,true)+line("Mínima (°C)",tempFmt(r.tempMin))+line("Máxima (°C)",tempFmt(r.tempMax)||"Não registrada")+'</div>'+
         (mirror||mirrorComments?'<div class="vp-meta">'+line("Espelho da caixa",mirror,true)+'</div>'+note("Observação do espelho",mirrorComments):"")+'</section>'+
         ((r.issues||[]).length?'<div class="vp-alert"><strong>Conferência necessária</strong><ul>'+r.issues.map(x=>'<li>'+safe(x)+'</li>').join("")+'</ul></div>':'')+
         (unseen.length?'<section class="vp-sheet"><details class="vp-extra"><summary>Observações complementares</summary>'+unseen.map(([label,v])=>photos(v).length?photoGrid([v],label.replace(/^\d+(?:\.\d+)*\s*/,"")):note(label.replace(/^\d+(?:\.\d+)*\s*/,""),v)).join("")+'</details></section>':"");
         const boxSection='<section class="vp-sheet"><div class="vp-sectionhead"><h3>Resultado por caixa</h3><small>'+boxes.length+' registros</small></div><div class="vp-boxlist">'+(boxMarkup||'<p class="vp-empty">Ainda sem resultados individuais.</p>')+'</div></section>';
         const photoSection=(mirrorPhotos?'<section class="vp-sheet vp-mirror-gallery"><div class="vp-sectionhead"><h3>Espelho da caixa</h3><small>'+photos(mirrorPhotos).length+' fotos</small></div>'+photoGrid([mirrorPhotos],'Espelho da caixa')+'</section>':'')+boxes.map(x=>{const groups=photosByEntry(groupBox(x.fields));return groups.length?'<section class="vp-sheet"><div class="vp-sectionhead"><h3>Caixa '+String(x.n).padStart(2,"0")+'</h3>'+tag(x.kind==="approved"?"good":x.kind==="rejected"?"bad":"warn",kindLabel(x.kind))+'</div>'+galleryMarkup(groups)+'</section>':"";}).join("")+(unseen.some(([l,v])=>photos(v).length)?'<section class="vp-sheet"><h3>Outras evidências</h3>'+galleryMarkup(unseen.filter(([l,v])=>photos(v).length).map(([label,v])=>({label:label.replace(/^\d+(?:\.\d+)*\s*/,""),urls:photos(v)})))+'</section>':'');
-        const headerCard=detailTab==="overview"?hero:'<section class="vp-hero vp-hero-compact '+sourceOrigin(r)+'"><div>'+originBadge(r)+'<h3>'+safe([r.producer,r.producer2].filter(Boolean).join(" / "))+'</h3><p>'+safe([r.variety,r.variety2,r.klass].filter(Boolean).join(" · "))+'</p></div>'+tag(st[1],st[0])+'<div class="vp-hero-meta">'+evaluatorBadge+'<span>'+safe(reportDate(r.date))+'</span>'+(inspectionReference(r)?'<span class="vp-inline-ref"><b>Identificação</b> '+safe(inspectionReference(r).value)+'</span>':'')+'</div></section>';
-        host.innerHTML=head("Avaliação de estoque")+'<main class="vf-body vp-main">'+headerCard+tabs+(detailTab==="boxes"?boxSection:detailTab==="photos"?(photoSection?'<div class="vp-photo-board">'+photoSection+'</div>':'<div class="vp-empty">Sem fotos registradas.</div>'):overview)+'</main>';
+        host.innerHTML=head("Avaliação de estoque")+'<main class="vf-body vp-main vp-report-screen">'+hero+tabs+(detailTab==="boxes"?boxSection:detailTab==="photos"?(photoSection?'<div class="vp-photo-board">'+photoSection+'</div>':'<div class="vp-empty">Sem fotos registradas.</div>'):overview)+'</main>';
         activatePhotos();
       }else{
         const all=payload?.rows||[],dates=[...new Set(all.map(x=>x.date))].sort().reverse();if(date!=="all"&&!dates.includes(date))date="all";

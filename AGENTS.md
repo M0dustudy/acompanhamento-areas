@@ -199,3 +199,5 @@ Todo bloco novo deve nascer acessível exclusivamente pela conta titular, aparec
 - O atraso de colheita é calculado desde a previsão original e permanece visível em Acompanhamento, Colheita e Pausadas até o encerramento. Início, pausas, retomadas ou mudança de bloco nunca reiniciam a contagem. Não inferir a previsão original ausente; preservar as datas do ciclo.
 
 - Ordem de Carlos (30/12, 11h51): não inserir botão de copiar identificação ou arquivo original no piloto ou nos futuros relatórios integrados; exibir a identificação de forma discreta, legível e pesquisável.
+
+- Layout de laudos integrados (30/12, 12h09): reunir origem, área/variedade, classificação, mercado e avaliador num cabeçalho compacto. Identificação e data/horário na mesma seção, em tipografia discreta; início e término nunca recebem cartões nem destaque maior. Exibir total e resultados de caixas em uma única faixa; dados do lote agrupados em campos compactos, com leitura responsiva. Sem copiar, sem duplicações e sem ocultar dados essenciais.
