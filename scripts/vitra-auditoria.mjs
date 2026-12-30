@@ -59,16 +59,16 @@ function audit(){
  assert(campoPlano({originalHarvestDate:"07/12/2026",c:[["07 dias · 01/12/2026"],["07 dias · 04/12/2026"]]}).extra[0].reavaliacao,"Nova avaliação após etapa de 07 dias na mesma semana");
 
  // Pré-limpeza: quantidade de cachos afetados, não gravidade do defeito.
- for(const damage of ["Podridão","Bagas duras","Mosca-da-fruta","Glomerela","Glomerella"]){
+ for(const damage of ["Podridão","Bagas duras","Bagas rachadas","Mosca-da-fruta","Glomerela","Glomerella"]){
   for(const quantity of ["em grande quantidade","em quantidade elevada","em quantidade moderada"])assert(vitraOrientacaoLimpeza(damage+" "+quantity+".").status==="necessária",damage+" "+quantity);
   for(const quantity of ["em pequena quantidade","em quantidade mínima","em menor quantidade","", "em quantidade representativa"])assert(!vitraOrientacaoLimpeza(damage+" "+quantity+".").status,"Não ativar sem quantidade suficiente: "+damage+" "+quantity);
  }
  assert(vitraDanosLimpeza("Bagas duras, podridão, danos de mosca-da-fruta e toquinhos em grande quantidade.").length===3,"Somente danos elegíveis da enumeração");
- assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas em quantidade moderada.").length===1,"Enumeração de bagas com dano elegível");
+ assert(vitraDanosLimpeza("Bagas miúdas, podres e rachadas em quantidade moderada.").length===2,"Enumeração de bagas com dano elegível");
  assert(vitraDanosLimpeza("Sem podridão, mosca-da-fruta e bagas duras em grande quantidade.").length===0,"Não sinalizar danos negados");
  assert(vitraDanosLimpeza("Suspeita de mosca-da-fruta em grande quantidade. Bagas duras não observadas.").length===0,"Não sinalizar hipótese/ausência");
  assert(!vitraOrientacaoLimpeza("Desuniformidade de tamanho e cor em grande quantidade; cigarrinha, cicatrizes, cachos ralos e enganchados.").status,"Não sinalizar dano visual ou cachos enganchados sem quantidade");
- for(const damage of ["Toquinhos","Bagas mocadas","Bagas rachadas","Bagas rompidas","Bagas aguadas","Cigarrinha","Cicatrizes","Cachos ralos"]){assert(!vitraOrientacaoLimpeza(damage+" em grande quantidade.").status,"Não acionar por dano fora da regra: "+damage);}
+ for(const damage of ["Toquinhos","Bagas mocadas","Bagas rompidas","Bagas aguadas","Cigarrinha","Cicatrizes","Cachos ralos"]){assert(!vitraOrientacaoLimpeza(damage+" em grande quantidade.").status,"Não acionar por dano fora da regra: "+damage);}
  assert(vitraDanosColheita("Cachos ralos, compactos e enganchados em grande quantidade.").length===2&&!vitraDanosLimpeza("Cachos ralos, compactos e enganchados em grande quantidade.").length,"Reconhecer compactos e enganchados somente como dificuldade da colheita");
  assert(vitraDanosColheita("Cachos enganchados e compactos em quantidade moderada, podendo dificultar a colheita.").length===2&&!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade moderada, podendo dificultar a colheita.").length,"Impacto registrado sem pré-limpeza");
  for(const damage of ["Cachos enganchados","Cachos compactos","Cachos enganchados e compactos"]){
@@ -81,6 +81,13 @@ function audit(){
    }
  }
  assert(vitraOrientacaoLimpeza("Cachos enganchados e compactos em grande quantidade; podridão em quantidade moderada.").status==="necessária","Dano de pré-limpeza concomitante mantém indicação");
+ assert(vitraOrientacaoLimpeza("Cachos compactos e enganchados em grande quantidade; bagas rachadas em quantidade moderada.").status==="necessária","Bagas rachadas elegíveis mesmo com dano estrutural");
+ assert(vitraPruningFacts({cyclePoda:"24/08/2026"},new Date("2026-12-30T14:00:00Z")).age===128,"Idade da 104A em 30/12");
+ assert(vitraPruningFacts({cyclePoda:"24/08/2026"},new Date("2026-12-31T01:59:59Z")).age===128,"Virada do dia considera horário da Bahia");
+ assert(vitraPruningFacts({cyclePoda:"24/08/2026"},new Date("2026-12-31T03:00:00Z")).age===129,"Idade aumenta na meia-noite local");
+ assert(vitraPruningFacts({cyclePoda:"31/02/2026"})===null,"Não exibir poda impossível");
+ assert(vitraPruningFacts({formationStatus:true,formationSourcePruning:"28/09/2026"},new Date("2026-12-30T14:00:00Z")).age===93,"Poda de formação 205A");
+ assert(vitraFormationCard("205A",A["205A"]).includes("28/09/2026")&&vitraFormationCard("205A",A["205A"]).includes("data:image/webp;base64,")&&vitraFormationCard("205A",A["205A"]).includes("Sem previsão"),"Formação com poda real, foto offline ilustrativa e sem previsão");
  const actual111=renderDamagePanel("Cachos enganchados e compactos em grande quantidade; cachos ralos em quantidade moderada; glomerela e desuniformidade de coloração em quantidade mínima. Pré-limpeza necessária.");
  assert(actual111.includes("Cachos enganchados e cachos compactos")&&actual111.includes("Pré-limpeza não necessária")&&!actual111.includes("Pré-limpeza necessária"),"Caso real 111B, 14 dias: impacto preservado e pré-limpeza dispensada");
  assert(!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade mínima.").length,"Não acionar por quantidade mínima");
