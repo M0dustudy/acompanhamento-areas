@@ -2,6 +2,12 @@
 
 Estas regras se aplicam a qualquer alteração, inclusive correções pequenas.
 
+## Regra principal — integridade dos cálculos de todos os relatórios (30/12/2026)
+- Nenhum cálculo pode ser publicado sem validar entradas, unidade, fórmula, precisão, casos adversos e paridade entre interface, armazenamento, servidor e exportações. Aplicável a TODOS os relatórios atuais e futuros. Consultar obrigatoriamente [CALCULOS.md](tools/vitra-agenda/CALCULOS.md).
+- Antes de publicar executar `node scripts/testar-calculos-relatorios.mjs` e os testes reais de navegador/exportação/offline pertinentes. Qualquer falha bloqueia a publicação. Incluir cada nova fórmula na suíte e usar dados sintéticos, nunca avaliações fictícias em produção.
+- Dados faltantes não são zeros; zero efetivamente medido é distinto de ausência. Não alterar dados brutos nem arredondar intermediários. Divergência entre resultado original e cálculo derivado exige auditoria, sem sobrescrever fonte.
+- Titulação: VI/VF em mL, inclusive 0,1 e 1,0; reposição entre amostras com reinício a zero explícito; VG=VF−VI, ATT=VG×0,15, Ratio=Brix÷ATT. Degrana: média simples por caixa, média ponderada pelo peso de uva por contentor. Verificar o valor independentemente e não prometer infalibilidade.
+
 ## Integridade
 - Consultar a versão atual de main e o SHA antes de editar. Manter uma referência recuperável da versão anterior.
 - Nunca apagar, sobrescrever ou duplicar avaliações, medições por rua, viagens, feedbacks, PDFs ou produções anteriores.

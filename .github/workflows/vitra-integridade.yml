@@ -21,11 +21,18 @@ jobs:
             visualizador.html
             vitra-labels-smart.js
             vitra-labels-smart.css
+            vitra-titulacao.js
+            vitra-access.js
+            tools/vitra-agenda/report-core.ts
             scripts
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Validar fórmulas e casos adversos dos relatórios
+        run: |
+          node scripts/testar-calculos-relatorios.mjs
+          node scripts/testar-degrana-calculos.mjs
       - name: Auditar sequência e renderização de campo
         run: node scripts/vitra-auditoria.mjs
       - name: Verificar integridade sem alterar registros

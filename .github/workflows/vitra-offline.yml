@@ -4,6 +4,15 @@ on:
     branches: [main, vitra-offline-20261203, vitra-sync-20261203]
     paths:
       - "vitra-access.js"
+      - "vitra-titulacao.js"
+      - "vitra-titulacao.css"
+      - "tools/vitra-agenda/report-core.ts"
+      - "scripts/testar-calculos-relatorios.mjs"
+      - "scripts/testar-degrana-calculos.mjs"
+      - "scripts/testar-degrana-calculos-navegador.mjs"
+      - "scripts/testar-bureta-navegador.mjs"
+      - "scripts/testar-relatorios-nuvem.mjs"
+      - "scripts/testar-placeholders-local.mjs"
       - "vitra-sw.js"
       - "vitra-offline.js"
       - "vitra-auto-update.js"
@@ -32,6 +41,15 @@ on:
       - 'vitra-sw.js'
       - 'vitra-offline.js'
       - 'vitra-access.js'
+      - 'vitra-titulacao.js'
+      - 'vitra-titulacao.css'
+      - 'tools/vitra-agenda/report-core.ts'
+      - 'scripts/testar-calculos-relatorios.mjs'
+      - 'scripts/testar-degrana-calculos.mjs'
+      - 'scripts/testar-degrana-calculos-navegador.mjs'
+      - 'scripts/testar-bureta-navegador.mjs'
+      - 'scripts/testar-relatorios-nuvem.mjs'
+      - 'scripts/testar-placeholders-local.mjs'
       - 'visualizador.html'
       - 'index.html'
       - 'scripts/testar-offline-navegador.mjs'
@@ -87,6 +105,11 @@ jobs:
       - run: node scripts/testar-gestao-redesign.mjs
       - run: node scripts/testar-permissoes-relatorios.mjs
       - run: node scripts/testar-sincronizacao-relatorios.mjs
+      - run: node scripts/testar-calculos-relatorios.mjs
+      - run: node scripts/testar-degrana-calculos.mjs
+      - run: node scripts/testar-degrana-calculos-navegador.mjs
+      - run: node scripts/testar-bureta-navegador.mjs
+      - run: node scripts/testar-placeholders-local.mjs
       - run: node scripts/testar-relatorios-nuvem.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs

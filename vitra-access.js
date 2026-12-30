@@ -470,6 +470,7 @@
 const api={}, esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const copy=x=>JSON.parse(JSON.stringify(x)), fmt=(v,n=1)=>Number.isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:n,maximumFractionDigits:n}):'—';
 const fmtBrix=v=>Number.isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:12,useGrouping:false}):'—';
+const fmtAcidez=v=>v>0&&v<0.1?v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:5,useGrouping:false}):fmt(v,2);
 const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):String(v||'');
 const iso=v=>/^\d{2}\/\d{2}\/\d{4}$/.test(v||'')?v.split('/').reverse().join('-'):v||'';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Recife',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -481,7 +482,8 @@ const age=(d,p)=>{const a=Date.parse(iso(d)+'T00:00:00Z'),b=Date.parse(iso(p)+'T
 function calculate(row,factor){
  const brix=num(row.brix),vi=num(row.vi),vf=num(row.vf),f=num(factor);
  if(![brix,vi,vf,f].every(Number.isFinite)||brix<0||brix>40||vi<0||vf<=vi||vf>1000||f!==0.15)throw Error('Informe Brix de 0 a 40 e leituras válidas; VF deve ser maior que VI.');
- const vg=Number((vf-vi).toFixed(9)),att=Number((vg*f).toFixed(12)),ratio=brix/att;
+ if([brix,vi,vf].some(n=>Math.abs(n*1000-Math.round(n*1000))>1e-7))throw Error('Use até três casas decimais nas leituras.');
+ const vg=(Math.round(vf*1000)-Math.round(vi*1000))/1000,att=Math.round(vg*1000)*15/100000,ratio=brix/att;
  if(!Number.isFinite(ratio)||att<=0)throw Error('Volume gasto e acidez devem ser positivos.');
  return {...row,street:String(row.street??'').trim(),brix,vi,vf,vg,att,ratio};
 }
@@ -490,13 +492,13 @@ function validate(d){
  if(!d.id||!valve||valve.length>40||/[\u0000-\u001f\u007f]/.test(valve)||!producer||!variety||!/^\d{4}-\d{2}-\d{2}$/.test(d.date))throw Error('Informe válvula, produtor, variedade e data válidos.');
  if(!isExternal&&(!d.cycleId||!d.poda||age(d.date,d.poda)===null||age(d.date,d.poda)<0||age(d.date,d.poda)>1500))throw Error('Selecione uma área própria com ciclo e poda válidos.');
  if(!d.groups?.length||d.groups.length>50)throw Error('Adicione pelo menos uma condição (máximo 50).');
- const seen=new Set();
+ const seen=new Set();let priorVf=0;
  const groups=d.groups.map(g=>{
   const condition=String(g.condition??'').trim();if(!condition||condition.length>70)throw Error('Informe a condição de cada grupo.');
   if(seen.has(condition.toLowerCase()))throw Error('Não repita a mesma condição; adicione ruas ao grupo existente.');seen.add(condition.toLowerCase());
   if(!g.rows?.length||g.rows.length>500)throw Error('Cada condição deve ter de 1 a 500 amostras.');
   const streets=new Set();
-  return {condition,rows:g.rows.map((row,i)=>{const r=calculate(row,d.factor);if(!r.street||r.street.length>70)throw Error(condition+' · amostra '+(i+1)+': informe a rua.');if(streets.has(r.street.toLowerCase()))throw Error(condition+': rua repetida '+r.street+'.');streets.add(r.street.toLowerCase());return r;})};
+  return {condition,rows:g.rows.map((row,i)=>{const r=calculate(row,d.factor);if(row._suggested&&!row._manualVi&&r.vi!==priorVf)throw Error('Leitura inicial automática difere da final anterior. Corrija ou escolha leitura manual.');priorVf=r.vf;if(row._manualVi)r.viMode='manual';else if(row._suggested)r.viMode='auto';if(!r.street||r.street.length>70)throw Error(condition+' · amostra '+(i+1)+': informe a rua.');if(streets.has(r.street.toLowerCase()))throw Error(condition+': rua repetida '+r.street+'.');streets.add(r.street.toLowerCase());return r;})};
  });
  const out={...d,area:valve,producer,variety,version:1,type:'titulacao',factor:num(d.factor),age:isExternal?null:age(d.date,d.poda),observation:String(d.observation||'').trim().slice(0,2000),groups};if(isExternal)clearAssociation(out);return out;
 }
@@ -520,7 +522,7 @@ function page(d,sections,pageNum,nPages,raw=true,height=842){
   const hs=raw?['RUA','BRIX (°Bx)','VI (mL)','VF (mL)','VG (mL)','ACIDEZ','RATIO']:['RUA','BRIX (°Bx)','ACIDEZ','RATIO'];
   const xs=raw?[M+60,M+146,M+212,M+278,M+344,M+410,M+476]:[M+75,M+220,M+355,M+465];
   hs.forEach((h,i)=>txt(h,xs[i],y+13,8,C.muted,true,'center'));y+=19;
-  item.rows.forEach((r,i)=>{rect(M,y,inner,24,i%2?C.alt:C.white);const vals=raw?[r.street,fmtBrix(r.brix),fmtBrix(r.vi),fmtBrix(r.vf),fmtBrix(r.vg),fmt(r.att,2),fmt(r.ratio,0)]:[r.street,fmtBrix(r.brix),fmt(r.att,2),fmt(r.ratio,0)];vals.forEach((v,j)=>txt(v,xs[j],y+16,10,j===vals.length-1?C.green:C.ink,j===vals.length-1,'center',j===0?105:62));y+=24;});y+=12;
+  item.rows.forEach((r,i)=>{rect(M,y,inner,24,i%2?C.alt:C.white);const vals=raw?[r.street,fmtBrix(r.brix),fmtBrix(r.vi),fmtBrix(r.vf),fmtBrix(r.vg),fmtAcidez(r.att),fmt(r.ratio,0)]:[r.street,fmtBrix(r.brix),fmtAcidez(r.att),fmt(r.ratio,0)];vals.forEach((v,j)=>txt(v,xs[j],y+16,10,j===vals.length-1?C.green:C.ink,j===vals.length-1,'center',j===0?105:62));y+=24;});y+=12;
  }
  if(raw){txt('Rastreabilidade: VG = VF - VI; ATT = VG × '+fmt(d.factor,2)+'; Ratio = Brix ÷ ATT.',M,H-55,8.5,C.muted);txt('Os cálculos preservam a precisão antes do arredondamento de exibição.',M,H-41,8.5,C.muted);}
  rect(M,H-30,inner,.7,C.line);txt('VITRA  ·  CONTROLE DE QUALIDADE',M,H-15,8,C.muted,true);txt(pageNum+' / '+nPages,X,H-15,8,C.muted,false,'right');
@@ -578,8 +580,8 @@ function mount(root,o={}){
  const areas=Array.isArray(o.areas)?o.areas:[],factor=o.factor??0.15;
  const fresh=()=>({id:uid(),version:1,type:'titulacao',date:today(),area:'',variety:'',poda:'',cycleId:'',producer:'',factor,factorConfirmed:!!o.factorConfirmed,age:null,observation:'',groups:[]});let d=o.record?copy(o.record):fresh();
  if(o.record&&external(d))clearAssociation(d);
- if(o.factorConfirmed===true||o.record?.factorConfirmed===true)d.factorConfirmed=true;if(o.record){let prior=null;d.groups.forEach(g=>g.rows.forEach(r=>{if(prior&&Number.isFinite(num(prior.vf))&&num(r.vi)===num(prior.vf))r._suggested=true;else r._manualVi=true;prior=r;}));}
- let producerOther=false,rangeDraft=null,identityLocked=!!o.record,notice='',busy=false,dirty=!o.record,closed=false,areaOpen=!d.area,query='',editVi=new Set();
+ if(o.factorConfirmed===true||o.record?.factorConfirmed===true)d.factorConfirmed=true;function restoreViModes(){d.groups.forEach(g=>g.rows.forEach(r=>{delete r._suggested;delete r._manualVi;if(r.viMode==='auto')r._suggested=true;else r._manualVi=true;}));}if(o.record)restoreViModes();
+ let rangeDraft=null,identityLocked=!!o.record,notice='',busy=false,dirty=!o.record,closed=false,areaOpen=!d.area,query='',editVi=new Set();
  const canWrite=()=>typeof o.canWrite==='function'?o.canWrite():o.canWrite!==false;const canExport=()=>typeof o.canExport==='function'?o.canExport():o.canExport!==false;
  const selected=()=>!external(d)?areas.find(a=>String(a.area)===String(d.area)&&(!d.cycleId||String(a.cycleId)===String(d.cycleId))&&(!d.poda||iso(a.poda)===iso(d.poda))):undefined;
  const harvest=a=>a?(a.harvestDate||a.expectedHarvestDate||a.colheita||a.dataColheita||a.prevColheita||a.cycleHarvest||''):(d.harvestDate||'');
@@ -596,9 +598,9 @@ function mount(root,o={}){
  function areaOptions(){
   const entered=query.trim(),q=entered.toUpperCase().replace(/\s/g,'');if(!q)return '<p class="vt-search-hint">Digite o código da válvula.</p>';
   const matches=areas.map((a,i)=>({a,i})).filter(({a})=>String(a.area).toUpperCase().includes(q)).sort(({a},{a:b})=>Number(String(b.area).toUpperCase()===q)-Number(String(a.area).toUpperCase()===q)||Number(iso(b.poda)<=d.date)-Number(iso(a.poda)<=d.date)||String(iso(b.poda)).localeCompare(String(iso(a.poda))));
-  const found=matches.slice(0,6).map(({a,i})=>'<button type="button" class="vt-result-option" data-act="choose-area" data-area-index="'+i+'"><strong>'+esc(a.area)+'</strong><span>'+esc(a.variety)+'</span><b aria-hidden="true">›</b></button>').join('');
-  const other=entered.length<=40&&!/[\u0000-\u001f\u007f]/.test(entered)?'<button type="button" class="vt-result-option vt-external-option" data-act="choose-external"><strong>'+esc(entered)+'</strong><span>Produtor externo</span><b aria-hidden="true">›</b></button>':'';
-  return found+(matches.length>6?'<p class="vt-search-hint">Digite mais caracteres para filtrar.</p>':'')+other;
+  const found=matches.slice(0,6).map(({a,i})=>'<button type="button" class="vt-result-option" data-act="choose-area" data-area-index="'+i+'"><strong>'+esc(a.area)+'</strong><span>'+esc(a.variety)+' · EXPOFRUT</span><b aria-hidden="true">›</b></button>').join('');
+  const other=entered.length<=40&&!/[\u0000-\u001f\u007f]/.test(entered)?'<button type="button" class="vt-result-option vt-external-option" data-act="choose-external"><strong>'+esc(entered)+'</strong><span>Registrar como produtor externo</span><b aria-hidden="true">›</b></button>':'';
+  const exact=matches.some(({a})=>String(a.area).toUpperCase()===q);const hint=matches.length>6?'<p class="vt-search-hint">Digite mais caracteres para filtrar.</p>':'';return exact?found+hint+other:other+found+hint;
  }
  function resetSampling(variety){d.groups=variety?makeGroups({variety}):[];rangeDraft=null;editVi.clear();}
  function beginExternal(valve){
@@ -613,18 +615,17 @@ function mount(root,o={}){
   const valve='<div class="vt-area-line"><span class="vt-label">Válvula</span>'+(d.area?'<div class="vt-area-selected"><strong>'+esc(d.area)+'</strong>'+(!isExternal?'<span>'+esc(d.variety)+'</span>':'')+(!identityLocked&&canWrite()?'<button type="button" class="vt-text" data-act="area-search">Alterar</button>':'')+'</div>':'')+(areaOpen?'<div class="vt-search"><input type="search" data-field="area-query" value="'+esc(query)+'" maxlength="40" autocomplete="off" placeholder="Pesquisar válvula" aria-label="Pesquisar válvula" aria-controls="vt-area-results"><div id="vt-area-results" data-area-results>'+areaOptions()+'</div></div>':'')+'</div>';
   if(!d.area)return valve;
   if(isExternal)return valve+'<div class="vt-external-fields"><label>Produtor<input data-field="producer" maxlength="100" value="'+esc(producer)+'" autocomplete="off"></label><label>Variedade<select data-field="external-variety"><option value="">Selecionar variedade</option>'+varieties().map(v=>'<option value="'+esc(v)+'" '+(d.variety===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label></div>';
-  const meta='<div class="vt-meta"><span>Poda <b>'+esc(date(d.poda)||'—')+'</b></span><span>Idade <b data-age>'+esc(age(d.date,d.poda)??'—')+' dias</b></span><span>Previsão de colheita <b data-harvest>'+esc(date(iso(harvest(a)))||'—')+'</b></span>'+((a?.harvestStartDate||d.harvestStartDate)?'<span>Início real da colheita <b>'+esc(date(iso(a?.harvestStartDate||d.harvestStartDate)))+'</b></span>':'')+'</div>';
-  const field=canWrite()&&!identityLocked?'<label class="vt-producer">Produtor<select data-field="producer-choice"><option value="EXPOFRUT" selected>EXPOFRUT</option><option value="__other">Outro produtor</option></select></label>':'<label class="vt-producer">Produtor<input value="'+esc(producer||'EXPOFRUT')+'" readonly></label>';
-  return valve+meta+field;
+  const meta='<div class="vt-meta vt-own-meta"><span class="vt-own-producer" data-own-producer>Produtor <b>EXPOFRUT</b></span><span>Poda <b>'+esc(date(d.poda)||'—')+'</b></span><span>Idade <b data-age>'+esc(age(d.date,d.poda)??'—')+' dias</b></span><span>Previsão de colheita <b data-harvest>'+esc(date(iso(harvest(a)))||'—')+'</b></span>'+((a?.harvestStartDate||d.harvestStartDate)?'<span>Início real da colheita <b>'+esc(date(iso(a?.harvestStartDate||d.harvestStartDate)))+'</b></span>':'')+'</div>';
+  return valve+meta;
  }
  function refreshMeta(){const dateDisplay=root.querySelector('[data-date-display]');if(dateDisplay)dateDisplay.textContent=date(d.date);const n=root.querySelector('[data-age]');if(n)n.textContent=(age(d.date,d.poda)??'—')+' dias';const h=root.querySelector('[data-harvest]');if(h)h.textContent=date(iso(harvest(selected())))||'—';}
  function refreshRow(g,i){
   const r=d.groups[g]?.rows[i],host=root.querySelector('[data-row="'+g+'-'+i+'"]');if(!r||!host)return;
   const el=host.querySelector('[data-result]'),vi=host.querySelector('[data-vi-display]');
-  if(vi)vi.textContent='Inicial '+(Number.isFinite(num(r.vi))?numericText(num(r.vi)):'—');
+  if(vi)vi.textContent='Inicial '+(Number.isFinite(num(r.vi))?numericText(num(r.vi))+' mL':'—')+(r._manualVi&&num(r.vi)===0?' · Zerada':'');
   if(!el)return;
-  try{const v=calculate(r,d.factor);el.innerHTML='<span>Gasto <b>'+esc(fmt(v.vg))+'</b></span><span>Acidez <b>'+esc(fmt(v.att,2))+'</b></span><span>Ratio <b>'+esc(fmt(v.ratio,0))+'</b></span>';host.classList.add('vt-complete');}
-  catch{el.innerHTML='<span class="vt-pending">Aguardando leituras</span>';host.classList.remove('vt-complete');}
+  try{const v=calculate(r,d.factor);el.innerHTML='<span>Gasto <b>'+esc(fmtBrix(v.vg))+' mL'+'</b></span><span>Acidez <b title="'+esc(fmtBrix(v.att))+'">'+esc(fmtAcidez(v.att))+'</b></span><span>Ratio <b title="'+esc(fmt(v.ratio,2))+'">'+esc(fmt(v.ratio,0))+'</b></span>';host.classList.add('vt-complete');}
+  catch(err){const complete=['brix','vi','vf'].every(k=>String(r[k]??'').trim());const bad=Number.isFinite(num(r.vf))&&Number.isFinite(num(r.vi))&&num(r.vf)<=num(r.vi);el.innerHTML='<span class="vt-pending">'+esc(bad?'Final ≤ inicial. Zerou a bureta? Ajuste a leitura inicial.':complete?err.message:'Aguardando leituras')+'</span>';host.classList.remove('vt-complete');}
   const count=root.querySelector('[data-group-count="'+g+'"]');if(count)count.textContent=validCount(d.groups[g])+' / '+d.groups[g].rows.length+' completas';const viInput=host.querySelector('input[data-k="vi"]');if(viInput&&document.activeElement!==viInput)viInput.value=numericText(r.vi);
  }
  function refreshAll(){d.groups.forEach((g,gi)=>g.rows.forEach((_,i)=>refreshRow(gi,i)));}
@@ -639,7 +640,7 @@ function mount(root,o={}){
  function manualize(g,i,v){const r=d.groups[g].rows[i];r.vi=v;r._manualVi=true;delete r._suggested;dirty=true;refreshRow(g,i);}
  function rowHTML(r,gi,i){
   const ix=gi+'-'+i,attrs=' data-g="'+gi+'" data-i="'+i+'"';
-  return '<div class="vt-row" data-row="'+ix+'"><div class="vt-row-main"><div class="vt-street vt-street-fixed"><span>Rua</span><strong>'+esc(r.street)+'</strong></div><label>Brix (°Bx)<input'+attrs+' inputmode="decimal" data-k="brix" value="'+esc(numericText(r.brix))+'" autocomplete="off" placeholder="0,0"></label><label>Final (mL)<input'+attrs+' inputmode="decimal" data-k="vf" value="'+esc(numericText(r.vf))+'" autocomplete="off" placeholder="0,0"></label></div><div class="vt-row-bottom"><button type="button" class="vt-vi" data-act="edit-vi"'+attrs+' aria-expanded="'+editVi.has(ix)+'"><span data-vi-display>Inicial '+esc(numericText(r.vi)||'—')+'</span> <span aria-hidden="true">✎</span></button><small data-result></small></div>'+(editVi.has(ix)?'<div class="vt-vi-editor"><label>Leitura inicial (mL)<input'+attrs+' data-k="vi" inputmode="decimal" autocomplete="off" value="'+esc(numericText(r.vi))+'" placeholder="0,0"></label><button type="button" class="vt-text" data-act="zero"'+attrs+'>Zerar VI</button><button type="button" class="vt-text" data-act="auto-vi"'+attrs+'>Usar leitura anterior</button><button type="button" class="vt-text" data-act="edit-vi"'+attrs+'>Concluir</button></div>':'')+'</div>';
+  return '<div class="vt-row" data-row="'+ix+'"><div class="vt-row-main"><div class="vt-street vt-street-fixed"><span>Rua</span><strong>'+esc(r.street)+'</strong></div><label>Brix (°Bx)<input'+attrs+' inputmode="decimal" data-k="brix" value="'+esc(numericText(r.brix))+'" autocomplete="off" placeholder="0,0"></label><label>Final (mL)<input'+attrs+' inputmode="decimal" data-k="vf" value="'+esc(numericText(r.vf))+'" autocomplete="off" placeholder="0,0"></label></div><div class="vt-row-bottom"><button type="button" class="vt-vi" data-act="edit-vi"'+attrs+' aria-expanded="'+editVi.has(ix)+'"><span data-vi-display>Inicial '+esc(numericText(r.vi)||'—')+(numericText(r.vi)?' mL':'')+'</span> <span aria-hidden="true">✎</span></button><button type="button" class="vt-text" data-act="zero"'+attrs+'>Zerar</button><small data-result></small></div>'+(editVi.has(ix)?'<div class="vt-vi-editor"><label>Leitura inicial (mL)<input'+attrs+' data-k="vi" inputmode="decimal" autocomplete="off" value="'+esc(numericText(r.vi))+'" placeholder="0,0"></label><button type="button" class="vt-text" data-act="auto-vi"'+attrs+'>Usar leitura anterior</button><button type="button" class="vt-text" data-act="edit-vi"'+attrs+'>Concluir</button></div>':'')+'</div>';
  }
  function planChoiceHTML(){if(rangeDraft)return rangesHTML();return '<section class="vt-card vt-sampling-plan"><div class="vt-heading"><h3>Plano de amostragem</h3><span class="vt-plan-label">Escolha necessária</span></div><p>Defina quantos intervalos de ruas desejar e os pontos de cada um.</p><div class="vt-plan-options"><button type="button" class="vt-plan-choice is-custom" data-act="range-open"><span class="vt-plan-symbol" aria-hidden="true">≡</span><span><strong>Definir intervalos</strong><small>Escolha a rua inicial, final e os pontos</small></span><b aria-hidden="true">›</b></button><button type="button" class="vt-plan-choice" data-act="range-preset"><span class="vt-plan-symbol" aria-hidden="true">▦</span><span><strong>Usar padrão</strong><small>Ruas 1 a 40, de 8 em 8 · sem pontos</small></span><b aria-hidden="true">›</b></button></div></section>'+rangesHTML();}
  function rangeControlsHTML(){return '<div class="vt-plan-toolbar"><button type="button" class="vt-light" data-act="range-open"><span aria-hidden="true">✎</span> Editar intervalos</button><button type="button" class="vt-primary" data-act="range-append"><span aria-hidden="true">+</span> Adicionar intervalo</button></div>';}
@@ -657,17 +658,21 @@ function mount(root,o={}){
   const existing=d.groups.flatMap(g=>g.rows).filter(rowHasReadings),transfer=existing.filter(r=>corrected.has(streetKey(r.street))),lost=existing.filter(r=>!claimed.has(streetKey(r.street)));
   if(transfer.length&&!confirm('Você corrigiu os limites de um intervalo com '+transfer.length+' leitura(s) preenchida(s). Confirme somente se essas leituras correspondem de fato ao novo intervalo. Caso não correspondam, cancele e crie outro intervalo.'))return false;
   if(lost.length&&!confirm('A configuração remove '+lost.length+' leitura(s) preenchida(s), pertencentes a intervalos ou pontos retirados. Confirma descartar somente essas leituras?'))return false;
-  let previous=null;for(const g of d.groups){const old=new Map(g.rows.map(r=>[streetKey(r.street),r]));g.rows=labels.map(street=>{const key=streetKey(street),prior=old.get(sources.get(key));let r=prior?{...prior,street:key===streetKey(prior.street)?prior.street:street}:{...rowBlank(street),_suggested:true};if(rowHasReadings(r)){r._manualVi=true;delete r._suggested;}else if(!r._manualVi){r.vi=previous?Number.isFinite(num(previous.vf))?numericText(num(previous.vf)):'':'0,0';r._suggested=true;}if(!g.skipped)previous=r;return r;});}
+  let previous=null;for(const g of d.groups){const old=new Map(g.rows.map(r=>[streetKey(r.street),r]));g.rows=labels.map(street=>{const key=streetKey(street),prior=old.get(sources.get(key));let r=prior?{...prior,street:key===streetKey(prior.street)?prior.street:street}:{...rowBlank(street),_suggested:true};if(!r._manualVi){r.vi=previous?Number.isFinite(num(previous.vf))?numericText(num(previous.vf)):'':'0,0';r._suggested=true;}if(!g.skipped)previous=r;return r;});}
   rangeDraft=null;editVi.clear();dirty=true;return true;
  }
  function render(){
   if(closed)return;
   
-  root.innerHTML='<div class="vt">'+(o.sharedHeader?'':'<header class="vt-standalone-head"><button type="button" data-act="back" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div><small>VITRA · RELATÓRIOS</small><h2>Análise de Brix e Acidez</h2></div><button type="button" data-act="home" aria-label="Tela inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5.5 9v11h13V9M9.5 20v-6h5v6"/></svg></button></header>')+'<div class="vt-guidance"><span class="vt-lab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v7l-6 9a1.3 1.3 0 001.1 2h13.8a1.3 1.3 0 001.1-2l-6-9V3M7.2 16h9.6"/></svg></span><p class="vt-lead">Informe Brix e leitura final. A bureta e os cálculos se completam automaticamente.<span class="vt-homologacao">'+(external(d)?'Avaliação externa: somente no histórico de relatórios.':'O resultado só entra no acompanhamento após validação e sincronização.')+'</span></p></div><div class="vt-notice" role="status" data-notice>'+esc(notice)+'</div><fieldset '+(!canWrite()?'disabled':'')+'><section class="vt-card vt-identity"><div class="vt-heading"><h3>Identificação</h3><label class="vt-date">Data da análise<span class="vt-date-control"><b data-date-display>'+esc(date(d.date))+'</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18"/></svg><input type="date" lang="pt-BR" aria-label="Data da análise" data-field="date" value="'+esc(d.date)+'"></span></label></div>'+identificationHTML()+'</section>'+(d.area&&d.variety?(hasPlan()?'<div class="vt-heading vt-section-title"><h3>Amostras por condição</h3>'+'</div>'+((canWrite()&&!rangeDraft)?rangeControlsHTML():'')+rangesHTML()+d.groups.map((g,gi)=>'<section class="vt-card vt-group '+(g.skipped?'vt-skipped':'')+'"><div class="vt-heading vt-group-header"><strong class="vt-condition">'+esc(g.condition)+'</strong><span class="vt-sample-count" data-group-count="'+gi+'">'+(g.skipped?'Não avaliada':validCount(g)+' / '+g.rows.length+' completas')+'</span>'+(!identityLocked&&d.groups.length>1?'<button type="button" class="vt-text vt-skip" data-act="skip-group" data-g="'+gi+'">'+(g.skipped?'Reativar':'Não avaliar')+'</button>':'')+'</div>'+(!g.skipped?g.rows.map((r,i)=>rowHTML(r,gi,i)).join(''):'<p class="vt-skip-note">Amostra indisponível. Condição será registrada como não avaliada.</p>')+'</section>').join(''):planChoiceHTML()):'<p class="vt-search-hint">Selecione a válvula e a variedade para definir o plano de amostragem.</p>')+'<section class="vt-card vt-observation"><h3>Observação de campo <span>Opcional</span></h3><textarea data-field="observation" maxlength="2000" rows="2" aria-label="Observação de campo">'+esc(d.observation)+'</textarea><details class="vt-method" '+(!d.factorConfirmed&&canWrite()?'open':'')+'><summary>Método laboratorial</summary><small>Fator: '+esc(fmt(num(d.factor),2))+' · VG = VF − VI · ATT = VG × fator · Ratio = Brix ÷ ATT.</small>'+(!d.factorConfirmed&&canWrite()?'<label class="vt-confirm"><input type="checkbox" data-field="factor-confirmed"> Confirmo o fator do método vigente do laboratório.</label>':'<small>Fator confirmado.</small>')+'</details></section></fieldset>'+(hasPlan()?'<div class="vt-actions">'+(canWrite()?'<button type="button" data-act="save" class="vt-primary">Salvar avaliação</button>'+(identityLocked?'<button type="button" data-act="new" class="vt-new-report"><span aria-hidden="true">+</span> Nova avaliação</button>':''):'')+'<button type="button" data-act="preview" class="vt-light">Ver prévia</button>'+(canExport()?'<button type="button" data-act="pdf" class="vt-light">PDF</button><button type="button" data-act="png" class="vt-light">Imagem</button>':'')+'</div>':'')+'<div data-export-notice class="vt-export-notice" role="status"></div><div data-preview class="vt-preview"></div></div>';
+  root.innerHTML='<div class="vt">'+(o.sharedHeader?'':'<header class="vt-standalone-head"><button type="button" data-act="back" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div><small>VITRA · RELATÓRIOS</small><h2>Análise de Brix e Acidez</h2></div><button type="button" data-act="home" aria-label="Tela inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5.5 9v11h13V9M9.5 20v-6h5v6"/></svg></button></header>')+'<div class="vt-guidance"><span class="vt-lab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v7l-6 9a1.3 1.3 0 001.1 2h13.8a1.3 1.3 0 001.1-2l-6-9V3M7.2 16h9.6"/></svg></span><p class="vt-lead">Bureta em mL: use vírgula ou ponto para decimais. Após reabastecer, toque em Zerar na próxima amostra. Brix com uma casa automática.'+(external(d)?'<span class="vt-homologacao">Avaliação externa: somente no histórico.</span>':'')+'</p></div><div class="vt-notice" role="status" data-notice>'+esc(notice)+'</div><fieldset '+(!canWrite()?'disabled':'')+'><section class="vt-card vt-identity"><div class="vt-heading"><h3>Identificação</h3><label class="vt-date">Data da análise<span class="vt-date-control"><b data-date-display>'+esc(date(d.date))+'</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18"/></svg><input type="date" lang="pt-BR" aria-label="Data da análise" data-field="date" value="'+esc(d.date)+'"></span></label></div>'+identificationHTML()+'</section>'+(d.area&&d.variety?(hasPlan()?'<div class="vt-heading vt-section-title"><h3>Amostras por condição</h3>'+'</div>'+((canWrite()&&!rangeDraft)?rangeControlsHTML():'')+rangesHTML()+d.groups.map((g,gi)=>'<section class="vt-card vt-group '+(g.skipped?'vt-skipped':'')+'"><div class="vt-heading vt-group-header"><strong class="vt-condition">'+esc(g.condition)+'</strong><span class="vt-sample-count" data-group-count="'+gi+'">'+(g.skipped?'Não avaliada':validCount(g)+' / '+g.rows.length+' completas')+'</span>'+(!identityLocked&&d.groups.length>1?'<button type="button" class="vt-text vt-skip" data-act="skip-group" data-g="'+gi+'">'+(g.skipped?'Reativar':'Não avaliar')+'</button>':'')+'</div>'+(!g.skipped?g.rows.map((r,i)=>rowHTML(r,gi,i)).join(''):'<p class="vt-skip-note">Amostra indisponível. Condição será registrada como não avaliada.</p>')+'</section>').join(''):planChoiceHTML()):'<p class="vt-search-hint">Selecione a válvula e a variedade para definir o plano de amostragem.</p>')+'<section class="vt-card vt-observation"><h3>Observação de campo <span>Opcional</span></h3><textarea data-field="observation" maxlength="2000" rows="2" aria-label="Observação de campo">'+esc(d.observation)+'</textarea><details class="vt-method" '+(!d.factorConfirmed&&canWrite()?'open':'')+'><summary>Método laboratorial</summary><small>Fator: '+esc(fmt(num(d.factor),2))+' · VG = VF − VI · ATT = VG × fator · Ratio = Brix ÷ ATT.</small>'+(!d.factorConfirmed&&canWrite()?'<label class="vt-confirm"><input type="checkbox" data-field="factor-confirmed"> Confirmo o fator do método vigente do laboratório.</label>':'<small>Fator confirmado.</small>')+'</details></section></fieldset>'+(hasPlan()?'<div class="vt-actions">'+(canWrite()?'<button type="button" data-act="save" class="vt-primary">Salvar avaliação</button>'+(identityLocked?'<button type="button" data-act="new" class="vt-new-report"><span aria-hidden="true">+</span> Nova avaliação</button>':''):'')+'<button type="button" data-act="preview" class="vt-light">Ver prévia</button>'+(canExport()?'<button type="button" data-act="pdf" class="vt-light">PDF</button><button type="button" data-act="png" class="vt-light">Imagem</button>':'')+'</div>':'')+'<div data-export-notice class="vt-export-notice" role="status"></div><div data-preview class="vt-preview"></div></div>';
   refreshAll();
  }
  function formatNumeric(el,e){
   let raw=el.value;if(!raw.trim()){delete el.dataset.decimal;return '';}
+  if(el.dataset.k==='vi'||el.dataset.k==='vf'){
+   // Whole mL unless a decimal separator was explicitly entered; no silent rescaling.
+   return raw.replace('.',',').replace(/^,/,'0,');
+  }
   const paste=e.inputType==='insertFromPaste'||(String(e.data||'').length>1);
   if((e.data===','||e.data==='.')&&el.dataset.decimal!=='1'){
    const before=raw.slice(0,-1).replace(/\D/g,'').replace(/^0+(?=\d)/,'')||'0';el.dataset.decimal='1';return before+',';
@@ -680,19 +685,20 @@ function mount(root,o={}){
  function input(e){
   const el=e.target,k=el.dataset.k,field=el.dataset.field;if(!canWrite())return;
   if(el.dataset.range!==undefined&&rangeDraft){const r=rangeDraft[+el.dataset.range],k=el.dataset.rangeK;if(r&&['start','end','points'].includes(k))r[k]=el.value;return;}if(field==='area-query'){query=el.value;const r=root.querySelector('[data-area-results]');if(r)r.innerHTML=areaOptions();return;}
-  if(field==='producer-choice'){if(el.value==='__other'){if(!beginExternal(String(d.area)))el.value='EXPOFRUT';}return;}
+  if(field==='producer'&&!external(d))return;
   if(field==='external-variety'){const value=el.value;if(value!==d.variety){if(d.groups.some(hasReadings)&&!confirm('Alterar a variedade? As leituras preenchidas serão reiniciadas.')){el.value=d.variety;return;}d.variety=value;resetSampling(value);dirty=true;render();}return;}if(field==='factor-confirmed'){d.factorConfirmed=el.checked;dirty=true;return;}
   if(field){dirtyUpdate(d,field,el.value);if(field==='date'){refreshMeta();const r=root.querySelector('[data-area-results]');if(r)r.innerHTML=areaOptions();}return;}
   if(!['brix','vi','vf'].includes(k))return;const g=+el.dataset.g,i=+el.dataset.i;
   if(['brix','vi','vf'].includes(k)){const v=formatNumeric(el,e);if(v!==el.value){el.value=v;try{el.setSelectionRange(v.length,v.length);}catch{}}}
-  if(k==='vi'){manualize(g,i,el.value);return;}
+  el.dataset.lastValid=el.value;if(k==='vi'){manualize(g,i,el.value);return;}
   dirtyUpdate(d.groups[g].rows[i],k,el.value);refreshRow(g,i);if(k==='vf')propagate(g,i);
  }
+ function blurNumeric(e){const el=e.target,k=el.dataset.k;if(!['vi','vf'].includes(k)||!canWrite())return;const g=+el.dataset.g,i=+el.dataset.i,r=d.groups[g]?.rows[i];if(!r||!Number.isFinite(num(el.value))||Math.abs(num(el.value)*1000-Math.round(num(el.value)*1000))>1e-7)return;const v=numericText(num(el.value));el.value=v;r[k]=v;refreshRow(g,i);if(k==='vf')propagate(g,i);}
  function exportStatus(message){status(message);const n=root.querySelector('[data-export-notice]');if(n){n.textContent=message;n.scrollIntoView({block:'nearest'});}}
- function navigate(act){if(closed||busy)return false;if(dirty&&canWrite()&&(d.area||d.observation||rangeDraft||d.groups.some(hasReadings))&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return false;closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);(act==='home'?o.onHome||o.onBack:o.onBack)?.();return true;}
+ function navigate(act){if(closed||busy)return false;if(dirty&&canWrite()&&(d.area||d.observation||rangeDraft||d.groups.some(hasReadings))&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return false;closed=true;root.removeEventListener('input',input);root.removeEventListener('focusout',blurNumeric);root.removeEventListener('click',action);(act==='home'?o.onHome||o.onBack:o.onBack)?.();return true;}
  async function action(e){
   const b=e.target.closest('[data-act]');if(!b||!root.contains(b)||busy)return;const act=b.dataset.act,g=+b.dataset.g,i=+b.dataset.i;
-  if(act==='back'||act==='home'){navigate(act);return;} if(act==='new'){if(!canWrite())return;if(dirty&&!confirm('Há alterações não salvas. Começar uma nova avaliação sem salvá-las?'))return;d=fresh();identityLocked=false;producerOther=false;rangeDraft=null;areaOpen=true;query='';editVi.clear();dirty=true;notice='';o.onNew?.();render();root.scrollIntoView({block:'start'});return;}
+  if(act==='back'||act==='home'){navigate(act);return;} if(act==='new'){if(!canWrite())return;if(dirty&&!confirm('Há alterações não salvas. Começar uma nova avaliação sem salvá-las?'))return;d=fresh();identityLocked=false;rangeDraft=null;areaOpen=true;query='';editVi.clear();dirty=true;notice='';o.onNew?.();render();root.scrollIntoView({block:'start'});return;}
   if(['range-preset','range-open','range-append','range-add','range-remove','range-cancel','range-apply'].includes(act)){if(!canWrite())return;try{
    if(rangeDraft)root.querySelectorAll('[data-range][data-range-k]').forEach(el=>{const r=rangeDraft[+el.dataset.range];if(r)r[el.dataset.rangeK]=el.value;});
    const blank=()=>({start:'',end:'',points:0});
@@ -711,7 +717,7 @@ function mount(root,o={}){
    if(iso(ar.poda)>d.date){status('A poda do ciclo é posterior à data da análise. Confira a data.');return;}
    const change=external(d)||String(d.area)!==String(ar.area)||String(d.cycleId)!==String(ar.cycleId);
    if(change&&d.area&&d.groups.some(hasReadings)&&!confirm('Trocar para outra área ou ciclo? Isso reinicia as leituras deste rascunho. Confirme somente se realmente deseja descartar as leituras não salvas.'))return;
-   if(change){d.groups=makeGroups(ar);editVi.clear();producerOther=false;rangeDraft=null;}
+   if(change){d.groups=makeGroups(ar);editVi.clear();rangeDraft=null;}
    delete d.origin;Object.assign(d,{area:ar.area,variety:ar.variety,poda:iso(ar.poda),cycleId:ar.cycleId||'',producer:'EXPOFRUT',harvestDate:iso(harvest(ar)),harvestStartDate:iso(ar.harvestStartDate)});dirty=true;areaOpen=false;query='';render();return;
 
   }
@@ -733,17 +739,18 @@ function mount(root,o={}){
   busy=true;b.disabled=true;try{
    if(['pdf','png'].includes(act)&&!canExport())throw Error('Exportação não autorizada.');
    if(!d.factorConfirmed&&['save','pdf','png'].includes(act))throw Error('Confirme primeiro o fator do método de titulação utilizado no laboratório.');
-   if(rangeDraft||!hasPlan())throw Error('Defina e aplique o plano de amostragem antes de continuar.');const skipped=d.groups.filter(g=>g.skipped).map(g=>g.condition);const skipNote=skipped.length?'Condição não avaliada (amostra indisponível): '+skipped.join(', ')+'.':'';const record=validate({...d,observation:[d.observation,skipNote].filter(Boolean).join('\n'),groups:d.groups.filter(g=>!g.skipped)});record.groups.forEach(x=>x.rows.forEach(r=>{delete r._suggested;delete r._manualVi;}));
-   if(act==='save'||(dirty&&canWrite()&&['pdf','png'].includes(act))){if(!canWrite()||typeof o.onSave!=='function')throw Error('Salvamento não autorizado.');const result=await o.onSave(record);if(result===false)throw Error('O salvamento não foi confirmado.');d=result?.record?copy(result.record):result?.id?copy(result):record;dirty=false;identityLocked=true;areaOpen=false;render();status(result?.message||(result?.pending||result?.synced===false?'Avaliação salva offline; aguardando sincronização.':'Avaliação salva.'));}
+   if(rangeDraft||!hasPlan())throw Error('Defina e aplique o plano de amostragem antes de continuar.');const skipped=d.groups.filter(g=>g.skipped).map(g=>g.condition);const skipNote=skipped.length?'Condição não avaliada (amostra indisponível): '+skipped.join(', ')+'.':'';const record=validate({...d,observation:[d.observation,skipNote].filter(Boolean).join('\n'),groups:d.groups.filter(g=>!g.skipped)});record.groups.forEach(x=>x.rows.forEach(r=>{r.viMode=r._suggested&&!r._manualVi?'auto':'manual';delete r._suggested;delete r._manualVi;}));
+   if(act==='save'||(dirty&&canWrite()&&['pdf','png'].includes(act))){if(!canWrite()||typeof o.onSave!=='function')throw Error('Salvamento não autorizado.');const result=await o.onSave(record);if(result===false)throw Error('O salvamento não foi confirmado.');d=result?.record?copy(result.record):result?.id?copy(result):record;restoreViModes();dirty=false;identityLocked=true;areaOpen=false;render();status(result?.message||(result?.pending||result?.synced===false?'Avaliação salva offline; aguardando sincronização.':'Avaliação salva.'));}
    if(act==='preview'){const box=root.querySelector('[data-preview]');box.replaceChildren(...pages(record,false).map(p=>p.canvas));box.scrollIntoView({block:'nearest'});}
    else if(act==='pdf'){if(!canExport())throw Error('Exportação não autorizada.');const name='VITRA-titulacao-'+record.area.replace(/[^A-Za-z0-9_-]/g,'-')+'-'+record.date+'.pdf';const result=await download(pdf(record),name);exportStatus(result);}
    else if(act==='png'){if(!canExport())throw Error('Exportação não autorizada.');const blobs=await png(record),names=blobs.map((_,i)=>'VITRA-titulacao-'+record.area.replace(/[^A-Za-z0-9_-]/g,'-')+'-'+record.date+(blobs.length>1?'-'+(i+1):'')+'.png');for(let i=0;i<blobs.length;i++){const result=await download(blobs[i],names[i]);exportStatus(result);if(result.includes('cancelado'))break;}}
   }catch(err){const msg=err.message||'Não foi possível concluir a ação.';if(['pdf','png'].includes(act))exportStatus(msg);else status(msg);}finally{busy=false;b.disabled=false;}
  }
- root.addEventListener('input',input);root.addEventListener('click',action);render();return {getRecord:()=>copy(d),navigate,destroy(){closed=true;root.removeEventListener('input',input);root.removeEventListener('click',action);root.replaceChildren();}};
+ root.addEventListener('input',input);root.addEventListener('focusout',blurNumeric);root.addEventListener('click',action);render();return {getRecord:()=>copy(d),navigate,destroy(){closed=true;root.removeEventListener('input',input);root.removeEventListener('focusout',blurNumeric);root.removeEventListener('click',action);root.replaceChildren();}};
 }
 Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,validate,pdf,png,pages,download,age});globalThis.VitraTitulacao=api;
 })();
+
 
 /* END VITRA REPORTS BUNDLE */
 /* VITRA | Autenticação por usuário, controle administrativo e histórico de acessos.
@@ -1329,19 +1336,27 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   const vfVarieties=["Arra 15","Arra Cherry","Autumn Crisp","BRS Ísis","BRS Núbia","BRS Vitória","Itum 9","Melodia","Sugar Crisp","Sweet Globe","Timpson"];
   const vfPacks=["Cumbuca 500 g","Cumbuca 250 g","Caixa 8 kg","Caixa 4,5 kg","Outra"];
   const vfNum=v=>typeof v==="number"?v:/^\d{1,3}(?:[.,]\d{1,4})?$/.test(String(v).trim())?Number(String(v).replace(",",".")):NaN;
-  const vfValid=v=>Number.isFinite(vfNum(v))&&vfNum(v)>=0&&vfNum(v)<=100;
+  // Escala decimal comum à validação do servidor (até quatro casas históricas).
+  // A entrada atual continua com duas casas para % e três para kg.
+  const vfScale=10000;
+  const vfTicks=v=>{const n=vfNum(v),scaled=n*vfScale,t=Math.round(scaled);return Number.isFinite(n)&&Number.isSafeInteger(t)&&Math.abs(scaled-t)<=1e-7?t:NaN;};
+  const vfValid=v=>{const t=vfTicks(v);return Number.isFinite(t)&&t>=0&&t<=100*vfScale;};
   const vfPct=n=>n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";
   const vfKg=n=>n.toLocaleString("pt-BR",{minimumFractionDigits:3,maximumFractionDigits:3})+" kg";
-  const vfAvg=rs=>rs.reduce((s,r)=>s+vfNum(r.value),0)/rs.length;
+  const vfAvg=rs=>rs.length?rs.reduce((s,r)=>s+vfTicks(r.value),0)/vfScale/rs.length:NaN;
+  const vfWeighted=rs=>{
+    const netTicks=rs.reduce((s,r)=>s+vfTicks(r.net),0),looseTicks=rs.reduce((s,r)=>s+vfTicks(r.loose),0);
+    return {net:netTicks/vfScale,loose:looseTicks/vfScale,mean:netTicks>0?100*looseTicks/netTicks:NaN};
+  };
   const vfDate=()=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Recife",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const vfContainer=d=>d.mode==="contentor";
   const vfGroupLabel=(d,l)=>vfContainer(d)?"Contentores":d.mode==="box"?"Linha "+l.lineNo+" · "+l.cls:d.mode==="class"?vfClasses[l.line-1]:"Linha "+l.line;
   const vfId=(b,i)=>String(b.boxNumber??i+1).padStart(2,"0");
   const vfIdValid=(l,b,i)=>/^\d{1,3}$/.test(vfId(b,i))&&+vfId(b,i)>0&&l.boxes.every((x,j)=>j===i||+vfId(x,j)!==+vfId(b,i));
   function vfWeight(b){
-    const full=vfNum(b.full??""),empty=vfNum(b.empty??""),loose=vfNum(b.loose??""),net=full-empty;
-    const valid=[full,empty,loose].every(Number.isFinite)&&full>0&&empty>=0&&loose>=0&&net>0&&loose<=net;
-    return {full,empty,loose,net,value:valid?100*loose/net:NaN,valid};
+    const fullTicks=vfTicks(b.full??""),emptyTicks=vfTicks(b.empty??""),looseTicks=vfTicks(b.loose??""),netTicks=fullTicks-emptyTicks;
+    const valid=[fullTicks,emptyTicks,looseTicks].every(t=>Number.isFinite(t)&&t>=0&&t<=999*vfScale)&&fullTicks>0&&netTicks>0&&looseTicks<=netTicks;
+    return {full:fullTicks/vfScale,empty:emptyTicks/vfScale,loose:looseTicks/vfScale,net:netTicks/vfScale,value:valid?100*looseTicks/netTicks:NaN,valid};
   }
   function vfRow(d,l,b,i){
     const weight=vfContainer(d)?vfWeight(b):null;
@@ -1351,8 +1366,8 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const active=d.lines.filter(l=>l.count>0);
     const rows=active.flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i)));
     const groups=active.map(l=>({line:l.line,lineNo:l.lineNo,cls:l.cls,label:vfGroupLabel(d,l),rows:rows.filter(r=>r.line===l.line)}));
-    const contentor=vfContainer(d),net=contentor?rows.reduce((t,b)=>t+b.net,0):0,loose=contentor?rows.reduce((t,b)=>t+b.loose,0):0;
-    return {mode:d.mode,contentor,rows,groups,net,loose,mean:contentor?100*loose/net:vfAvg(rows),max:Math.max(...rows.map(r=>vfNum(r.value))),min:Math.min(...rows.map(r=>vfNum(r.value)))};
+    const contentor=vfContainer(d),totals=contentor?vfWeighted(rows):{net:0,loose:0,mean:vfAvg(rows)};
+    return {mode:d.mode,contentor,rows,groups,...totals,max:rows.length?Math.max(...rows.map(r=>vfNum(r.value))):NaN,min:rows.length?Math.min(...rows.map(r=>vfNum(r.value))):NaN};
   }
   function vfShared(r){
     const shared={byClass:r.mode==="class"||r.mode==="box",cls:"",pack:""};if(r.contentor)return shared;
@@ -1501,7 +1516,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const raw=String(input.value||"").trim();if(!raw){input.value="";return "";}
     let digits;
     const explicit=(event?.inputType==="insertFromPaste"||String(event?.data||"").length>1||!event?.inputType)&&/^\d+[.,]\d{1,4}$/.test(raw);
-    if(explicit){const n=Number(raw.replace(",","."));digits=String(Math.round(n*10**places));}
+    if(explicit){const [whole,fraction]=raw.split(/[.,]/),base=Number(whole)*10**places+Number(fraction.padEnd(places,"0").slice(0,places));digits=String(base+(Number(fraction[places]||"0")>=5?1:0));}
     else digits=raw.replace(/\D/g,"").replace(/^0+(?=\d)/,"");
     if(!digits||(/^0+$/.test(digits)&&event?.inputType?.startsWith("delete"))){input.value="";return "";}
     digits=digits.padStart(places+1,"0");
@@ -1715,7 +1730,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
           '<section class="vf-block vf-measurements">'+(contentor?'':'<div class="vf-measure-title"><span>Caixa / número</span><span>Degrana (%)</span><span aria-hidden="true"></span></div>')+active().map(l=>'<div class="vf-line-group">'+(contentor?'':'<div class="vf-entry-heading"><strong>'+safe(vfGroupLabel(d,l))+'</strong><span data-line-progress="'+l.line+'">'+l.boxes.filter((b,i)=>vfRow(d,l,b,i).valid).length+'/'+l.count+'</span></div>')+
           l.boxes.map((b,i)=>contentor?'<div class="vf-contentor-entry"><div class="vf-contentor-head">'+idInput(l,b,i)+'<strong data-weight-result="'+l.line+':'+i+'">'+(vfWeight(b).valid?vfPct(vfWeight(b).value):"—")+'</strong></div><div class="vf-weight-grid">'+weightField(l,b,i,"full","Cheio")+weightField(l,b,i,"empty","Vazio")+weightField(l,b,i,"loose","Degrana")+'</div><div class="vf-net">Peso da uva <b data-net="'+l.line+':'+i+'">'+(vfWeight(b).valid?vfKg(vfWeight(b).net):"—")+'</b></div></div>':
           '<div class="vf-entry-row"><span class="vf-box-id"><i class="vf-valid-dot '+(vfRow(d,l,b,i).valid?'is-valid':'')+'" aria-hidden="true"></i>'+idInput(l,b,i)+'</span><label class="vf-percent"><input aria-label="Degrana '+safe(vfGroupLabel(d,l))+' caixa '+(i+1)+'" data-value="'+l.line+':'+i+'" type="text" inputmode="numeric" enterkeyhint="next" maxlength="8" placeholder="0,00" value="'+safe(b.value||"")+'" aria-invalid="'+(b.value!==""&&!vfValid(b.value))+'"><span>%</span></label><button type="button" class="vf-edit '+(b.pack&&b.pack!==d.pack?'has-override':'')+'" data-edit="'+l.line+':'+i+'" aria-expanded="'+!!b.override+'" aria-label="Alterar embalagem da caixa '+(i+1)+'">'+icon("edit")+'</button></div><div class="vf-override" data-override="'+l.line+':'+i+'" '+(!b.override?'hidden':'')+'>'+field("Embalagem",vfPacks,b.pack||d.pack,'data-extra="'+l.line+':'+i+':pack"')+'</div>').join("")+'</div>').join("")+'</section>';
-        const good=validRows(),avg=completed?(contentor?100*good.reduce((n,b)=>n+b.loose,0)/good.reduce((n,b)=>n+b.net,0):vfAvg(good)):NaN;
+        const good=validRows(),avg=completed?(contentor?vfWeighted(good).mean:vfAvg(good)):NaN;
         footer='<div class="vf-entry-status"><div><span>Preenchidos</span><strong data-progress>'+completed+'/'+count()+'</strong></div><div><span>'+(contentor?"Percentual geral":"Média parcial")+'</span><strong data-average>'+(completed?vfPct(avg):"—")+'</strong></div></div><div class="vf-fill-track"><i data-fill style="width:'+100*completed/count()+'%"></i></div><p class="vf-invalid-note" data-invalid hidden></p>'+primary("Revisar relatório","next",!ready());
       }else{
         const r=report(),shared=vfShared(r),common=vfContext(shared),contentor=r.contentor,meta=[d.variety,d.area?"Área "+d.area:""].filter(Boolean).join(" · ");
@@ -1743,8 +1758,8 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     function liveSetup(){const total=q("[data-total]",dialog);if(total)total.innerHTML=count()+' <small>'+(vfContainer(d)?(count()===1?"contentor":"contentores"):(count()===1?"caixa":"caixas"))+'</small>';const next=q('[data-act="next"]',dialog);if(next)next.disabled=!ready();}
     function live(){
       if(step!==2)return;const good=validRows(),contentor=vfContainer(d),all=active().flatMap(l=>l.boxes.map((b,i)=>vfRow(d,l,b,i))),invalid=all.some(b=>!b.valid&&[b.value,b.full,b.empty,b.loose].some(v=>v!==undefined&&v!==""));
-      const avg=good.length?(contentor?100*good.reduce((n,b)=>n+b.loose,0)/good.reduce((n,b)=>n+b.net,0):vfAvg(good)):NaN;
-      q("[data-progress]",dialog).textContent=good.length+"/"+count();q("[data-average]",dialog).textContent=good.length?vfPct(avg):"—";q("[data-fill]",dialog).style.width=100*good.length/count()+"%";const note=q("[data-invalid]",dialog);note.hidden=!invalid;note.textContent=contentor?"Confira os pesos: cheio > vazio e degrana ≤ peso da uva. Use números únicos.":"Confira os percentuais (0 a 100) e os números das caixas (sem repetição no grupo).";q('[data-act="next"]',dialog).disabled=!ready();
+      const avg=good.length?(contentor?vfWeighted(good).mean:vfAvg(good)):NaN;
+      q("[data-progress]",dialog).textContent=good.length+"/"+count();q("[data-average]",dialog).textContent=good.length?vfPct(avg):"—";q("[data-fill]",dialog).style.width=100*good.length/count()+"%";const note=q("[data-invalid]",dialog);note.hidden=!invalid;note.textContent=contentor?"Confira os pesos (até 999 kg): cheio > vazio e degrana ≤ peso da uva. Use números únicos.":"Confira os percentuais (0 a 100) e os números das caixas (sem repetição no grupo).";q('[data-act="next"]',dialog).disabled=!ready();
       for(const l of active()){const progress=q('[data-line-progress="'+l.line+'"]',dialog);if(progress)progress.textContent=l.boxes.filter((b,i)=>vfRow(d,l,b,i).valid).length+"/"+l.count;l.boxes.forEach((b,i)=>{const id=l.line+":"+i,input=q('[data-box-number="'+id+'"]',dialog);if(input)input.setAttribute("aria-invalid",String(!vfIdValid(l,b,i)));const dot=input?.closest(".vf-entry-row")?.querySelector(".vf-valid-dot");if(dot)dot.classList.toggle("is-valid",vfRow(d,l,b,i).valid);
         if(contentor){const w=vfWeight(b);q('[data-weight-result="'+id+'"]',dialog).textContent=w.valid?vfPct(w.value):"—";q('[data-net="'+id+'"]',dialog).textContent=Number.isFinite(w.net)&&w.net>0?vfKg(w.net):"—";}});}
     }

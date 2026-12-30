@@ -68,3 +68,11 @@
 .vt .vt-external-option{background:#eff5ef!important;border:1px solid #c7d8c9!important}
 .vt .vt-external-option span{color:#3e6655!important;font-weight:650!important}
 @media(max-width:500px){.vt .vt-external-fields{grid-template-columns:1fr}}
+
+/* Own valve: immutable producer presented as a normal identity value, never an input. */
+.vt .vt-meta.vt-own-meta{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 10px}
+.vt .vt-own-meta .vt-own-producer b{font-weight:760;color:#25483f}
+.vt .vt-own-meta>span{min-width:0;overflow-wrap:normal}
+.vt .vt-own-meta:has(>span:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}
+.vt .vt-external-option span{white-space:normal}
+@media(max-width:760px){.vt .vt-meta.vt-own-meta,.vt .vt-own-meta:has(>span:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}.vt .vt-own-meta>span:nth-child(5){grid-column:1/-1}}
