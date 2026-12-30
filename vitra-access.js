@@ -1907,7 +1907,12 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   // Panorama pilot: private owner-only, independent of all existing stock records.
   const vpAllowed=()=>vfOwner(me)&&me?.enabled===true&&(offlineMode||!navigator.onLine?sameAccount(me,offlineProfile())&&vfOwner(offlineProfile()):!!session?.access_token);
   const vpKey="vitra_panorama_test_owner_v1";
-  const vpClear=()=>{try{localStorage.removeItem(vpKey)}catch{}};
+  let vpCacheEpoch=0;
+  async function vpStore(mode,op){
+    const db=await new Promise((resolve,reject)=>{const req=indexedDB.open("vitra-panorama-private-v2",1);req.onupgradeneeded=()=>req.result.createObjectStore("owner");req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error("Cache indisponível"));});
+    try{return await new Promise((resolve,reject)=>{const tx=db.transaction("owner",mode);let req;tx.oncomplete=()=>resolve(req?.result);tx.onabort=()=>reject(tx.error||Error("Cache cancelado"));tx.onerror=()=>reject(tx.error||Error("Cache indisponível"));try{req=op(tx.objectStore("owner"));}catch(e){tx.abort();reject(e);}});}finally{db.close();}
+  }
+  const vpClear=()=>{vpCacheEpoch++;try{localStorage.removeItem(vpKey)}catch{};void vpStore("readwrite",s=>s.delete(vpKey)).catch(()=>{});};
   window.addEventListener("vitra:logout",vpClear);
   async function vpCrypt(data,read=false){
     const grant=offlineGrant(),k=grant?.labelKey;
@@ -1921,8 +1926,18 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
     return JSON.stringify({iv:btoa(String.fromCharCode(...iv)),data:btoa(raw)});
   }
-  async function vpReadCache(){try{return await vpCrypt(localStorage.getItem(vpKey),true)}catch{return null}}
-  async function vpWriteCache(data){try{const encrypted=await vpCrypt(data);if(encrypted&&vpAllowed())localStorage.setItem(vpKey,encrypted);return !!encrypted;}catch{return false}}
+  async function vpReadCache(){
+    if(!vpAllowed())return null;
+    try{const encrypted=await vpStore("readonly",s=>s.get(vpKey));if(encrypted&&vpAllowed()){const data=await vpCrypt(encrypted,true);if(data)return data;}}catch{}
+    try{return await vpCrypt(localStorage.getItem(vpKey),true)}catch{return null}
+  }
+  async function vpWriteCache(data){
+    const epoch=vpCacheEpoch,owner=me;const valid=()=>epoch===vpCacheEpoch&&sameAccount(owner,me)&&vpAllowed();
+    try{const encrypted=await vpCrypt(data);if(!encrypted||!valid())return false;
+      try{await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,vpKey)});if(!valid())return false;try{localStorage.removeItem(vpKey)}catch{};return true;}
+      catch{if(!valid())return false;localStorage.setItem(vpKey,encrypted);return true;}
+    }catch{return false}
+  }
   function openPanoramaTest(){
     if(!vpAllowed()||q("#va-management-modal"))return;
     const owner=me;
@@ -2089,9 +2104,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     #va-management-modal.vp-test-dialog .vp-mirror-gallery .vp-photo-caption{display:none}
     `;
     const style=document.createElement("style");style.textContent=css;dialog.append(style);const host=document.createElement("div");host.className="vp-host";dialog.append(host);document.body.append(dialog);dialog.showModal();
-    let payload=null,selected="",boxIndex=1,date="",query="",filter="all",busy=false,message="",offline=false,closed=false;
+    let payload=null,selected="",boxIndex=1,date="",datePinned=false,query="",filter="all",busy=false,message="",offline=false,closed=false;
     const permitted=()=>!closed&&sameAccount(owner,me)&&vpAllowed();
-    const close=()=>{if(closed)return;closed=true;disposePhotos();clearInterval(timer);window.removeEventListener("vitra:logout",close);window.removeEventListener("vitra:authenticated",auth);if(dialog.open)dialog.close();dialog.remove();};
+    const close=()=>{if(closed)return;closed=true;disposePhotos();clearInterval(timer);window.removeEventListener("vitra:logout",close);window.removeEventListener("vitra:authenticated",auth);window.removeEventListener("online",autoRefresh);document.removeEventListener("visibilitychange",autoRefresh);if(dialog.open)dialog.close();dialog.remove();};
     const auth=()=>{if(!permitted())close();};window.addEventListener("vitra:logout",close);window.addEventListener("vitra:authenticated",auth);
     const fmt=d=>d?d.split("-").reverse().join("/"):"—",n=v=>v===null||v===undefined||v===""?"—":safe(v),norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g,""),number=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
     let origin="all",showFilters=false,detailTab="overview",photoObserver=null,photoAbort=null,photoBlobs=[];
@@ -2176,7 +2191,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const imageGroup=(entries,label)=>{const urls=[...new Set(entries.flatMap(e=>e.images.flatMap(photos)))];return urls.length?'<div class="vp-inline-photo">'+photoGrid([urls[0]],label,true)+'<div class="vp-gallery-note"><b>'+urls.length+' '+(urls.length===1?'foto':'fotos')+'</b><span>Toque para ampliar</span>'+(urls.length>1?'<details class="vp-photo-details"><summary>Ver outras '+(urls.length-1)+'</summary>'+photoGrid(urls.slice(1),label)+'</details>':'')+'</div></div>':"";};
     const groupRow=e=>{const typ=boxFieldType(e.label),label=shortLabel(e.label),values=e.value.filter(valueAvailable),comments=e.comments.filter(valueAvailable);return (typ==="result"?"":line(label,values.join(" · ")||"Não informado",true,typ+" vp-damage"))+comments.map(v=>note(typ==="result"?"Observação do resultado":label,v)).join("")+imageGroup([e],label);};
     const brixSlots=r=>{const slots=Array(10).fill(null);let has=false;for(const [label,v] of r.raw||[]){const m=String(label).match(/\bBrix\s*(\d{1,2})\s*-\s*Quantidade/i);if(!m)continue;has=true;const idx=Number(m[1])-1,num=Number(String(v??"").replace(",","."));if(idx>=0&&idx<10&&valueAvailable(v)&&Number.isFinite(num))slots[idx]=num;}return has?slots:Array.from({length:10},(_,i)=>valueAvailable(r.readings?.[i])&&Number.isFinite(Number(r.readings[i]))?Number(r.readings[i]):null);};
-    const otherFields=r=>(r.raw||[]).filter(([label,v])=>{if(!valueAvailable(v)||/^\s*4\./.test(label)||/\bBrix\s*\d{1,2}\s*-\s*Quantidade/i.test(label))return false;const k=norm(label);if(/-comentarios$|-fotos$/.test(k))return !["1.10 LOTE - Comentários","1.6 TIPO EMBALAGEM - Comentários","1.3 PALTES AMOSTRADOS - Comentários","1.1 QUANTIDADE DE PALETES DO LOTE - Comentários","1.13 Espelho da caixa - Comentários","1.13 Espelho da caixa - Fotos"].map(norm).includes(k);return !/(?:^Avaliado$|^Data|^Hora|^Avaliador|^Resultado|^1\.(?:1|2|3|4|5|6|7|8|9|10|11|12|13)(?:\s|$)|^2\.(?:1|2|3)(?:\s|$))/i.test(label)});
+    const otherFields=r=>(r.raw||[]).filter(([label,v])=>{if(!valueAvailable(v)||/^\s*4\./.test(label)||/\bBrix\s*\d{1,2}\s*-\s*Quantidade/i.test(label))return false;const k=norm(label);if(/-comentarios$|-fotos$/.test(k))return !["1.10 LOTE - Comentários","1.6 TIPO EMBALAGEM - Comentários","1.3 PALTES AMOSTRADOS - Comentários","1.1 QUANTIDADE DE PALETES DO LOTE - Comentários","1.13 Espelho da caixa - Comentários","1.13 Espelho da caixa - Fotos"].map(norm).includes(k);return !/(?:^Avaliado$|^Data|^Hora|^Avaliador|^ID da inspeção$|^ID do relatório$|^Revisão(?: do relatório)?$|^Versão(?: do relatório)?$|^Resultado|^1\.(?:1|2|3|4|5|6|7|8|9|10|11|12|13)(?:\s|$)|^2\.(?:1|2|3)(?:\s|$))/i.test(label)});
     const reportDate=v=>String(v??"").includes("-")?fmt(v):String(v??"");
     const svgIcon=(type)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+({search:'<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>',date:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/>',filter:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="white"/><circle cx="16" cy="12" r="2" fill="white"/><circle cx="10" cy="17" r="2" fill="white"/>',next:'<path d="m9 5 7 7-7 7"/>'})[type]+'</svg>';
     const tag=(kind,label)=>'<span class="vp-tag '+kind+'">'+safe(label)+'</span>';
@@ -2216,14 +2231,14 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         '<section class="vp-sheet vp-fruit"><div class="vp-sectionhead"><h3>Qualidade da fruta</h3><small>'+b.length+'/10 leituras</small></div><div class="vp-reading-summary"><div><strong>'+avg+'</strong><span>Brix médio</span></div><div><strong>'+(b.length?number(Math.min(...b)):"—")+'</strong><span>Mínimo</span></div><div><strong>'+(b.length?number(Math.max(...b)):"—")+'</strong><span>Máximo</span></div></div><details class="vp-extra"><summary>Leituras individuais</summary><div class="vp-samples">'+slots.map((v,i)=>'<div><small>'+String(i+1).padStart(2,"0")+'</small><b>'+(v===null?"—":number(v))+'</b></div>').join("")+'</div></details>'+(b.length<10?'<p class="vp-note">Leituras ausentes não entram na média.</p>':'')+'<div class="vp-meta">'+line("Temperatura alta",tempHigh,true)+line("Mínima (°C)",tempFmt(r.tempMin))+line("Máxima (°C)",tempFmt(r.tempMax)||"Não registrada")+'</div>'+
         (mirror||mirrorComments?'<div class="vp-meta">'+line("Espelho da caixa",mirror,true)+'</div>'+note("Observação do espelho",mirrorComments):"")+'</section>'+
         ((r.issues||[]).length?'<div class="vp-alert"><strong>Conferência necessária</strong><ul>'+r.issues.map(x=>'<li>'+safe(x)+'</li>').join("")+'</ul></div>':'')+
-        '<section class="vp-sheet"><details class="vp-extra"><summary>Rastreabilidade e outras observações</summary><div class="vp-meta">'+line("Avaliador na origem",r.evaluator||"Não informado",true)+line("Histórico Vitra",h?.sourceIdentification?.avaliador||"Sem correspondência confirmada",true)+line("Revisão",r.revision)+line("Fotos",r.photoCount)+'</div>'+(h?'<p class="vp-note">Avaliador do histórico relacionado por data, horário, lote e pallets.</p>':'')+unseen.map(([label,v])=>photos(v).length?photoGrid([v],label.replace(/^\d+(?:\.\d+)*\s*/,"")):note(label.replace(/^\d+(?:\.\d+)*\s*/,""),v)).join("")+'</details></section>';
+        '<section class="vp-sheet"><details class="vp-extra"><summary>Rastreabilidade e outras observações</summary><div class="vp-meta">'+line("Avaliador na origem",r.evaluator||"Não informado",true)+line("Histórico Vitra",h?.sourceIdentification?.avaliador||"Sem correspondência confirmada",true)+line("Início",r.startedAt?reportDate(r.startedAt.slice(0,10))+" · "+r.startedAt.slice(11):reportDate(r.date)+" · "+r.time)+line("Conclusão",r.finishedAt?reportDate(r.finishedAt.slice(0,10))+" · "+r.finishedAt.slice(11):"Não informado")+line("ID da inspeção",r.inspectionId||"Não informado")+line("ID do relatório",r.reportId||"Não informado")+line("Revisão do relatório",r.reportRevision||"Não informada")+line("Versão do relatório",r.reportVersion||"Não informada")+line("Revisão interna Vitra",r.revision)+line("Fotos",r.photoCount)+'</div>'+(h?'<p class="vp-note">Avaliador do histórico relacionado por data, horário, lote e pallets.</p>':'')+unseen.map(([label,v])=>photos(v).length?photoGrid([v],label.replace(/^\d+(?:\.\d+)*\s*/,"")):note(label.replace(/^\d+(?:\.\d+)*\s*/,""),v)).join("")+'</details></section>';
         const boxSection='<section class="vp-sheet"><div class="vp-sectionhead"><h3>Resultado por caixa</h3><small>'+boxes.length+' registros</small></div><div class="vp-boxlist">'+(boxMarkup||'<p class="vp-empty">Ainda sem resultados individuais.</p>')+'</div></section>';
         const photoSection=(mirrorPhotos?'<section class="vp-sheet vp-mirror-gallery"><div class="vp-sectionhead"><h3>Espelho da caixa</h3><small>'+photos(mirrorPhotos).length+' fotos</small></div>'+photoGrid([mirrorPhotos],'Espelho da caixa')+'</section>':'')+boxes.map(x=>{const groups=photosByEntry(groupBox(x.fields));return groups.length?'<section class="vp-sheet"><div class="vp-sectionhead"><h3>Caixa '+String(x.n).padStart(2,"0")+'</h3>'+tag(x.kind==="approved"?"good":x.kind==="rejected"?"bad":"warn",kindLabel(x.kind))+'</div>'+galleryMarkup(groups)+'</section>':"";}).join("")+(unseen.some(([l,v])=>photos(v).length)?'<section class="vp-sheet"><h3>Outras evidências</h3>'+galleryMarkup(unseen.filter(([l,v])=>photos(v).length).map(([label,v])=>({label:label.replace(/^\d+(?:\.\d+)*\s*/,""),urls:photos(v)})))+'</section>':'');
         const headerCard=detailTab==="overview"?hero:'<section class="vp-hero vp-hero-compact '+sourceOrigin(r)+'"><div>'+originBadge(r)+'<h3>'+safe([r.producer,r.producer2].filter(Boolean).join(" / "))+'</h3><p>'+safe([r.variety,r.variety2,r.klass].filter(Boolean).join(" · "))+'</p></div>'+tag(st[1],st[0])+'</section>';
         host.innerHTML=head("Avaliação de estoque")+'<main class="vf-body vp-main">'+headerCard+tabs+(detailTab==="boxes"?boxSection:detailTab==="photos"?(photoSection||'<div class="vp-empty">Sem fotos registradas.</div>'):overview)+'</main>';
         activatePhotos();
       }else{
-        const all=payload?.rows||[],dates=[...new Set(all.map(x=>x.date))].sort().reverse();if(!date&&dates.length)date=dates[0];
+        const all=payload?.rows||[],dates=[...new Set(all.map(x=>x.date))].sort().reverse();if(!datePinned&&dates.length)date=dates[0];
         const day=all.filter(x=>date==="all"||x.date===date),byOrigin=day.filter(x=>origin==="all"||sourceOrigin(x)===origin),filtered=byOrigin.filter(x=>!query||norm([x.producer,x.producer2,x.variety,x.variety2,x.lot,secondLot(x),x.pallet,x.klass].join(" ")).replace(/[^a-z0-9]/g,"").includes(norm(query).replace(/[^a-z0-9]/g,""))).filter(x=>filter==="all"||(filter==="pending"?(x.issues||[]).length:filter==="rejected"?count(x).rejected:filter==="approved"?count(x).approved&&!count(x).rejected&&!count(x).restriction&&!(x.issues||[]).length:count(x).restriction));
         const originCounts={all:day.length,own:day.filter(x=>sourceOrigin(x)==="own").length,external:day.filter(x=>sourceOrigin(x)==="external").length,unknown:day.filter(x=>sourceOrigin(x)==="unknown").length};
         const total=byOrigin.reduce((a,x)=>{const c=count(x);for(const k of Object.keys(a))a[k]+=c[k]||0;return a},{approved:0,restriction:0,rejected:0}),evaluated=byOrigin.reduce((a,x)=>a+(Number(x.evaluated)||0),0),pend=byOrigin.filter(x=>(x.issues||[]).length).length;
@@ -2251,10 +2266,12 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       }catch(e){if(!permitted())return;const cache=payload||await vpReadCache();if(cache){payload=cache;offline=true;message="Consulta indisponível; exibindo a última cópia."}else message=String(e?.message||"Sem conexão. Tente novamente.");}finally{busy=false;if(permitted())render();}
     }
     host.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!permitted())return;const act=b.dataset.vp;if(act==="home")close();if(act==="back"){if(selected){selected="";render();}else close();}if(act==="refresh")load(true);if(act==="filters"){showFilters=!showFilters;render();}if(act==="reset-origin"){origin="all";render()}if(act==="reset-result"){filter="all";render()}if(b.dataset.id){selected=b.dataset.id;detailTab="overview";render();}if(b.dataset.originSelect){origin=b.dataset.originSelect;render();}if(b.dataset.tab){detailTab=b.dataset.tab;render();}if(b.dataset.jump)host.querySelector(b.dataset.jump)?.scrollIntoView({block:"start",behavior:"smooth"});if(b.classList.contains("vp-photo")){if(b.dataset.ready==="true")zoom(b);else loadImage(b,true);}if(act==="zoom-close")host.querySelector(".vp-zoom")?.remove();});
-    host.addEventListener("change",e=>{if(e.target.hasAttribute("data-vp-date")){date=e.target.value;render()}if(e.target.hasAttribute("data-vp-filter")){filter=e.target.value;render()}if(e.target.hasAttribute("data-vp-origin")){origin=e.target.value;render()}});
+    host.addEventListener("change",e=>{if(e.target.hasAttribute("data-vp-date")){date=e.target.value;datePinned=true;render()}if(e.target.hasAttribute("data-vp-filter")){filter=e.target.value;render()}if(e.target.hasAttribute("data-vp-origin")){origin=e.target.value;render()}});
     host.addEventListener("input",e=>{if(e.target.hasAttribute("data-vp-search")){query=e.target.value;const pos=e.target.selectionStart;render();const input=q("[data-vp-search]",host);input?.focus();input?.setSelectionRange(pos,pos);}});
     dialog.addEventListener("cancel",e=>{e.preventDefault();if(host.querySelector(".vp-zoom")){host.querySelector(".vp-zoom").remove();return;}if(selected){selected="";detailTab="overview";render()}else close()});
-    const timer=setInterval(()=>{if(permitted()&&!selected&&navigator.onLine&&!offlineMode)load(false)},60000);
+    const autoRefresh=()=>{if(permitted()&&!selected&&navigator.onLine&&!offlineMode&&!document.hidden)load(false)};
+    const timer=setInterval(autoRefresh,60000);
+    window.addEventListener("online",autoRefresh);document.addEventListener("visibilitychange",autoRefresh);
     render();load(false);
   }
 
