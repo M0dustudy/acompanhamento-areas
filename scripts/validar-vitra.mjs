@@ -58,13 +58,19 @@ try {
     { cwd: root, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }
   ).split('\0').filter(Boolean));
 
-  const statuses = ['acomp', 'colh', 'pausa', 'fim'];
+  const statuses = ['acomp', 'colh', 'pausa', 'fim', 'formacao'];
   for (const key of statuses) assert(Array.isArray(groups[key]), 'Status ausente: ' + key);
   const groupCodes = statuses.flatMap(key => groups[key] || []);
   unique(groupCodes, 'Área em mais de uma situação');
   for (const code of Object.keys(areas)) {
     assert(groupCodes.includes(code), 'Área cadastrada sem situação: ' + code);
     const area = areas[code];
+    assert(groups.formacao.includes(code) === (area.formationStatus === true), 'Situação de formação incoerente: '+code);
+    if (area.formationStatus) {
+      assert(!area.f && !area.originalHarvestDate && !area.harvestStartDate && !area.finalizedDate &&
+        !area.harvestClosureDate && !area.areaFinalizationDate && !(area.t||[]).length && !(area.r||[]).length &&
+        (area.c||[]).every(row=>!row[1]), 'Formação contém dados de produção inexistentes: '+code);
+    }
     for (const field of ['originalHarvestDate','finalizedDate','harvestClosureDate','areaFinalizationDate']) {
       if (area[field] === undefined) continue;
       const m = String(area[field]).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
@@ -87,8 +93,12 @@ try {
   for(const x of cycles){
     assert(typeof x.id==='string' && x.id.startsWith(x.code+'-'),'Ciclo sem identificação: '+x.code);
     assert(x.data.cycleId===x.id,'Identificação divergente: '+x.id);
-    if(!x.current)assert(x.status==='fim' && x.rows && !x.data.cycleHistory,'Histórico inválido: '+x.id);
-    if(!x.id.includes('-LEGADO-')){
+    if(!x.current)assert(x.status===(x.data.formationStatus?'formacao':'fim') && x.rows && !x.data.cycleHistory,'Histórico inválido: '+x.id);
+    if(x.data.formationStatus){
+      assert(!x.data.f && !x.data.originalHarvestDate && !x.data.harvestStartDate && !x.data.finalizedDate &&
+        !(x.data.t||[]).length && !(x.data.r||[]).length && (x.data.c||[]).every(row=>!row[1]),
+        'Ciclo de formação contém dados de produção: '+x.id);
+    } else if(!x.id.includes('-LEGADO-')){
       assert(/^\d{2}\/\d{2}\/\d{4}$/.test(x.data.cyclePoda||''),'Poda não documentada em novo ciclo: '+x.id);
       for(const row of x.data.t||[])assert(/^\d{2}\/\d{2}\/\d{4}(?:\s*·\s*registro adicional)?$/.test(row[0]),'Titulação sem ano: '+x.id+' '+row[0]);
       for(const row of x.data.r||[])assert(/\d{2}\/\d{2}\/\d{4}/.test(row[0]),'Recepção sem ano: '+x.id+' '+row[0]);
