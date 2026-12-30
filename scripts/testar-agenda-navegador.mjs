@@ -71,6 +71,10 @@ async function setup(role,view,edit,{native=false,shared=null,actor="Teste",copy
   const req=route.request(),send=(body,status=200)=>route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
   const b=req.postDataJSON()||{},url=req.url(),action=b.action;
+  if(url.includes("/vitra-panorama-test")){
+   const rows=[{id:"s1",inspectionId:"1234567",date:"2026-12-18",time:"09:00",startedAt:"2026-12-18T09:00",finishedAt:"2026-12-18T09:12",producer:"303 B",variety:"Arra 15",lot:"12345",pallet:"1234",klass:"EXTRA",market:"Interno",evaluator:"CQ 01",evaluated:2,boxes:[{n:1,kind:"approved",fields:[]},{n:2,kind:"rejected",fields:[]}],issues:[],raw:[],revision:1},{id:"s2",inspectionId:"1234568",date:"2026-12-18",time:"10:00",startedAt:"2026-12-18T10:00",finishedAt:"2026-12-18T10:10",producer:"303 A",variety:"Arra 15",lot:"12346",pallet:"1235",klass:"EXTRA",market:"Interno",evaluator:"CQ 02",evaluated:1,boxes:[{n:1,kind:"approved",fields:[]}],issues:[],raw:[],revision:1}];
+   return send({ok:true,rows,status:{source_rows:rows.length,last_success:"2026-12-18T13:00:00Z"}});
+  }
   if(url.includes("/vitra-access"))return send((action==="me"||action==="reports_permission")?{ok:true,profile}:action==="login"?{ok:true,profile,session}:{ok:true,users:[],logs:[],action_catalog:[]});
   if(url.includes("/vitra-areas"))return send({ok:true,events:[],can_change:false});
   if(url.includes("/vitra-agenda")){
@@ -184,16 +188,12 @@ try{
  await page.waitForTimeout(150);
  assert(await page.evaluate(()=>{const s=document.querySelector(".vitra-sidebar").getBoundingClientRect(),h=document.querySelector(".vitra-desktop-header").getBoundingClientRect();return scrollY>0&&h.top===0&&Math.abs(s.top-h.bottom)<1&&Math.abs(s.bottom-innerHeight)<2;}),"Cabeçalho e lateral contínuos ao rolar");
  await page.evaluate(()=>toggleStock());
- const stock=await page.locator(".stocklist").evaluate(list=>{
-  const [a,b]=[...list.querySelectorAll(".stock-record-card")].map(x=>x.getBoundingClientRect());
-  const c=list.querySelector(".stock-record-card");
-  return {vertical:b.top>a.bottom&&Math.abs(a.left-b.left)<2,compact:a.height<125,border:parseFloat(getComputedStyle(c).borderLeftWidth)>=4};
- });
- assert(stock.vertical&&stock.compact&&stock.border,"Lista de estoque por linha "+JSON.stringify(stock));
+ await page.locator(".vp-row").first().waitFor();
+ const stock=await page.locator(".vp-list").evaluate(list=>{const rows=[...list.querySelectorAll(".vp-row")];return {count:rows.length,noOverflow:rows.every(x=>x.scrollWidth<=x.clientWidth+2),visible:rows.every(x=>x.getBoundingClientRect().width>0)};});
+ assert(stock.count===2&&stock.noOverflow&&stock.visible,"Lista integrada de estoque "+JSON.stringify(stock));
  console.log("DESKTOP_STOCK_VISUAL "+(await page.screenshot({type:"jpeg",quality:55})).toString("base64"));
- await page.locator(".stock-record-card").first().click();
- assert(await page.locator(".stockgrid").isVisible(),"Detalhe de estoque acessível");
- await page.evaluate(()=>showHome());
+ await page.locator(".vp-row").first().click();assert(await page.locator(".vp-report-shell").isVisible(),"Detalhe integrado de estoque acessível");
+ await page.locator('[data-vp="home"]').click();
  console.log("PASSOU: marca VITRA e cabeçalho, calendário na lateral, painéis independentes, classificação e Brix próximos, média e gráfico juntos, estoque em linhas e detalhe.");
  await page.setViewportSize({width:360,height:900});
  await page.evaluate(()=>{
@@ -338,6 +338,7 @@ try{
   const g=JSON.parse(localStorage.getItem("vitra_offline_access_v1"));
   try{return !!(await window.VITRA_AGENDA.cache.read(g.agendaKey,604800000))}catch{return false}
  },null,{timeout:8000});
+ await device.waitForFunction(()=>document.querySelector('[data-section="stock"] .kpi-total strong')?.textContent==="2");
  assert.equal(await device.locator(".vag-module").count(),0);
  await handset.ctx.setOffline(true);
  await device.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));
@@ -367,9 +368,10 @@ try{
  await device.reload();
  await device.locator(".vip-kpi").tap({timeout:8000});await device.locator(".vip-card").waitFor();
  await device.locator("[data-perf-period=day]").click();await device.locator(".vip-card input[type=date]").fill("2026-12-18");
- assert.equal(await device.locator("[data-vip-total]").innerText(),"33");
+ assert.equal(await device.locator("[data-vip-total]").innerText(),"3");
  assert((await device.locator(".vip-heading p").innerText()).includes("offline"));
  await device.locator(".vip-back").tap();
+ await device.locator('[data-section="stock"]').tap();await device.locator(".vp-row").first().waitFor();assert.equal(await device.locator("[data-vp-count]").innerText(),"2");await device.locator('[data-vp="home"]').tap();
  await device.locator(".vag-kpi").tap({timeout:8000});
  await device.locator(".vag-snapshot").waitFor({timeout:8000});assert.equal(await device.locator("#vitraKpis").isVisible(),false);
  assert.equal(await device.locator("#vag-week").inputValue(),base);
