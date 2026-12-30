@@ -24,7 +24,7 @@
   for(const x of checks){const key=makeKey(x.cycle_id,x.stage);if(!ids.has(x.cycle_id)||!stages.includes(x.stage)||typeof x.completed!=="boolean"||keys.has(key))throw Error("Divergência na conferência de conclusões.");keys.add(key);}
   return data;
  }
- function groupsFor(cycles,week){return stages.map(stage=>({stage,harvest:plus(week,stage),rows:cycles.filter(x=>x.harvest_date===plus(week,stage)).sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}))}));}
+ function groupsFor(cycles,week){return stages.map(stage=>({stage,harvest:plus(week,stage),rows:cycles.filter(x=>x.harvest_date===plus(week,stage)&&!(typeof A!=="undefined"&&A[x.area]?.formationStatus===true)).sort((a,b)=>a.area.localeCompare(b.area,"pt-BR",{numeric:true}))}));}
  // A consulta local usa apenas os campos necessários para reconstruir a semana.
  // A chave acompanha a autorização local e nunca é incluída na cópia da programação.
  const dbName="vitra-agenda-v1", encoder=new TextEncoder();
