@@ -88,6 +88,7 @@ function audit(){
  assert(vitraPruningFacts({cyclePoda:"31/02/2026"})===null,"Não exibir poda impossível");
  assert(vitraPruningFacts({formationStatus:true,formationSourcePruning:"28/09/2026"},new Date("2026-12-30T14:00:00Z")).age===93,"Poda de formação 205A");
  assert(vitraFormationCard("205A",A["205A"]).includes("28/09/2026")&&vitraFormationCard("205A",A["205A"]).includes("data:image/webp;base64,")&&vitraFormationCard("205A",A["205A"]).includes("Sem previsão"),"Formação com poda real, foto offline ilustrativa e sem previsão");
+ assert(vitraIsTimpson("Timpson")&&vitraIsTimpson(" TIMPSON™ ")&&!vitraIsTimpson("Thompson"),"Foto reutilizada por variedade, não por válvula, sem confundir cultivares");
  const actual111=renderDamagePanel("Cachos enganchados e compactos em grande quantidade; cachos ralos em quantidade moderada; glomerela e desuniformidade de coloração em quantidade mínima. Pré-limpeza necessária.");
  assert(actual111.includes("Cachos enganchados e cachos compactos")&&actual111.includes("Pré-limpeza não necessária")&&!actual111.includes("Pré-limpeza necessária"),"Caso real 111B, 14 dias: impacto preservado e pré-limpeza dispensada");
  assert(!vitraDanosLimpeza("Cachos enganchados e compactos em quantidade mínima.").length,"Não acionar por quantidade mínima");
