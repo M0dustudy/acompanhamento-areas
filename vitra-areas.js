@@ -17,11 +17,12 @@ const groupOf=code=>Object.keys(groups).find(key=>groups[key].includes(code));
 function updateCounters(){
  // Os seis indicadores da tela inicial são criados uma vez e precisam refletir os movimentos.
  for(const [key,areas] of Object.entries(groups)){
-   const count=String(areas.length);
+   const size=key==="fim"&&typeof vitraFinishedCodes==="function"?vitraFinishedCodes().length:areas.length;
+   const count=String(size);
    document.querySelectorAll('#vitraKpis .vitra-kpi[data-section="'+key+'"] strong').forEach(el=>{
      if(el.textContent!==count)el.textContent=count;
      const label=el.nextElementSibling;
-     if(label?.tagName==="SPAN"){const unit=areas.length===1?"área":"áreas";if(label.textContent!==unit)label.textContent=unit;}
+     if(label?.tagName==="SPAN"){const unit=size===1?"área":"áreas";if(label.textContent!==unit)label.textContent=unit;}
    });
    document.querySelectorAll('#cards [data-main="'+key+'"] .n').forEach(el=>{
      if(el.textContent!==count)el.textContent=count;
