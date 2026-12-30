@@ -190,10 +190,10 @@ try {
     'Campo deve obter os links diretamente dos registros, sem lista paralela');
   const verified = new Set(estoque.filter(x => !x.pendingPdf).map(x => x.file));
   const viewerHtml = readFileSync(join(root, 'visualizador.html'), 'utf8');
-  const viewerMatch = viewerHtml.match(/const map=(\{[^;]+\});/);
+  const viewerMatch = viewerHtml.match(/const map=(\{[^;]*\});/);
   assert(Boolean(viewerMatch), 'Mapa de compatibilidade do visualizador ausente');
   const viewerMap = viewerMatch ? JSON.parse(viewerMatch[1]) : {};
-  const historicalMatch = viewerHtml.match(/const historicLegacyIds=new Set\((\[[^;]+\])\);/);
+  const historicalMatch = viewerHtml.match(/const historicLegacyIds=new Set\((\[[^;]*\])\);/);
   assert(Boolean(historicalMatch), 'Vínculos legados de relatórios antigos ausentes');
   const historicalIds = historicalMatch ? JSON.parse(historicalMatch[1]) : [];
   assert(new Set(historicalIds).size === historicalIds.length,
@@ -290,6 +290,7 @@ try {
     }
   }
   const stockFiles = [...tracked].filter(x => x.startsWith('relatorios/estoque/') && x.endsWith('.pdf'));
+  assert(estoque.length===0&&stockFiles.length===0&&historicalIds.length===0,'Estoque oficial deve vir somente da integração PariPassu, sem PDFs estáticos');
   // Adiamento autorizado pelo usuário em 15/12/2026, exclusivamente para os
   // 26 arquivos do commit b151993107054ab4e7d1c704696e715c7172c760.
   // Não cadastrar nem vincular até nova autorização. Não tolerar outros PDFs.

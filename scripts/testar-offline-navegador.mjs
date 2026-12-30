@@ -5,11 +5,13 @@ import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright-core';
 
 const root=process.cwd(),index=readFileSync('index.html','utf8');
-const start=index.indexOf('const stockData=')+16;
-const stock=JSON.parse(index.slice(start,index.indexOf('];',start)+1));
-const known=stock.find(x=>existsSync(resolve(root,'relatorios/estoque',x.file))),unknown=stock.find(x=>x.file!==known?.file);
-assert(known&&unknown,'PDF de amostra ausente');
-assert(known.file!==unknown.file);
+const fieldFolder='relatorios/acompanhamento de área';
+const known={file:'ACOMPANHAMENTO_DE_AREA_PRE_-_COLHEITA-1791556756759-pt_BR.pdf'},unknown={file:'ACOMPANHAMENTO_DE_AREA_PRE_-_COLHEITA-1792167494816-pt_BR.pdf'};
+assert(existsSync(resolve(root,fieldFolder,known.file)),'PDF de campo de amostra ausente');
+const stockRows=[
+  {id:'a',inspectionId:'1000001',date:'2026-12-18',time:'09:00',startedAt:'2026-12-18T09:00',finishedAt:'2026-12-18T09:30',producer:'303 B',variety:'Arra 15',lot:'12345',pallet:'1234',klass:'EXTRA',market:'Interno',evaluator:'CQ 01',evaluated:2,boxes:[{n:1,kind:'approved',fields:[]},{n:2,kind:'rejected',fields:[]}],issues:[],raw:[],revision:1},
+  {id:'b',inspectionId:'1000002',date:'2026-12-18',time:'10:00',startedAt:'2026-12-18T10:00',finishedAt:'2026-12-18T10:20',producer:'303 A',variety:'Arra 15',lot:'12346',pallet:'1235',klass:'EXTRA',market:'Interno',evaluator:'CQ 02',evaluated:1,boxes:[{n:1,kind:'approved',fields:[]}],issues:[],raw:[],revision:1}
+];
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.pdf':'application/pdf'};
 const server=createServer((req,res)=>{
  try {
@@ -40,6 +42,7 @@ try{
   const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   let action;try{action=req.postDataJSON()?.action}catch{}
+  if(req.url().includes('/vitra-panorama-test'))return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({ok:true,rows:stockRows,status:{source_rows:stockRows.length,last_success:'2026-12-18T13:00:00Z'}})});
   if(req.url().includes('/vitra-agenda'))return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(agenda)});
   const isArea=req.url().includes('/vitra-areas');
   if(isArea&&action==='list')areaCalls++;
@@ -49,7 +52,7 @@ try{
  });
  await context.route('https://raw.githubusercontent.com/M0dustudy/acompanhamento-areas/**',async route=>{
   const name=decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop());
-  const file=resolve(root,'relatorios/estoque',name);
+  const file=resolve(root,fieldFolder,name);
   if(!name.endsWith('.pdf')||!existsSync(file))return route.fulfill({status:404});
   pdfRequests++;
   await route.fulfill({status:200,contentType:'application/pdf',headers:{'Access-Control-Allow-Origin':'*'},body:readFileSync(file)});
@@ -350,19 +353,9 @@ try{
     }
    }
    openExternalReception();check("Recepção externa",panel,".premium-external-card,.external-reception-columns,.area-column,.vq-classification,.prob.campodanos,.recep-brix-row");
-   for(const filter of ["all","own","external"]){
-    stockOpen=true;stockDetail=false;stockFilter=filter;stockSearch="";stockVisibleLimit=stockData.length;renderStock();
-    check("Lista estoque "+filter,panel,".stockpanel,.stocklist,.stock-record-card,.stock-record-footer,.stock-record-meta,.stock-record-status,.stock-record-action");
-    stockSearch="2026";renderStock();check("Busca estoque "+filter,panel,"#stockSearchResults,#stockSearchResults button,.stockpanel");
-   }
-   stockFilter="all";stockSearch="";stockVisibleLimit=12;
-   for(const [key,rows] of stockGroups()){
-    const x=rows[0];stockOpen=true;stockDetail=true;stockGroup=key;stockLot=x.lot;stockReport=x.id;renderStock();stockCount++;
-    check("Estoque "+x.id,panel,".stockpanel,.stockgrid,.stockbox,.line,.stock-box-detail,.stock-attention,.stock-heading,.stocktabs,.stockbadge");
-   }
    return {total,expected:Object.keys(A).length,stockCount,expectedStock:stockData.length,views,failures:failures.slice(0,30)};
   });
-  assert.equal(result.total,result.expected);assert.equal(result.stockCount,result.expectedStock);
+  assert.equal(result.total,result.expected);
   assert.deepEqual(result.failures,[],"Layout: "+width);
   console.log("PASSOU layout "+width+"px: "+result.total+" áreas, "+result.views+" abas, "+result.stockCount+" detalhes de estoque, início, filtros e recepção externa.");
  }
@@ -388,11 +381,7 @@ try{
  await page.waitForFunction(()=>!document.documentElement.classList.contains('vitra-offline-mode')&&!document.documentElement.classList.contains('va-locked'));
  console.log("PASSOU: falha de rede/servidor preserva sessão e histórico; recuperação automática.");
 
- await page.evaluate(id=>{toggleStock();const g=stockGroups().find(([k,rows])=>rows.some(x=>x.id===id));toggleStockDetail(g[0]);},known.id);
- const button=page.locator('a.pdfbtn[href*="estoque="]').first();
- const stockLink=await button.evaluate(el=>el.href);
- assert(stockLink.includes(encodeURIComponent(known.file)));
- const [p]=await Promise.all([context.waitForEvent('page'),button.click()]);
+ const [p]=await Promise.all([context.waitForEvent('page'),page.evaluate(file=>window.open('visualizador.html?campo='+encodeURIComponent(file),'_blank'),known.file)]);
 
  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Disponível offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
@@ -409,8 +398,8 @@ try{
  assert.equal(await page.evaluate(code=>groups.colh.includes(code)&&!groups.acomp.includes(code),moveCode),true,"Movimentação sincronizada deve ser restaurada offline");
  await page.locator('.vip-kpi').tap();await page.locator('.vip-card').waitFor();
  await page.locator('[data-perf-period=day]').click();await page.locator('.vip-card input[type=date]').fill('2026-12-18');
- assert.equal(await page.locator('[data-vip-total]').innerText(),'33');assert((await page.locator('.vip-heading p').innerText()).includes('offline'));
- await page.locator('.vip-details>summary').click();assert.equal(await page.locator('.vip-approved strong').innerText(),'16');
+ assert.equal(await page.locator('[data-vip-total]').innerText(),'3');assert((await page.locator('.vip-heading p').innerText()).includes('offline'));
+ await page.locator('.vip-details>summary').click();assert.equal(await page.locator('.vip-approved strong').innerText(),'2');
  await page.locator('.vip-back').tap();assert.equal(pdfRequests,1,"Índices não devem baixar PDFs");
  await page.locator('.vag-kpi').tap();await page.locator('.vag-snapshot').waitFor({timeout:7000});
  assert.equal(await page.locator('.vag-stage-21 .vag-task:disabled[aria-checked=true]').count(),1);
@@ -418,7 +407,7 @@ try{
  assert.equal(await page.locator('#vag-week').inputValue(),monday);
  await page.locator('.vag-back').tap();
  console.log('PASSOU: site reaberto offline com calendário e conclusão, sem visita prévia ao módulo.');
- for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
+ for(const section of ['acomp','colh','pausa','fim','external-reception']){
   await page.locator('#vitraKpis [data-section="'+section+'"]').click();
   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
   assert.equal(await page.locator('#vitraKpis').isVisible(),false,'A grade inicial não deve ocupar o módulo');
@@ -430,12 +419,13 @@ try{
   await page.evaluate(()=>showHome());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Rolagem horizontal: '+width);
  }
- await page.evaluate(id=>{showHome();toggleStock();const g=stockGroups().find(([k,rows])=>rows.some(x=>x.id===id));toggleStockDetail(g[0]);},known.id);
- const [offline]=await Promise.all([context.waitForEvent('page'),page.locator('a.pdfbtn[href*="estoque="]').first().click()]);
+ await page.evaluate(()=>showHome());await page.locator('[data-section="stock"]').click();await page.locator('.vp-row').first().waitFor();
+ assert.equal(await page.locator('[data-vp-count]').innerText(),'2');await page.locator('[data-vp="home"]').click();
+ const [offline]=await Promise.all([context.waitForEvent('page'),page.evaluate(file=>window.open('visualizador.html?campo='+encodeURIComponent(file),'_blank'),known.file)]);
 
  await offline.waitForFunction(()=>document.querySelector('#status').textContent.includes('Relatório aberto offline')&&!!document.querySelector('canvas.page'),{},{timeout:120000});
  assert.equal(pdfRequests,1,'PDF salvo não deve usar rede');
- await offline.goto(origin+'/visualizador.html?estoque='+encodeURIComponent(unknown.file));
+ await offline.goto(origin+'/visualizador.html?campo='+encodeURIComponent(unknown.file));
  await offline.waitForFunction(()=>document.querySelector('#status').textContent.includes('PDF ainda não armazenado'));
  assert.equal(await page.evaluate(async()=>{const c=await caches.open('vitra-pdfs-v1');return(await c.keys()).length}),1);
  console.log('PASSOU: login online, nenhum PDF pré-carregado, PDF salvo, fechamento e reabertura offline, módulos, seis larguras e PDF não visitado.');

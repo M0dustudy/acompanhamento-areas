@@ -13,17 +13,25 @@ function num(v,min,max,places=3){
 }
 export function normalizeTitulacao(p,id){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Relatório inválido.');
-  const area=string(p.area,40).toUpperCase(),cycleId=string(p.cycleId,128),date=string(p.date,10);
-  if(!/^\d{2,4}[A-Z]$/.test(area)||!cycleId.startsWith(area+'-')||!/^[-A-Za-z0-9_]+$/.test(cycleId))throw Error('Área ou ciclo inválidos.');
+  const isExternal=p.origin==='external';
+  if(p.origin!=null&&!['internal','external'].includes(p.origin))throw Error('Origem inválida.');
+  const area=isExternal?string(p.area,40):string(p.area,40).toUpperCase(),date=string(p.date,10);
+  let cycleId=null,poda=null,age=null;
+  if(isExternal){
+    if(p.cycleId||p.poda||p.age!=null)throw Error('Avaliação externa não deve ter ciclo, poda ou idade.');
+  }else{
+    cycleId=string(p.cycleId,128);
+    if(!/^\d{2,4}[A-Z]$/.test(area)||!cycleId.startsWith(area+'-')||!/^[-A-Za-z0-9_]+$/.test(cycleId))throw Error('Área ou ciclo inválidos.');
+    poda=string(p.poda,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(poda)||!Number.isFinite(Date.parse(poda))||new Date(poda).toISOString().slice(0,10)!==poda)throw Error('Poda inválida.');
+    age=(Date.parse(date)-Date.parse(poda))/86400000;
+    if(!Number.isInteger(age)||age<0||age>1500||num(p.age,0,1500,0)!==age)throw Error('Idade incompatível com a data de poda.');
+  }
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw Error('Data inválida.');
   if(p.factorConfirmed!==true)throw Error('Confirme o fator do método de titulação.');
-  const factor=num(p.factor,0.15,0.15,2), variety=string(p.variety,100),producer=string(p.producer,100),poda=string(p.poda,10),observation=string(String(p.observation??'').replace(/[\r\n\t]+/g,' '),2000,false);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(poda)||!Number.isFinite(Date.parse(poda))||new Date(poda).toISOString().slice(0,10)!==poda)throw Error('Poda inválida.');
-  const age=(Date.parse(date)-Date.parse(poda))/86400000;
-  if(!Number.isInteger(age)||age<0||age>1500||num(p.age,0,1500,0)!==age)throw Error('Idade incompatível com a data de poda.');
-
+  const factor=num(p.factor,0.15,0.15,2), variety=string(p.variety,100),producer=string(p.producer,100),observation=string(String(p.observation??'').replace(/[\r\n\t]+/g,' '),2000,false);
   if(!Array.isArray(p.groups)||!p.groups.length||p.groups.length>50)throw Error('Informe as condições da fruta.');
-  let count=0; const seen=new Set();
+  let count=0,priorVf=0; const seen=new Set();
   const groups=p.groups.map(g=>{
     const condition=string(g.condition,120);
     if(!Array.isArray(g.rows)||!g.rows.length)throw Error('Informe as ruas.');
@@ -36,15 +44,17 @@ export function normalizeTitulacao(p,id){
       if(vg<=0)throw Error('Leitura final deve superar a inicial. Reinicie a bureta quando necessário.');
       const att=Math.round(vg*1000)*15/100000;
       const ratio=brix/att;
-      return {street,brix,vi,vf,vg,att,ratio};
+      if(r.viMode!==undefined&&!['auto','manual'].includes(r.viMode))throw Error('Modo de leitura inicial inválido.');
+      if(r.viMode==='auto'&&vi!==priorVf)throw Error('Leitura inicial automática difere da final anterior.');priorVf=vf;
+      return {street,brix,vi,vf,vg,att,ratio,...(r.viMode?{viMode:r.viMode}:{})};
     });
     return {condition,rows};
   });
-  return {id,version:1,type:'titulacao',date,area,cycleId,variety,producer,poda,age,observation,factor,factorConfirmed:true,groups};
+  return {id,version:1,type:'titulacao',...(isExternal?{origin:'external'}:{}),date,area,cycleId,variety,producer,poda,age,observation,factor,factorConfirmed:true,groups};
 }
 export function titulationProjection(report){
   const p=report.payload;
-  if(!p||!Array.isArray(p.groups))throw Error('Registro incompleto.');
+  if(!p||!Array.isArray(p.groups)||p.origin==='external')throw Error('Registro não publicável.');
   // Export only the finished readings; titulation-only users cannot view the bureta, audit actors or other report types.
   return {id:report.id,revision:report.revision,updated_at:report.updated_at,area:p.area,cycleId:p.cycleId,date:p.date,variety:p.variety,producer:p.producer,poda:p.poda,age:p.age,observation:p.observation,groups:p.groups.map(g=>({condition:g.condition,rows:g.rows.map(r=>({street:r.street,brix:r.brix,att:r.att,ratio:r.ratio}))}))};
 }
@@ -81,19 +91,23 @@ export function normalizeDegrana(p,id,type){
   const safeD={date,mode,area:field(d.area),variety:field(d.variety),pack:field(d.pack),cls:field(d.cls),selectedClasses:Array.isArray(d.selectedClasses)?d.selectedClasses.map(field):[],selectedLines:Array.isArray(d.selectedLines)?d.selectedLines.map(x=>num(x,1,999,0)):[],lines};
   const groupLabel=l=>contentor?'Contentores':mode==='box'?'Linha '+l.lineNo+' · '+l.cls:mode==='class'?classes[l.line-1]:'Linha '+l.line;
   const active=lines.filter(l=>l.count>0);
+  // num() já validou faixa e precisão. Calcular com inteiros evita rejeitar
+  // uma degrana exatamente igual à diferença cheio-vazio por erro binário.
+  const scale=10000,ticks=v=>Math.round(v*scale);
   const rows=active.flatMap(l=>l.boxes.map(b=>{
     let weight={};
     if(contentor){
-      const net=b.full-b.empty;
-      if(!(b.full>0&&net>0&&b.loose<=net))throw Error('Pesos inválidos.');
-      weight={full:b.full,empty:b.empty,loose:b.loose,net,value:100*b.loose/net};
+      const fullTicks=ticks(b.full),emptyTicks=ticks(b.empty),looseTicks=ticks(b.loose),netTicks=fullTicks-emptyTicks;
+      if(!(fullTicks>0&&netTicks>0&&looseTicks<=netTicks))throw Error('Pesos inválidos.');
+      weight={full:b.full,empty:b.empty,loose:b.loose,net:netTicks/scale,value:100*looseTicks/netTicks};
     }
     return {...b,...weight,line:l.line,index:b.boxNumber,cls:mode==='box'?l.cls:mode==='class'?groupLabel(l):b.cls||safeD.cls,pack:b.pack||safeD.pack,valid:true};
   }));
   const groups=active.map(l=>({line:l.line,lineNo:l.lineNo,cls:l.cls,label:groupLabel(l),rows:rows.filter(r=>r.line===l.line)}));
-  const net=contentor?rows.reduce((s,b)=>s+b.net,0):0,loose=contentor?rows.reduce((s,b)=>s+b.loose,0):0;
-  const report={mode,contentor,rows,groups,net,loose,mean:contentor?100*loose/net:rows.reduce((s,b)=>s+b.value,0)/rows.length,max:Math.max(...rows.map(b=>b.value)),min:Math.min(...rows.map(b=>b.value))};
+  const netTicks=contentor?rows.reduce((s,b)=>s+ticks(b.net),0):0,looseTicks=contentor?rows.reduce((s,b)=>s+ticks(b.loose),0):0;
+  const report={mode,contentor,rows,groups,net:netTicks/scale,loose:looseTicks/scale,mean:contentor?100*looseTicks/netTicks:rows.reduce((s,b)=>s+ticks(b.value),0)/scale/rows.length,max:Math.max(...rows.map(b=>b.value)),min:Math.min(...rows.map(b=>b.value))};
   if(!Number.isSafeInteger(p.at)||!Number.isSafeInteger(p.updatedAt)||p.at<0||p.updatedAt<p.at)throw Error('Horário inválido.');
   return {version:1,id,...(typeof p.legacyId==="string"?{legacyId:string(p.legacyId,100)}:{}),at:p.at,updatedAt:p.updatedAt,d:safeD,report};
 }
+
 

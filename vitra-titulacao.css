@@ -60,3 +60,19 @@
 .vt .vt-range-actions{margin-top:8px}
 
 @media(max-width:360px){.vt .vt-range-item .vt-range-row:not(.is-street){grid-template-columns:minmax(0,.85fr) minmax(0,1.25fr) minmax(0,1.6fr)}.vt .vt-range-item input[data-range-k="end"]::placeholder{font-size:13px;font-weight:500}}
+
+
+/* External identity: exactly valve, producer and variety, no internal metadata. */
+.vt .vt-external-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.vt .vt-external-fields input,.vt .vt-external-fields select{min-width:0;width:100%;font-size:16px!important}
+.vt .vt-external-option{background:#eff5ef!important;border:1px solid #c7d8c9!important}
+.vt .vt-external-option span{color:#3e6655!important;font-weight:650!important}
+@media(max-width:500px){.vt .vt-external-fields{grid-template-columns:1fr}}
+
+/* Own valve: immutable producer presented as a normal identity value, never an input. */
+.vt .vt-meta.vt-own-meta{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 10px}
+.vt .vt-own-meta .vt-own-producer b{font-weight:760;color:#25483f}
+.vt .vt-own-meta>span{min-width:0;overflow-wrap:normal}
+.vt .vt-own-meta:has(>span:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}
+.vt .vt-external-option span{white-space:normal}
+@media(max-width:760px){.vt .vt-meta.vt-own-meta,.vt .vt-own-meta:has(>span:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}.vt .vt-own-meta>span:nth-child(5){grid-column:1/-1}}
