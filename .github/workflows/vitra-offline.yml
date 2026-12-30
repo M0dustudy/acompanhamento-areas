@@ -121,7 +121,7 @@ jobs:
 
   estoque-webkit:
     name: Estoque integrado no motor Safari/WebKit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
