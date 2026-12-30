@@ -31,6 +31,7 @@ on:
       - "vitra-labels-smart.css"
       - "visualizador.html"
       - "index.html"
+      - "scripts/testar-agenda-navegador.mjs"
       - "scripts/testar-estoque-integrado.mjs"
       - "scripts/testar-offline-navegador.mjs"
       - ".github/workflows/vitra-offline.yml"
@@ -53,6 +54,7 @@ on:
       - 'scripts/testar-placeholders-local.mjs'
       - 'visualizador.html'
       - 'index.html'
+      - 'scripts/testar-agenda-navegador.mjs'
       - 'scripts/testar-estoque-integrado.mjs'
       - 'scripts/testar-offline-navegador.mjs'
       - 'scripts/testar-formularios-navegador.mjs'
