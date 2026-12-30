@@ -333,7 +333,7 @@ try{
     if(code==="304B"&&brix.data==="21/12/2026"&&A[code].t.some(t=>t[0]==="21/12/2026"&&t[1].includes("Negra: Brix 17,80")&&t[1].includes("Vermelha: Brix 16,40"))&&brix.cls!=="brix-cor-alto")failures.push("304B: as duas condições acima de 16 exigem cor lilás");
    }
    for(const [status,codes] of Object.entries(groups)){
-    if(status==="formacao"){ps("fim");vitraFinishedTab="formation";render();}else ps(status);
+    if(status==="formacao"){ps("acomp");document.querySelector('[data-acomp-tab="formation"]').click();}else ps(status);
     for(const code of codes){
      pa(code);total++;
      const card=document.querySelector("#area-"+code),info=card?.querySelector(".area-information");
