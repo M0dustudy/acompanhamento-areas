@@ -355,15 +355,9 @@ try {
     assert(!stockRefs.has(path), 'Documento arquivado vinculado como estoque: ' + path);
   }
   const fieldFiles = [...tracked].filter(x => x.startsWith('relatorios/acompanhamento de área/') && x.endsWith('.pdf'));
-  // Lote de 28/12, recebido 30/12: Carlos suspendeu a publicação até a auditoria.
-  // Allowlist estrita: apenas estes sete documentos podem aguardar autorização.
-  const pendingFieldIds = new Set(['1798645577615','1798645587726','1798645598182','1798645611687','1798645625814','1798645639369','1798645667594']);
-  const deferredField = fieldFiles.filter(path => !fieldRefs.has(path) &&
-    pendingFieldIds.has(path.match(/ACOMPANHAMENTO_DE_AREA_PRE_-_COLHEITA-(\d+)-pt_BR\.pdf$/)?.[1]));
-  for (const path of fieldFiles) assert(fieldRefs.has(path) || deferredField.includes(path), 'PDF de campo sem registro: ' + path);
-  assert(fieldFiles.length - deferredField.length === fieldRefs.size,
-    'Relação de PDFs de campo não está 1:1 com os registros autorizados');
-  console.log('PDFs de campo aguardando autorização explícita:', deferredField.length);
+  for (const path of fieldFiles) assert(fieldRefs.has(path), 'PDF de campo sem registro: ' + path);
+  assert(fieldFiles.length === fieldRefs.size,
+    'Relação de PDFs de campo não está 1:1 com os registros');
   assert(stockFiles.length - deferredUnlinked.length === stockRefs.size,
     'Relação de PDFs de estoque não corresponde aos registros e versões anteriores');
   for (const path of fieldFiles) checkRoute(path.split('/').pop(), 'campo');
