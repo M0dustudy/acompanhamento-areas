@@ -2416,13 +2416,13 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const auth=()=>{if(!permitted())close();};window.addEventListener("vitra:logout",close);window.addEventListener("vitra:authenticated",auth);
     const fmt=d=>d?d.split("-").reverse().join("/"):"—",n=v=>v===null||v===undefined||v===""?"—":safe(v),norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g,""),number=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
     let origin="all",showFilters=false,detailTab="overview",photoObserver=null,photoAbort=null,photoBlobs=[],openedPhotoCache=null;
-    const disposePhotos=()=>{openedPhotoCache=null;photoObserver?.disconnect();photoObserver=null;photoAbort?.abort();photoAbort=null;photoBlobs.forEach(u=>URL.revokeObjectURL(u));photoBlobs=[];};
+    const disposePhotos=()=>{openedPhotoCache=null;photoObserver?.disconnect();photoObserver=null;photoAbort?.abort();photoAbort=null;photoBlobs.forEach(u=>{if(u.startsWith("blob:"))URL.revokeObjectURL(u)});photoBlobs=[];};
     const photoURL=value=>{try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="download.paripassu.com.br"&&!u.username&&!u.password&&!u.port&&/^\/public\/clicq\/\d+\/(?:[^/]+\/)*aplicacoes-de-questionario\/[0-9a-f-]{36}\//i.test(u.pathname)?u.href:null;}catch{return null}};
     const photos=value=>[...new Set((String(value??"").match(/https:\/\/download\.paripassu\.com\.br\/[^\s,<>]+/g)||[]).map(photoURL).filter(Boolean))];
     const photoGrid=(values,caption,compact=false)=>{const urls=[...new Set(values.flatMap(photos))];return urls.length?'<div class="vp-photos'+(compact?' vp-compact-photos':'')+'">'+urls.map((u,i)=>'<button type="button" class="vp-photo" data-photo="'+safe(u)+'" aria-label="'+safe(caption+" · foto "+(i+1))+'" data-ready="false"><span>'+(offline||!navigator.onLine?"Conecte-se para carregar":"Foto "+(i+1)+" · carregar")+'</span></button>').join("")+'</div>'+(compact?'':'<p class="vp-photo-caption">'+urls.length+' '+(urls.length===1?'foto':'fotos')+' · toque para ampliar</p>'):""};
-    function displayPhoto(btn,blob){
+    function displayPhoto(btn,blob,localData=""){
       if(!permitted()||!btn.isConnected)return;
-      const src=URL.createObjectURL(blob);photoBlobs.push(src);
+      const src=localData||URL.createObjectURL(blob);photoBlobs.push(src);
       const im=document.createElement("img");im.alt=btn.getAttribute("aria-label")||"Foto da avaliação";im.onload=()=>{if(permitted()&&btn.isConnected){btn.dataset.ready="true";btn.dataset.blob=src;}};
       im.onerror=()=>{im.remove();btn.querySelector("span").textContent="Foto indisponível · tentar novamente";};im.src=src;btn.append(im);
     }
@@ -2434,7 +2434,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         try{
           openedPhotoCache??=vpOpenedPhotos();const items=await openedPhotoCache,hit=items.find(x=>x.url===url);
           if(hit&&["image/jpeg","image/png","image/webp"].includes(hit.mime)&&permitted()&&btn.isConnected){
-            const bytes=Uint8Array.from(atob(hit.data),c=>c.charCodeAt(0));displayPhoto(btn,new Blob([bytes],{type:hit.mime}));return;
+            if(typeof hit.data==="string"&&/^[A-Za-z0-9+/]+={0,2}$/.test(hit.data)&&hit.data.length<=16*1024*1024){displayPhoto(btn,null,"data:"+hit.mime+";base64,"+hit.data);return;}
           }
         }catch{}finally{delete btn.dataset.loading;}
         if(btn.isConnected)btn.querySelector("span").textContent="Conecte-se para carregar";return;
@@ -2457,6 +2457,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     }
     function activatePhotos(){
       photoAbort=new AbortController();
+      // Offline images already opened are read from the small encrypted cache directly.
+      // Safari/WebKit may delay IntersectionObserver events inside a modal.
+      if(offline||!navigator.onLine){host.querySelectorAll(".vp-photo").forEach(b=>loadImage(b));return;}
       if("IntersectionObserver" in window){photoObserver=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){photoObserver?.unobserve(e.target);loadImage(e.target);}}),{root:host.querySelector(".vp-main"),rootMargin:"80px"});host.querySelectorAll(".vp-photo").forEach(b=>photoObserver.observe(b));}
     }
     function zoom(btn){

@@ -52,7 +52,7 @@ try {
  fixture.rows=snapshot;fixture.status.last_success="2026-12-30T15:15:00Z";
  await c.setOffline(true);await page.waitForFunction(()=>document.documentElement.classList.contains("vitra-offline-mode"));
  await page.locator('.vip-back').click();await page.locator('[data-section="stock"]').click();await page.locator('[data-id="p1"]').click();
- await page.locator('[data-tab="photos"]').click();await page.locator('.vp-photo[data-ready="true"]').first().waitFor();await page.locator('.vp-photo[data-ready="true"]').first().click();await page.locator('.vp-zoom').waitFor();
+ await page.locator('[data-tab="photos"]').click();try{await page.locator('.vp-photo[data-ready="true"]').first().waitFor({timeout:12000});}catch(e){console.log("Offline photo diagnostic",await page.locator('.vp-photo').first().evaluate(el=>({text:el.textContent,ready:el.dataset.ready,attempted:el.dataset.attempted,offline:!navigator.onLine,img:!!el.querySelector("img")})));throw e;}await page.locator('.vp-photo[data-ready="true"]').first().click();await page.locator('.vp-zoom').waitFor();
  await page.locator('[data-vp="zoom-close"]').click();await page.locator('[data-vp="home"]').click();await page.locator('.vip-kpi').click();await page.locator('[data-vip-total]').waitFor();assert.equal(await page.locator('[data-vip-total]').innerText(),"7");await c.close();
  // independent access, even without label permission; authorize offline first access.
  const member={id:"m1",username:"test.member",display_name:"Membro",role:"member",enabled:true,module_access:{stock:true,performance:false,labels:false},action_access:{}};
