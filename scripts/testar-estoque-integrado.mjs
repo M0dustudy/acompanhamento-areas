@@ -32,14 +32,14 @@ try {
  const {c,page}=await setup(profile);
  await page.waitForFunction(()=>document.querySelector('[data-section="stock"] .kpi-total strong')?.textContent==="4");
  assert.equal(await page.locator("#va-panorama-test").count(),0);
- await page.locator('[data-section="stock"]').click();await page.locator('.vp-row').first().waitFor();
+ await page.locator('[data-section="stock"]').click();await page.locator('.vp-row').first().waitFor();assert.equal(await page.locator('#vitraKpis').isVisible(),false);
  assert.equal(await page.locator('[data-vp-count]').innerText(),"4");assert(!(await page.locator(".vf-head").innerText()).includes("TESTE"));
  await page.locator('[data-id="p1"]').click();await page.locator('[data-tab="photos"]').click();
  const photo=page.locator('.vp-photo[data-ready="true"]').first();await photo.waitFor();await photo.click();await page.locator('.vp-zoom').waitFor();
  await page.waitForFunction(()=>new Promise(resolve=>{let r=indexedDB.open("vitra-panorama-private-v2",1);r.onsuccess=()=>{const t=r.result.transaction("owner","readonly"),q=t.objectStore("owner").get("vitra_panorama_opened_photos_v1");q.onsuccess=()=>{resolve(!!q.result);r.result.close()}}}));
  await page.locator('[data-vp="zoom-close"]').click();
  for(const w of [320,390,844,1366]){await page.setViewportSize({width:w,height:w===844?390:844});const d=await page.locator(".vp-main").evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));assert(d.scroll<=d.client+1,JSON.stringify(d));}
- await page.locator('[data-vp="home"]').click();await page.locator('.vip-kpi').click();await page.locator('[data-perf-period="week"]').click();
+ await page.locator('[data-vp="home"]').click();assert.equal(await page.locator('#vitraKpis').isVisible(),true);await page.locator('.vip-kpi').click();await page.locator('[data-perf-period="week"]').click();
  assert.equal(await page.locator('[data-vip-total]').innerText(),"9");assert.equal(await page.locator('[data-vip-extra]').innerText(),"+1h extra");
  await page.locator(".vip-details summary").click();assert((await page.locator('.vip-detail-meta').innerText()).includes("9/9"));
  for(const w of [320,390,844,1366]){await page.setViewportSize({width:w,height:w===844?390:844});const d=await page.locator(".vip-card").evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));assert(d.scroll<=d.client+1,JSON.stringify(d));await page.screenshot({path:"official-indices-"+w+".png"});}

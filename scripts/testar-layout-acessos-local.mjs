@@ -14,7 +14,7 @@ const actionCatalog = [['agenda_copy','Copiar agenda','Calendário de poda'],['r
 const writes=[];
 async function setup(p,width=390,touch=true){
  const c=await browser.newContext({viewport:{width,height:844},hasTouch:touch,acceptDownloads:true,serviceWorkers:'block',permissions:['clipboard-read','clipboard-write']});
- await c.route('https://**.supabase.co/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});let a,payload;try{payload=req.postDataJSON();a=payload?.action}catch{}if(a==='modules'||a==='actions'){const u=users.find(x=>x.id===payload.id);assert(u);const k=a==='modules'?'module_access':'action_access';u[k]={...u[k],...payload[a]};writes.push(payload);}const body=a==='login'?{ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:a==='me'?{ok:true,profile:p}:a==='list'?{ok:true,users,module_catalog:moduleCatalog,action_catalog:actionCatalog}:a==='logs'?{ok:true,logs:[{username:'colaborador.exemplo',event:'login',occurred_at:'2026-12-27T17:00:00Z'}]}:{ok:true,events:[]};await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});});
+ await c.route('https://**.supabase.co/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});let a,payload;try{payload=req.postDataJSON();a=payload?.action}catch{}if(req.url().includes('/vitra-panorama-test'))return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({ok:true,rows:[],status:{source_rows:0,last_success:'2026-12-30T12:00:00Z'}})});if(a==='modules'||a==='actions'){const u=users.find(x=>x.id===payload.id);assert(u);const k=a==='modules'?'module_access':'action_access';u[k]={...u[k],...payload[a]};writes.push(payload);}const body=a==='login'?{ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:a==='me'?{ok:true,profile:p}:a==='list'?{ok:true,users,module_catalog:moduleCatalog,action_catalog:actionCatalog}:a==='logs'?{ok:true,logs:[{username:'colaborador.exemplo',event:'login',occurred_at:'2026-12-27T17:00:00Z'}]}:{ok:true,events:[]};await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});});
  const page=await c.newPage();await page.goto(origin);await page.locator('#va-user').fill(p.username);await page.locator('#va-password').fill('teste');await page.locator('#va-submit').click();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));return {c,page};
 }
 
@@ -50,9 +50,9 @@ try {
  // Navegação móvel por módulo: grade somente no início, com retorno explícito.
  for(const section of ['acomp','colh','pausa','fim','stock','external-reception']){
    await page.locator('#vitraKpis [data-section="'+section+'"]').click();
-   await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
+   if(section==='stock')await page.locator('.vp-list-screen').waitFor();else await page.waitForFunction(()=>!!document.querySelector('#panel')?.innerText.trim());
    assert.equal(await page.locator('#vitraKpis').isVisible(),false,'A grade inicial não deve ocupar o módulo');
-   await page.locator('.vitra-module-return').click();
+   if(section==='stock')await page.locator('[data-vp="home"]').click();else await page.locator('.vitra-module-return').click();
    assert.equal(await page.locator('#vitraKpis').isVisible(),true,'Retorno deve restaurar a grade inicial');
  }
  await page.evaluate(()=>showHome());

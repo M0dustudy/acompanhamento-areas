@@ -2051,6 +2051,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   }
   function openOfficialStock(){
     if(!vpAllowed()||q("#va-management-modal"))return;
+    window.markMain?.("stock");
     const owner=me;
     const dialog=document.createElement("dialog");dialog.id="va-management-modal";dialog.className="vf-dialog vp-test-dialog";dialog.setAttribute("aria-label","Estoque câmara fria");
     const css=`
@@ -2411,7 +2412,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const style=document.createElement("style");style.textContent=css;dialog.append(style);const host=document.createElement("div");host.className="vp-host";dialog.append(host);document.body.append(dialog);dialog.showModal();
     let payload=null,selected="",boxIndex=1,date="all",listLimit=50,query="",filter="all",busy=false,message="",offline=false,closed=false;
     const permitted=()=>!closed&&sameAccount(owner,me)&&vpAllowed();
-    const close=()=>{if(closed)return;closed=true;disposePhotos();clearInterval(timer);window.removeEventListener("vitra:logout",close);window.removeEventListener("vitra:authenticated",auth);window.removeEventListener("online",autoRefresh);document.removeEventListener("visibilitychange",autoRefresh);if(dialog.open)dialog.close();dialog.remove();};
+    const close=()=>{if(closed)return;closed=true;disposePhotos();clearInterval(timer);window.removeEventListener("vitra:logout",close);window.removeEventListener("vitra:authenticated",auth);window.removeEventListener("online",autoRefresh);document.removeEventListener("visibilitychange",autoRefresh);if(dialog.open)dialog.close();dialog.remove();if(q(".vitra-shell")?.dataset.view==="stock")window.showHome?.();};
     const auth=()=>{if(!permitted())close();};window.addEventListener("vitra:logout",close);window.addEventListener("vitra:authenticated",auth);
     const fmt=d=>d?d.split("-").reverse().join("/"):"—",n=v=>v===null||v===undefined||v===""?"—":safe(v),norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g,""),number=v=>Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
     let origin="all",showFilters=false,detailTab="overview",photoObserver=null,photoAbort=null,photoBlobs=[],openedPhotoCache=null;
