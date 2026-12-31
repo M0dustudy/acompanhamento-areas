@@ -515,6 +515,9 @@ install();
  },{passive:false});
  function endPilot(ev){
   const g=pilotGesture;if(!g||g.id!==ev.pointerId)return;
+  // Transferring implicit touch capture from a child to the SVG emits a
+  // bubbling lostpointercapture for that child; this is not the end of the drag.
+  if(ev.type==="lostpointercapture"&&ev.target!==g.svg)return;
   pilotGesture=null;g.svg.classList.remove("vtp-pilot-dragging");
   if(g.drag&&ev.type==="pointerup"&&isPilot(g.svg))select(g.svg,ev);
   else if(ev.type==="pointercancel"&&isPilot(g.svg))clear(g.svg);
