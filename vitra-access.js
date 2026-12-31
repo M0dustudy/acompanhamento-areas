@@ -1526,27 +1526,49 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   }
   // Exportação visual local, sem enviar a avaliação para serviços externos.
   function vfVisualPages(d,r){
-    // A4 virtual page: fixed 720 × 1018; the same drawing primitives generate both preview and vector PDF.
-    const W=720,H=1018,margin=34,inner=W-2*margin,scale=1.5,bodyTop=245,bodyEnd=945;
-    const C={paper:"#ffffff",dark:"#163e31",green:"#24583e",ink:"#1c352b",muted:"#50665a",gold:"#a88b53",line:"#dbe4dc",tint:"#e9f1e9",alt:"#f7f9f6"};
+    // A4 virtual page: one renderer for the raster preview and vector PDF, with dynamic identity height.
+    const W=720,H=1018,margin=45,inner=W-2*margin,scale=1.5,bodyEnd=936;
+    const C={paper:"#ffffff",dark:"#183e31",green:"#1a5a46",ink:"#141414",muted:"#495950",gold:"#af8d58",line:"#d8e0d9",tint:"#e4eee4",alt:"#f5f7f5",warm:"#f4eadc",blue:"#e8eef3",rose:"#f3e9e6"};
     const shared=vfShared(r),context=vfContext(shared),sections=[];
+    const measure=document.createElement("canvas").getContext("2d");
+    const norm=v=>String(v??"").replace(/[\r\n\t]+/g," ").trim();
+    // Wrap at real word and character boundaries rather than squeezing long identity values.
+    const wrap=(value,limit,size=14,bold=true)=>{
+      measure.font=(bold?"700 ":"500 ")+size+"px Arial, sans-serif";const lines=[];let line="";
+      const width=v=>measure.measureText(v).width,cap=limit*.94;
+      for(const word of norm(value).split(/\s+/).filter(Boolean)){
+        if(line&&width(line+" "+word)<=cap){line+=" "+word;continue;}
+        if(line){lines.push(line);line="";}
+        if(width(word)<=cap){line=word;continue;}
+        for(const ch of word){if(line&&width(line+ch)>cap){lines.push(line);line="";}line+=ch;}
+      }
+      if(line)lines.push(line);return lines;
+    };
+    const dataFields=[[d.origin==="external"?"VÁLVULA":"ÁREA",d.area,92],["VARIEDADE",d.variety,152],["DATA",d.date,120],["PRODUTOR",d.producer,266]].filter(f=>norm(f[1]));
+    const totalWeight=dataFields.reduce((n,f)=>n+f[2],0);
+    let metaLeft=margin;const fields=dataFields.map(([label,value,weight])=>{
+      const width=inner*weight/totalWeight,field={label,center:metaLeft+width/2,width,lines:wrap(value,width-20)};metaLeft+=width;return field;
+    });
+    const metaTop=91,metaH=40+17*Math.max(0,...fields.map(f=>f.lines.length-1)),contextLines=context?wrap((shared.hasExceptions?"Padrão predominante: ":"Padrão: ")+context,inner-12,12,false):[];
+    const heroTop=metaTop+metaH+12+contextLines.length*16,heroH=72,bodyTop=heroTop+heroH+19;
+    const groupPalette=label=>({Campesita:[C.tint,"#236345"],Exportação:[C.blue,"#385a77"],"Extra A":[C.warm,"#8a5117"],Extra:[C.rose,"#854a41"]}[label]||[C.tint,C.green]);
     let items=[],used=0;
     const flush=()=>{if(items.length)sections.push(items);items=[];used=0;};
     const fits=h=>used+h<=bodyEnd-bodyTop;
     const add=item=>{items.push(item);used+=item.height;};
     if(r.contentor){
-      const newTable=()=>add({kind:"contentorHead",height:37});
-      newTable();for(const row of r.rows){if(!fits(30)){flush();newTable();}add({kind:"contentor",row,height:30});}
+      const newTable=()=>add({kind:"contentorHead",height:42});
+      newTable();for(const row of r.rows){if(!fits(31)){flush();newTable();}add({kind:"contentor",row,height:31});}
     }else{
       const means=vfClassMeans(r);
-      if(means.length>1)add({kind:"classSummary",means,height:30+Math.ceil(means.length/2)*29});
+      if(means.length>1)add({kind:"classSummary",means,height:25+Math.ceil(means.length/2)*36+10});
       for(const g of r.groups){
-        let started=false;
+        let started=false,continuation=false;
         for(const row of g.rows){
-          const rowHeight=30,headHeight=52;
-          if(!fits(rowHeight+(started?0:headHeight))){flush();started=false;}
-          if(!started){add({kind:"group",g,height:headHeight});started=true;}
-          add({kind:"box",row,height:rowHeight});
+          const info=vfSpecific(row,shared),lines=info?wrap(info,inner-200,13,false):[],rowHeight=Math.max(30,lines.length*16+12),headHeight=54;
+          if(!fits(rowHeight+(started?0:headHeight))){if(started)continuation=true;flush();started=false;}
+          if(!started){add({kind:"group",g,continuation,height:headHeight});started=true;}
+          add({kind:"box",row,lines,height:rowHeight});
         }
       }
     }
@@ -1573,66 +1595,68 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       };
       const rule=(l,t,w)=>rect(l,t,w,1,C.line);
 
-      const right=W-margin,mid=margin+inner/2,meta=[d.variety,d.area?"Área "+d.area:"",d.origin==="external"?d.producer:""].filter(Boolean).join("  ·  ");
+      const right=W-margin,mid=margin+inner/2;
       rect(0,0,W,H,C.paper);
-      // Small brand, generous print margins, restrained use of green.
-      rect(margin,26,43,43,C.dark,8);text("V",margin+21.5,48,28,"#ffffff",700,"center");
-      text("V I T R A",margin+56,40,19,C.dark,750);text("CONTROLE DE QUALIDADE",margin+56,58,10,C.muted,650);
-      text("RELATÓRIO TÉCNICO",right,39,11,C.muted,700,"right");text(d.date,right,59,14,C.ink,650,"right");
-      rect(margin,82,inner,1,C.line);rect(margin,82,70,2,C.gold);
-      text(r.contentor?"Degrana por contentor":"Degrana por caixa",margin,105,28,C.dark,750);
-      text(meta||"Amostra avaliada",margin,133,15,C.ink,650,"left",inner);
-      text(context?(shared.hasExceptions?"Padrão: ":"")+context:r.contentor?"Avaliação de contentores":r.mode==="box"?"Resultados por linha e classificação":r.mode==="class"?"Resultados por classificação":"Resultados por linha",margin,150,12,C.muted,500,"left",inner);
-      // Four independently legible summary cells; the primary metric uses Vitra green.
-      const heroTop=165,heroH=64,heroW=194,otherW=(inner-heroW)/3;
-      rect(margin,heroTop,inner,heroH,C.tint,8);
-      rect(margin,heroTop,heroW,heroH,C.dark,8);
-      rect(margin+heroW-10,heroTop,10,heroH,C.dark);
-      text(r.contentor?"PERCENTUAL GERAL":"MÉDIA GERAL",margin+13,180,11,"#d9e8da",700);
-      text(vfPct(r.mean),margin+13,210,29,"#ffffff",750);
-      const metrics=r.contentor?[["AMOSTRA",units(r.rows.length,true)],["PESO DA UVA",vfKg(r.net)],["DEGRANA",vfKg(r.loose)]]:[["AMOSTRA",units(r.rows.length,false)],["MENOR",vfPct(r.min)],["MAIOR",vfPct(r.max)]];
-      metrics.forEach(([label,value],i)=>{const left=margin+heroW+i*otherW;if(i)rect(left,heroTop+12,1,heroH-24,"#cddcce");text(label,left+otherW/2,183,11,C.muted,700,"center");text(value,left+otherW/2,208,17,C.ink,700,"center",otherW-16);});
-      // Table coordinates, suited to numeric reading and printing.
-      const cols=r.contentor?[margin+12,margin+244,margin+352,margin+460,margin+568,right-12]:[margin+12,margin+158,right-12];
+      // Quiet, consistent brand and a single technical title.
+      rect(margin,26,inner,3,C.gold);text("VITRA",margin,45,18,C.dark,750);
+      text("CONTROLE DE QUALIDADE",right,46,11,C.muted,650,"right");
+      text(r.contentor?"Degrana por contentor":"Degrana por caixa",margin,71,26,C.dark,750);
+      rect(margin,metaTop,inner,metaH,C.tint,7);
+      fields.forEach(field=>{
+        text(field.label,field.center,metaTop+12,10,C.muted,700,"center",field.width-16);
+        field.lines.forEach((line,i)=>text(line,field.center,metaTop+29+17*i,14,C.ink,700,"center",field.width-16));
+      });
+      contextLines.forEach((line,i)=>text(line,mid,metaTop+metaH+13+i*16,12,C.muted,500,"center",inner-12));
+      // A distinct primary KPI, with three clear, moderate supporting colors.
+      const heroW=201,gap=6,otherW=(inner-heroW-3*gap)/3;
+      rect(margin,heroTop,heroW,heroH,C.dark,7);
+      text(r.contentor?"PERCENTUAL GERAL":"MÉDIA GERAL",margin+heroW/2,heroTop+17,11,"#ffffff",700,"center",heroW-20);
+      text(vfPct(r.mean),margin+heroW/2,heroTop+46,28,"#ffffff",750,"center",heroW-20);
+      const metrics=r.contentor?[["AMOSTRA",units(r.rows.length,true),C.tint],["PESO DA UVA",vfKg(r.net),C.blue],["DEGRANA",vfKg(r.loose),C.warm]]:[["AMOSTRA",units(r.rows.length,false),C.tint],["MENOR",vfPct(r.min),C.blue],["MAIOR",vfPct(r.max),C.warm]];
+      metrics.forEach(([label,value,tint],i)=>{const left=margin+heroW+gap+i*(otherW+gap);rect(left,heroTop,otherW,heroH,tint,7);text(label,left+otherW/2,heroTop+18,11,C.muted,700,"center",otherW-12);text(value,left+otherW/2,heroTop+46,17,C.ink,700,"center",otherW-12);});
+      const contentCols=[margin+43,margin+139,margin+245,margin+351,margin+457,margin+569],boxCols=[margin+43,margin+310,right-59];
       let y=bodyTop,rowNo=0;
       for(const item of page){
         if(item.kind==="classSummary"){
-          text("MÉDIAS POR CLASSIFICAÇÃO",margin,y+9,12,C.dark,700);
-          const cellW=(inner-10)/2;
-          item.means.forEach((m,i)=>{const l=margin+(i%2)*(cellW+10),t=y+21+Math.floor(i/2)*29;
-            rect(l,t,cellW,25,C.alt,3);text(m.cls,l+7,t+12,13,C.ink,650,"left",cellW-135);
-            text(units(m.count,false),l+cellW-67,t+12,11,C.muted,500,"right");text(vfPct(m.mean),l+cellW-7,t+12,14,C.green,700,"right");
+          text("MÉDIAS POR CLASSIFICAÇÃO",margin,y+9,12,C.dark,750);
+          const cellW=(inner-8)/2;
+          item.means.forEach((m,i)=>{const l=margin+(i%2)*(cellW+8),t=y+25+Math.floor(i/2)*36,[tint,accent]=groupPalette(m.cls);
+            rect(l,t,cellW,31,tint,5);rect(l+5,t+7,2.5,17,accent,1);
+            text(m.cls,l+14,t+15,13,C.ink,650,"left",cellW-150);
+            text(units(m.count,false),l+cellW-80,t+15,11,C.muted,500,"right",80);text(vfPct(m.mean),l+cellW-10,t+15,15,C.ink,750,"right",68);
           });y+=item.height;continue;
         }
         if(item.kind==="contentorHead"){
-          text(units(r.rows.length,true)+(r.rows.length===1?" avaliado":" avaliados"),margin,y+8,12,C.dark,650);rect(margin,y+17,inner,20,C.dark,3);
-          const headers=["Contentor","Cheio (kg)","Vazio (kg)","Uva (kg)","Degrana (kg)","%"];
-          headers.forEach((v,i)=>text(v,cols[i],y+27,12,"#ffffff",700,i?"right":"left"));
-          rowNo=0;y+=item.height;continue;
+          text("RESULTADOS POR CONTENTOR",margin,y+9,12,C.dark,750);rect(margin,y+19,inner,23,C.tint,4);
+          const headers=["Contentor","Cheio (kg)","Vazio (kg)","Uva (kg)","Degrana (kg)","Degrana (%)"];
+          headers.forEach((v,i)=>text(v,contentCols[i],y+30.5,11,C.muted,700,"center",i===0?78:100));rowNo=0;y+=item.height;continue;
         }
         if(item.kind==="group"){
-          const g=item.g,y0=y+5;
-          rect(margin,y0,inner,25,C.tint,4);rect(margin,y0,3,25,C.green,1);
-          text(g.label,margin+10,y0+12.5,14,C.dark,700,"left",inner-220);
-          text(units(g.rows.length,false),right-112,y0+12.5,11,C.muted,550,"right");
-          text("Média "+vfPct(vfAvg(g.rows)),right-10,y0+12.5,14,C.green,750,"right");
-          text("Caixa",cols[0],y0+35,11,C.muted,700);if(g.rows.some(b=>vfSpecific(b,shared)))text("Identificação complementar",cols[1],y0+35,11,C.muted,700);text("Degrana (%)",cols[2],y0+35,11,C.muted,700,"right",128);
-          rule(margin,y0+45,inner);rowNo=0;y+=item.height;continue;
+          const g=item.g,y0=y+3,[tint,accent]=groupPalette(g.cls||g.label);
+          rect(margin,y0,inner,28,tint,5);rect(margin+6,y0+6,3,16,accent,1);
+          text(g.label+(item.continuation?" (continuação)":""),margin+15,y0+14,14,C.ink,700,"left",inner-228);
+          text(units(g.rows.length,false),right-120,y0+14,11,C.muted,500,"right",92);
+          text("Média "+vfPct(vfAvg(g.rows)),right-12,y0+14,14,C.ink,750,"right",106);
+          text("Caixa",boxCols[0],y0+40,11,C.muted,700,"center",78);
+          if(g.rows.some(b=>vfSpecific(b,shared)))text("Identificação complementar",boxCols[1],y0+40,11,C.muted,700,"center",inner-200);
+          text("Degrana (%)",boxCols[2],y0+40,11,C.muted,700,"center",108);
+          rule(margin,y0+50,inner);rowNo=0;y+=item.height;continue;
         }
         const b=item.row;
-        if(rowNo++%2===0)rect(margin,y,inner,item.height,C.alt);
+        if(rowNo++%2===1)rect(margin,y,inner,item.height,C.alt);
         if(item.kind==="contentor"){
-          text(String(b.index),cols[0],y+15,14,C.ink,700);
-          [b.full,b.empty,b.net,b.loose].forEach((v,i)=>text(vfKg(v).replace(/\s*kg$/i,""),cols[i+1],y+15,14,C.ink,500,"right",100));
-          text(vfPct(b.value),cols[5],y+15,14,C.green,750,"right");
+          text(String(b.index),contentCols[0],y+15.5,14,C.ink,700,"center",78);
+          [b.full,b.empty,b.net,b.loose].forEach((v,i)=>text(vfKg(v).replace(/\s*kg$/i,""),contentCols[i+1],y+15.5,14,C.ink,650,"center",100));
+          text(vfPct(b.value),contentCols[5],y+15.5,15,C.ink,750,"center",105);
         }else{
-          text(String(b.index),cols[0],y+15,14,C.ink,700);
-          const info=vfSpecific(b,shared);if(info)text(info,cols[1],y+15,12,C.muted,500,"left",cols[2]-cols[1]-83);
-          text(vfPct(vfNum(b.value)),cols[2],y+15,15,C.green,750,"right");
+          text(String(b.index),boxCols[0],y+item.height/2,14,C.ink,700,"center",78);
+          item.lines.forEach((line,i)=>text(line,boxCols[1],y+item.height/2+(i-(item.lines.length-1)/2)*16,13,C.ink,500,"center",inner-200));
+          text(vfPct(vfNum(b.value)),boxCols[2],y+item.height/2,15,C.ink,750,"center",108);
         }
         rule(margin,y+item.height-1,inner);y+=item.height;
       }
-      text(r.contentor?"Cálculo: degrana total ÷ peso total da uva × 100.":"Cálculo: média aritmética dos percentuais das caixas avaliadas.",margin,H-62,11,C.muted,500,"left",inner);rule(margin,H-47,inner);text("VITRA · RELATÓRIO DE QUALIDADE",margin,H-27,10,C.muted,650);
+      // Retain the exact mathematical meaning and repeat pagination, without duplicating the brand.
+      text(r.contentor?"Cálculo: degrana total ÷ peso total da uva × 100.":"Cálculo: média aritmética dos percentuais das caixas avaliadas.",margin,H-62,11,C.muted,500,"left",inner);rule(margin,H-47,inner);
       text("Página "+(pageIndex+1)+" de "+sections.length,right,H-27,11,C.muted,600,"right");
       canvas.vfVector={pdf,width:W,height:H};return canvas;
     });
