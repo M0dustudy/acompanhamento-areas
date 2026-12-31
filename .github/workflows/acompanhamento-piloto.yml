@@ -27,7 +27,7 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright-core@1.56.1
       - run: node scripts/testar-acompanhamento-piloto.mjs
   webkit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
