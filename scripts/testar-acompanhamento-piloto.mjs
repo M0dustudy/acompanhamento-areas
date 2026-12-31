@@ -11,7 +11,7 @@ const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-c
 const pic="https://download.paripassu.com.br/public/clicq/0000/test/fictional.jpg";
 const pic2=pic.replace("fictional","fictional2");
 const row=(id,area,variety,date,forecast,summary,damage,warnings=[])=>({id,inspectionId:id.replace(/(\d)(?=(\d{3})+$)/g,"$1."),area,variety,date,forecast,started:date+" 07:00",finished:date+" 08:00",evaluator:"CQ TESTE",summary,damage,warnings,unquantified:[],photos:[{label:"NECESSIDADE DE PRÉ - LIMPEZA",url:pic},{label:"DANOS",url:pic2}],revision:1});
-const fixture={ok:true,status:{last_success:"2026-12-31T10:07:00Z",source_rows:2,fingerprint:"test-first"},rows:[row("5507758","111A","VITÓRIA","28/12/2026","04/01/2027","Campesita 50% · Extra A 25% · Extra 25% · Potencial Geral de Exportação 60%","Cachos enganchados, Cachos compactos em grande quantidade"),row("4240473","209A","SUGAR CRISP","18/12/2026","04/01/2027","Campesita 30% · Extra A 45% · Extra 35% · Potencial Geral de Exportação 40%","Bagas duras em grande quantidade",["Total das classificações na origem: 110%."])]};
+const fixture={ok:true,status:{last_success:"2026-12-31T10:07:00Z",source_rows:3,fingerprint:"test-first"},rows:[row("5507758","111A","VITÓRIA","28/12/2026","04/01/2027","Campesita 50% · Extra A 25% · Extra 25% · Potencial Geral de Exportação 60%","Cachos enganchados, Cachos compactos em grande quantidade"),row("4240473","209A","SUGAR CRISP","18/12/2026","04/01/2027","Campesita 30% · Extra A 45% · Extra 35% · Potencial Geral de Exportação 40%","Bagas duras em grande quantidade",["Total das classificações na origem: 110%."]),row("7777777","999Z","VITÓRIA","28/12/2026","04/01/2027","Campesita 100% · Potencial Geral de Exportação 100%","")]};
 const profiles=[{id:'test-owner',username:'carlos.chagas',display_name:'Carlos',role:'master',enabled:true,module_access:{},action_access:{}},{id:'test-member',username:'colaborador.teste',display_name:'Colaborador',role:'member',enabled:true,module_access:{field:true,stock:true,reports:true},action_access:{}}];
 let photoCalls=0,proxyCalls=0,fieldCalls=0,errors=[];
 async function setup(p,width,height,sw=false){
@@ -37,7 +37,7 @@ try{
  for(const [w,h] of [[320,680],[390,844],[844,390],[1440,900]]){
   const {c,page,setSource}=await setup(profiles[0],w,h);
   const original=await page.evaluate(()=>JSON.stringify(A));
-  await page.locator('.va-account-toggle').click();await page.locator('#va-field-pilot').click();await page.locator('.vf-pilot-banner').waitFor();
+  await page.locator('.va-account-toggle').click();await page.locator('#va-field-pilot').click();await page.locator('.vf-pilot-banner').waitFor();assert((await page.locator('.vf-pilot-unlinked summary').innerText()).includes('1 avaliação'));await page.locator('.vf-pilot-unlinked summary').click();assert((await page.locator('.vf-pilot-unlinked').innerText()).includes('999Z'));
   await page.locator('[data-preview-area="111A"]').click();await page.locator('.vf-pilot-meta').waitFor();
   assert((await page.locator('.vf-pilot-meta').innerText()).includes('5.507.758'));
   assert((await page.locator('.field-column').innerText()).includes('60%'));

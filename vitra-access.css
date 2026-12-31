@@ -3398,3 +3398,11 @@ html.va-no-reception .reception-column{display:none!important}
 .vf-pilot-zoom footer>span{font-size:11px;font-weight:650;color:#647767;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-height:480px){.vf-pilot-zoom .vf-pilot-view-body img{max-height:calc(92dvh - 120px)}.vf-pilot-zoom .vf-pilot-view-body{max-height:calc(92dvh - 105px)}}
 @media(prefers-reduced-motion:reduce){.vf-pilot-photo-chevron{transition:none}}
+
+/* Divergências de vínculo: só quando existem, recolhidas por padrão. */
+#panel .vf-pilot-unlinked{margin:-5px 0 10px;padding:7px 10px;border:1px solid #e6ddc9;border-radius:9px;background:#fbf8f0;color:#73613a;font-size:11px}
+#panel .vf-pilot-unlinked summary{cursor:pointer;font-size:11px;font-weight:650}
+#panel .vf-pilot-unlinked article{display:grid;gap:2px;padding:8px 0;border-top:1px solid #e8e0cf;overflow-wrap:anywhere}
+#panel .vf-pilot-unlinked article:first-child{margin-top:7px}
+#panel .vf-pilot-unlinked article strong{font-size:12px;color:#536244}
+#panel .vf-pilot-unlinked article span,#panel .vf-pilot-unlinked article small{font-size:10px;color:#77684a}

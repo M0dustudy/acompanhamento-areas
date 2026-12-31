@@ -770,7 +770,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 #panel .field-reevaluation-label{display:block;font-size:10px;font-weight:750;color:#5e7666;letter-spacing:.035em;margin:0 0 5px}
 #panel .field-reevaluation-tabs{display:flex!important;flex-wrap:wrap!important;gap:5px!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;overflow:visible!important;scrollbar-width:none}
 #panel .field-reevaluation-tabs button{flex:0 0 auto!important;max-width:100%;min-width:0!important;min-height:32px!important;white-space:nowrap!important;padding:5px 9px!important;font-size:11px!important;line-height:1.2!important;font-weight:700!important;border-radius:8px!important;font-variant-numeric:tabular-nums}
-</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231refino1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231refino1" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
+</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231refino2"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231refino2" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
 .premium-area-card .area-harvest-line{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 11px;border:1px solid #dce9df;border-radius:10px;background:#f8fbf8}
@@ -2098,6 +2098,13 @@ showHome();
   banner.innerHTML='<div><b>Acompanhamento · teste privado</b><small>Campo pela PariPassu. Titulação e recepção do Vitra.</small><small class="vf-pilot-connection" hidden></small></div><button type="button" data-vf-pilot-exit>Voltar</button>';
   const status=banner.querySelector(".vf-pilot-connection");if(pilot.offline||pilot.cacheSaved===false){status.hidden=false;status.textContent=pilot.offline?"Consulta offline · última cópia sincronizada":"Cópia offline não confirmada";}
   panel.prepend(banner);banner.querySelector("button").onclick=()=>{pilot=null;showHome()};
+  // A fonte pode receber áreas ainda não cadastradas ou correções de identificação.
+  // Nunca omitir essa situação nem atribuir automaticamente à safra errada.
+  const unmatched=pilot.rows.filter(row=>!resolveSource(row));
+  if(unmatched.length){
+   const pending=document.createElement("details");pending.className="vf-pilot-unlinked";pending.innerHTML='<summary>'+unmatched.length+' '+(unmatched.length===1?'avaliação a vincular':'avaliações a vincular')+'</summary><div>'+unmatched.map(r=>'<article><strong>'+esc(r.area)+' · '+esc(r.variety)+'</strong><span>'+esc(r.date)+' · '+esc(r.inspectionId)+'</span><small>'+esc(!A[r.area]?'Área não cadastrada no Vitra':catalog(r.area).some(a=>variety(a.v)===variety(r.variety))?'Safra ou avaliação sem correspondência inequívoca':'Variedade diferente do cadastro')+'</small></article>').join("")+'</div>';
+   banner.after(pending);
+  }
   if(!ar)return;
   const a=vitraCycleData(ar),proj=buildProjection(a,ar),field=panel.querySelector(".field-column"),formation=panel.querySelector(".vitra-formation-body");
   if(a.formationStatus&&formation){
