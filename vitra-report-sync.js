@@ -64,26 +64,28 @@
   }
   function serial(fn){const next=tail.then(fn);tail=next.catch(()=>{});return next;}
   async function saveLocal(type,payload,expectedRevision){
-   if(!allowed(type)||!canWrite(type))throw Error("Sem permissão para registrar este relatório.");
+   if(!allowed(type))throw Error("Sem permissão para consultar este relatório.");
    const id=await idFor(account,String(payload.id||crypto.randomUUID()));
    if(retired.has(id))throw Error("Avaliação excluída. Inicie uma nova avaliação.");
    const current=items.get(id);
+   if(current?.type&&current.type!==type)throw Error("Tipo da avaliação inválido.");
+   if(!canWrite(type,current,current?"edit":"create"))throw Error("Sem permissão para registrar ou editar este relatório.");
    if(current?.conflict)throw Error("Existe uma revisão mais recente na nuvem. Reveja a avaliação antes de continuar.");
    if(expectedRevision!=null&&current&&current.revision!==expectedRevision)throw Error("A avaliação foi atualizada em outro dispositivo.");
    const copy=clone(payload);copy.id=id;
-   const v={id,type,payload:copy,revision:current?.revision||0,evaluator_name:current?current.evaluator_name??null:evaluatorDisplayName(localEvaluator()),created_at:current?.created_at||new Date().toISOString(),updated_at:new Date().toISOString(),pending:true,baseRevision:current?.pending?current.baseRevision:current?.revision||0,legacyHash:current?.legacyHash||null,publicationEpoch:current?.pending?current.publicationEpoch||null:publicationEpoch};
+   const v={id,type,payload:copy,revision:current?.revision||0,is_mine:current?current.is_mine===true:true,evaluator_name:current?current.evaluator_name??null:evaluatorDisplayName(localEvaluator()),created_at:current?.created_at||new Date().toISOString(),updated_at:new Date().toISOString(),pending:true,baseRevision:current?.pending?current.baseRevision:current?.revision||0,legacyHash:current?.legacyHash||null,publicationEpoch:current?.pending?current.publicationEpoch||null:publicationEpoch};
    return put(v);
   }
   async function importLegacy(){
    for(const old of legacy()){
     if(!old?.id||!old.d||!old.report)continue;
     const type=old.report.contentor?"contentores":"caixas";
-    if(!allowed(type)||!canWrite(type))continue;
+    if(!allowed(type)||!canWrite(type,null,"create"))continue;
     const id=await idFor(account,String(old.id)),current=items.get(id);
     // Historic records are imported once; an existing cloud revision always wins.
     if(current||retired.has(id))continue;
     const copy=clone(old);copy.id=id;copy.legacyId=String(old.id);
-    await put({id,type,payload:copy,revision:0,baseRevision:0,created_at:new Date(old.at).toISOString(),updated_at:new Date(old.updatedAt||old.at).toISOString(),pending:true,legacyHash:stable(copy)});
+    await put({id,type,payload:copy,revision:0,baseRevision:0,created_at:new Date(old.at).toISOString(),updated_at:new Date(old.updatedAt||old.at).toISOString(),pending:true,is_mine:true,legacyHash:stable(copy)});
    }
   }
   async function allPages(action){
@@ -100,7 +102,7 @@
    }while(true);return rows;
   }
   async function refreshPublication(){
-   if(!active||!navigator.onLine||!allowed("titulacao")||!canWrite("titulacao"))return;
+   if(!active||!navigator.onLine||!allowed("titulacao")||!canWrite("titulacao",null,"any"))return;
    try{const state=await request({action:"publication_status"});publicationEpoch=state?.enabled===true&&uuid.test(String(state.epoch))?state.epoch:null;}
    catch(e){if(e.status===403||e.status===400)publicationEpoch=null;else throw e;}
    if(active)await storage.put({id:"publication",key:key("publication"),account,epoch:publicationEpoch});
@@ -110,7 +112,7 @@
    if(!active||!navigator.onLine)return;
    error="";batching=true;
    try{
-    if(allowed("caixas")||allowed("titulacao")){
+    if(allowed("caixas")||allowed("contentores")||allowed("titulacao")){
      // Remote snapshot first. Import only records not already in the authoritative store.
      await refreshPublication();
      const listed=await allPages("list");
@@ -119,19 +121,19 @@
       if(!allowed(remote.type)||retired.has(remote.id))continue;
       const old=items.get(remote.id);
       if(!old?.pending){
-       if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at&&old.evaluator_name===remote.evaluator_name)continue;
+       if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at&&old.evaluator_name===remote.evaluator_name&&old.is_mine===remote.is_mine)continue;
        await put({...remote,pending:false,baseRevision:remote.revision});
       }else{
        if(remote.revision!==old.baseRevision&&stable(remote.payload)===stable(old.payload))await put({...remote,pending:false,baseRevision:remote.revision});
-       else if(Object.prototype.hasOwnProperty.call(remote,"evaluator_name")&&old.evaluator_name!==remote.evaluator_name)
-        await put({...old,evaluator_name:remote.evaluator_name});
+       else if(Object.prototype.hasOwnProperty.call(remote,"evaluator_name")&&(old.evaluator_name!==remote.evaluator_name||old.is_mine!==remote.is_mine))
+        await put({...old,evaluator_name:remote.evaluator_name,is_mine:remote.is_mine===true});
        // Local payload may differ only in normalized formatting. Server resolves retries and conflicts atomically.
       }
      }
      await importLegacy();
      for(const value of [...items.values()]){
       if(!active)return;
-      if(!value.pending||value.conflict||value.rejected||!allowed(value.type)||!canWrite(value.type))continue;
+      if(!value.pending||value.conflict||value.rejected||!allowed(value.type)||!canWrite(value.type,value,value.baseRevision===0?"create":"edit"))continue;
       try{
        const saved=await request({action:"save",id:value.id,type:value.type,payload:value.payload,expected_revision:value.baseRevision,...(value.type==="titulacao"?{publication_epoch:value.publicationEpoch||null}:{})});
        if(!valid(saved.report))throw Error("Servidor não confirmou a avaliação.");

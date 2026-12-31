@@ -14,7 +14,7 @@ const actionCatalog = [['area_status','Alterar situação das áreas','Campo e c
 const writes=[];
 async function setup(p,width=390,touch=true){
  const c=await browser.newContext({viewport:{width,height:844},hasTouch:touch,acceptDownloads:true,serviceWorkers:'block',permissions:['clipboard-read','clipboard-write']});
- await c.route('https://**.supabase.co/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});let a,payload;try{payload=req.postDataJSON();a=payload?.action}catch{}if(a==='modules'||a==='actions'){const u=users.find(x=>x.id===payload.id);assert(u);if(a==='modules')assert(['field','harvest','paused','finished','reception','titulation','stock','labels'].every(k=>typeof payload.modules[k]==='boolean'));const k=a==='modules'?'module_access':'action_access';u[k]={...u[k],...payload[a]};writes.push(payload);}const body=a==='login'?{ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:a==='me'?{ok:true,profile:p}:a==='list'?{ok:true,users,module_catalog:moduleCatalog,action_catalog:actionCatalog}:a==='logs'?{ok:true,logs:[{username:'colaborador.exemplo',event:'login',occurred_at:'2026-12-27T17:00:00Z'}]}:{ok:true,events:[]};await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});});
+ await c.route('https://**.supabase.co/**',async route=>{const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});let a,payload;try{payload=req.postDataJSON();a=payload?.action}catch{}if(a==='permissions_v2'){const u=users.find(x=>x.id===payload.id);assert(u);u.module_access={...u.module_access,...payload.modules};u.action_access={...u.action_access,...payload.actions};u.report_access={...u.report_access,...payload.reports};writes.push(payload);}const body=a==='login'?{ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}}:a==='me'?{ok:true,profile:p}:a==='list'?{ok:true,users,module_catalog:moduleCatalog,action_catalog:actionCatalog}:a==='logs'?{ok:true,logs:[{username:'colaborador.exemplo',event:'login',occurred_at:'2026-12-27T17:00:00Z'}]}:{ok:true,events:[]};await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});});
  const page=await c.newPage();await page.goto(origin);await page.locator('#va-user').fill(p.username);await page.locator('#va-password').fill('teste');await page.locator('#va-submit').click();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));return {c,page};
 }
 
@@ -26,28 +26,23 @@ try{
  assert.equal(await page.locator('[data-va-action="modules"],[data-va-action="actions"]').count(),0);
  assert.equal(await page.locator('.is-master-card [data-va-action="permissions"]').count(),0);
  await page.locator('[data-va-action="permissions"]').first().click();
- await page.locator('.va-permissions-dialog .va-perm-groups').waitFor();
- assert.equal(await page.locator('input[data-perm-kind="module"]').count(),12);
- assert.equal(await page.locator('input[data-perm-kind="action"]').count(),8);
+ await page.locator('.va-matrix-layout').waitFor();
+ assert.equal(await page.locator('[data-access-module]').count(),12);
  for(const key of ['reports_restore','reports_delete','unknown_future'])assert.equal(await page.locator('input[name="'+key+'"]').count(),0);
- assert.equal(await page.locator('input[name="agenda_copy"]').isChecked(),true);
- assert.equal(await page.locator('input[name="reports_titulation"]').isChecked(),true);
- assert.equal(await page.locator('input[name="reports"]').isChecked(),false);
- assert.equal(await page.locator('input[name="future_test"]').isChecked(),false);
+ assert.equal(await page.locator('[data-module-view="reports"]').isChecked(),false);
+ assert.equal(await page.locator('[data-report="titulacao"][data-rule="view"]').isChecked(),false);
  for(const width of [320,390,430,844,1366]){
   await page.setViewportSize({width,height:width===844?390:900});await page.waitForTimeout(100);
   const m=await page.locator('.va-permissions-dialog .va-modal').evaluate(e=>({w:e.clientWidth,s:e.scrollWidth,box:e.getBoundingClientRect(),viewport:innerWidth}));assert(m.s<=m.w+1,JSON.stringify(m));assert(m.box.left>=-1&&m.box.right<=m.viewport+1);
-  await page.locator('.va-modal').evaluate(e=>e.scrollTop=0);await page.screenshot({path:'permission-'+width+'.png'});
-  await page.locator('input[name="reports"]').scrollIntoViewIfNeeded();await page.screenshot({path:'permission-reports-'+width+'.png'});
  }
- // Unchanged form is a no-op; no hidden or future grants are written.
  await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});assert.equal(writes.length,0);
- await page.locator('[data-va-action="permissions"]').first().click();await page.locator('input[name="agenda_copy"]').uncheck();await page.locator('input[name="reports"]').check();await page.locator('input[name="reports_write"]').check();
+ await page.setViewportSize({width:390,height:900});
+ await page.locator('[data-va-action="permissions"]').first().click();await page.locator('[data-matrix-select]').selectOption("agenda");assert.equal(await page.locator('[data-module-action="agenda_copy"]').isChecked(),true);await page.locator('[data-module-action="agenda_copy"]').uncheck();await page.locator('[data-matrix-select]').selectOption("reports");await page.locator('[data-module-view="reports"]').check();await page.locator('[data-report="caixas"][data-rule="view"]').check();await page.locator('[data-report="caixas"][data-rule="create"]').check();await page.locator('[data-report="caixas"][data-rule="edit"]').selectOption("own");
  await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});await page.waitForTimeout(100);
- assert.equal(writes.length,3);assert.deepEqual(writes[0].actions,{agenda_copy:false});assert.equal(writes[1].modules.reports,true);assert(!Object.hasOwn(writes[1].modules,'future_test'));assert.deepEqual(writes[2].actions,{reports_write:true});
+ assert.equal(writes.length,1);assert.deepEqual(writes[0].actions,{agenda_copy:false});assert.equal(writes[0].modules.reports,true);assert(!Object.hasOwn(writes[0].modules,'future_test'));assert.equal(writes[0].reports.caixas.edit,"own");
  assert.equal(users[1].action_access.reports_restore,true);assert.equal(users[1].action_access.reports_delete,true);assert.equal(users[1].action_access.unknown_future,true);assert.equal(users[1].action_access.reports_titulation,true);
  assert.equal(users[1].action_access.agenda_copy,false);assert.equal(users[1].module_access.reports,true);
- await page.locator('[data-va-action="permissions"]').first().click();await page.locator('input[name="reports"]').uncheck();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});assert.equal(writes.at(-1).modules.reports,false);assert.equal(users[1].action_access.reports_write,true);
+ await page.locator('[data-va-action="permissions"]').first().click();await page.locator('[data-module-view="reports"]').uncheck();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});assert.equal(writes.at(-1).modules.reports,false);assert.equal(users[1].report_access.caixas.edit,"own");
  // Restricted user cannot open the owner-only management page or pilot.
  const restricted=await setup(users[1]);assert.equal(await restricted.page.locator('.va-access-dashboard').count(),0);assert.equal(await restricted.page.locator('#va-mobile-access').count(),0);assert.equal(await restricted.page.locator('#va-panorama-test').count(),0);assert.equal(await restricted.page.locator('.vf-report-kpi').count(),0);await restricted.c.close();
  // Authorized collaborator sees reports without any owner-only admin controls.

@@ -124,6 +124,7 @@ jobs:
           node scripts/testar-historico-tipos-navegador.mjs
           HISTORY_EXPANDED=1 node scripts/testar-historico-tipos-navegador.mjs
           HISTORY_MEMBER=1 node scripts/testar-historico-tipos-navegador.mjs
+          HISTORY_MATRIX=1 node scripts/testar-historico-tipos-navegador.mjs
       - run: node scripts/testar-estoque-integrado.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs

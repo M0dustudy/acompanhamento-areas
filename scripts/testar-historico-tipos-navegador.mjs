@@ -3,13 +3,13 @@ import {createServer} from 'node:http';
 import {readFileSync,existsSync,statSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright-core';
-const root=process.cwd();const expanded=process.env.HISTORY_EXPANDED==='1',member=process.env.HISTORY_MEMBER==='1';
+const root=process.cwd();const expanded=process.env.HISTORY_EXPANDED==='1',member=process.env.HISTORY_MEMBER==='1',matrix=process.env.HISTORY_MATRIX==='1';
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png'};
 const server=createServer((req,res)=>{try{const p=resolve(root,'.'+(new URL(req.url,'http://localhost').pathname==='/'?'/index.html':new URL(req.url,'http://localhost').pathname));if(!p.startsWith(root+'/')||!existsSync(p)||!statSync(p).isFile()){res.writeHead(404);return res.end();}res.writeHead(200,{'Content-Type':mime[extname(p)]||'application/octet-stream'});let content=readFileSync(p);if(expanded&&p.endsWith('/vitra-access.js')){const fake=Array.from({length:18},(_,i)=>({key:'qa-type-'+String(i+1).padStart(2,'0'),title:'Relatório de qualidade e rastreabilidade de avaliação especial número '+String(i+1).padStart(2,'0')+' — classificação de desenvolvimento e conferência final',search:'Teste sintético'}));content=Buffer.from(content.toString().replace('const vfHistoryTypes=Object.freeze([','const vfHistoryTypes=Object.freeze(['+fake.map(x=>JSON.stringify(x)).join(',')+','));}res.end(content);}catch{res.writeHead(500);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
 const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(p=>p&&existsSync(p));
 const browser=await chromium.launch({headless:true,executablePath:chrome,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
-const profile=member?{id:'00000000-0000-4000-8000-000000000009',username:'member.qa',display_name:'Membro QA',role:'member',enabled:true,module_access:{reports:true},action_access:{reports_titulation:false,reports_write:false}}:{id:'00000000-0000-4000-8000-000000000001',username:'carlos.chagas',display_name:'Carlos',role:'master',enabled:true,module_access:{},action_access:{}};
+const profile=matrix?{id:'00000000-0000-4000-8000-000000000009',username:'member.qa',display_name:'Membro QA',role:'member',enabled:true,module_access:{reports:true},action_access:{},report_access:{titulacao:{view:true,create:true,edit:'own',download:true,share:false},caixas:{view:true,create:false,edit:'none',download:false,share:false},contentores:{view:false,create:false,edit:'none',download:false,share:false}}}:member?{id:'00000000-0000-4000-8000-000000000009',username:'member.qa',display_name:'Membro QA',role:'member',enabled:true,module_access:{reports:true},action_access:{reports_titulation:false,reports_write:false}}:{id:'00000000-0000-4000-8000-000000000001',username:'carlos.chagas',display_name:'Carlos',role:'master',enabled:true,module_access:{},action_access:{}};
 const make=(n,type,name,payload)=>({id:'00000000-0000-4000-8000-00000000000'+n,type,payload,revision:1,created_at:'2026-12-31T12:00:00Z',updated_at:'2026-12-31T12:00:00Z',evaluator_name:name});
 const rows=[
  make('1','titulacao','Érica',{id:'00000000-0000-4000-8000-000000000001',type:'titulacao',version:1,date:'2026-12-31',area:'104A',variety:'Arra 15',producer:'EXPOFRUT',poda:'2026-08-24',cycleId:'fixture-cycle',factor:.15,factorConfirmed:true,age:129,observation:'Teste do histórico.',groups:[{condition:'Madura',rows:[{street:'01 a 08',brix:20,vi:0,vf:3.4,att:.51,ratio:39.215686},{street:'09 a 16',brix:19,vi:0,vf:3.4,att:.51,ratio:37.2549}]},{condition:'Verde',rows:[{street:'01 a 08',brix:18,vi:0,vf:4,att:.60,ratio:30},{street:'09 a 16',brix:17,vi:0,vf:4,att:.6,ratio:28.333333}]}]}),
@@ -18,22 +18,24 @@ const rows=[
  make('4','titulacao','Geise',{date:'2026-12-30',area:'105A',variety:'BRS Vitória',producer:'EXPOFRUT',groups:[{condition:'Negra',rows:[{street:'01 a 08',brix:20,att:0.51,ratio:39.2}]}]}),
  make('5','titulacao',null,{date:'2026-12-29',area:'109A',variety:'Sugar Crisp',producer:'EXPOFRUT',groups:[{condition:'Madura',rows:[{street:'01 a 08',brix:20,att:0.51,ratio:39.2}]}]}),
 ];
+if(matrix){rows[0].is_mine=true;rows[3].is_mine=false;rows[3].payload={...structuredClone(rows[0].payload),id:rows[3].id,date:'2026-12-30'};}
 try{
  const c=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,locale:'pt-BR',serviceWorkers:'block',acceptDownloads:true});
  await c.route('https://**.supabase.co/**',async route=>{
   const req=route.request(),headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
-  let a;try{a=req.postDataJSON()?.action}catch{}
+  let a,p;try{p=req.postDataJSON();a=p?.action}catch{}
   let body;
-  if(a==='save')throw Error('Historical report must not be saved during export');
+  if(a==='save'&&!matrix)throw Error('Historical report must not be saved during export');
   if(req.url().includes('/vitra-reports')){
    if(a==='list')body={ok:true,reports:rows,next_offset:null,retired_ids:[]};
+   else if(a==='save'&&matrix){const record=rows.find(r=>r.id===p.id);assert(record?.is_mine===true,'Foreign edit attempted');record.payload=p.payload;record.revision++;body={ok:true,report:record,publication_status:'published',published:true};}
    else if(a==='titulation_results')body={ok:true,reports:[],publication_enabled:true,publication_epoch:'00000000-0000-4000-8000-000000000006',next_offset:null};
    else if(a==='publication_status')body={ok:true,enabled:true,epoch:'00000000-0000-4000-8000-000000000006'};
    else body={ok:true};
   }else if(req.url().includes('/vitra-etiquetas'))body={ok:true,rows:[]};
   else if(a==='login')body={ok:true,profile,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}};
-  else if(a==='me'||a==='reports_permission')body={ok:true,profile};
+  else if(a==='me'||a==='reports_permission'){if(matrix&&p?.operation==='edit')assert(rows.find(r=>r.id===p.report_id)?.is_mine===true,'Foreign edit verification attempted');body={ok:true,profile};}
   else body={ok:true,events:[]};
   await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
  });
@@ -42,8 +44,22 @@ try{
  await page.locator('#va-user').fill(profile.username);await page.locator('#va-password').fill('teste');await page.locator('#va-submit').click();
  await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));
  await page.locator('.vf-report-kpi').click();const d=page.locator('.vf-dialog');await d.waitFor();
- await d.locator('[data-act=history]').click();const pickType=async key=>{await d.locator('[data-act=history-type-toggle]').click();await d.locator('[data-history-type="'+key+'"]').click();};
- if(member){await d.locator('.vf-history-entry').first().waitFor();await d.locator('[data-act=history-type-toggle]').click();assert.equal(await d.locator('[data-history-type=titulacao]').count(),0);assert.equal(await d.locator('[data-hist-retire]').count(),0);assert.equal(await d.locator('[data-tit-open]').count(),0);await c.close();console.log('PASS member: no restricted titulation or deletion');}else{
+ if(!matrix)await d.locator('[data-act=history]').click();const pickType=async key=>{await d.locator('[data-act=history-type-toggle]').click();await d.locator('[data-history-type="'+key+'"]').click();};
+ if(matrix){
+  assert.equal(await d.locator('[data-act=titulacao]').isVisible(),true);assert.equal(await d.locator('[data-open-mode]').count(),0);
+  await d.locator('[data-act=history]').click();await d.locator('.vf-history-entry').nth(3).waitFor();
+  assert.equal(await d.locator('[data-hist-retire]').count(),0);assert.equal(await d.locator('.vf-history-entry').count(),4);
+  await d.locator('[data-act=history-type-toggle]').click();assert.equal(await d.locator('[data-history-type=contentores]').count(),0);await d.locator('[data-history-type=titulacao]').click();
+  const own=d.locator('[data-tit-open="'+rows[0].id+'"]'),foreign=d.locator('[data-tit-open="'+rows[3].id+'"]');
+  await own.click();assert.equal(await d.locator('[data-act=save]').isVisible(),true);assert.equal(await d.locator('[data-field=observation]').isEnabled(),true);
+  await d.locator('[data-field=observation]').fill('Alteração própria de teste.');await d.locator('[data-act=save]').click();await d.locator('[data-notice]').filter({hasText:/Salvo|Avaliação salva/}).waitFor();
+  await d.locator('[data-act=back]').first().click();await foreign.click();assert.equal(await d.locator('[data-act=save]').count(),0);assert.equal(await d.locator('[data-field=observation]').isEnabled(),false);assert.equal(await d.locator('[data-act=pdf]').isVisible(),true);await d.locator('[data-act=back]').first().click();
+  await c.setOffline(true);await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));
+  const offlineD=page.locator('.vf-dialog');if(!await offlineD.isVisible()){await page.locator('.vf-report-kpi').click();await offlineD.locator('[data-act=history]').click();}
+  await offlineD.locator('[data-tit-open="'+rows[3].id+'"]').click();assert.equal(await offlineD.locator('[data-act=save]').count(),0);assert.equal(await offlineD.locator('[data-field=observation]').isEnabled(),false);await offlineD.locator('[data-act=back]').first().click();
+  await offlineD.locator('[data-tit-open="'+rows[0].id+'"]').click();assert.equal(await offlineD.locator('[data-act=save]').isVisible(),true);assert.equal(await offlineD.locator('[data-field=observation]').isEnabled(),true);await c.close();
+  console.log('PASS granular member: create allowed, hidden type, own edit and foreign denied online/offline, view/download preserved, no deletion.');
+ }else if(member){await d.locator('.vf-history-entry').first().waitFor();await d.locator('[data-act=history-type-toggle]').click();assert.equal(await d.locator('[data-history-type=titulacao]').count(),0);assert.equal(await d.locator('[data-hist-retire]').count(),0);assert.equal(await d.locator('[data-tit-open]').count(),0);await c.close();console.log('PASS member: no restricted titulation or deletion');}else{
  await d.locator('.vf-history-entry').nth(4).waitFor();
  assert.equal(await d.locator('.vf-history-evaluator').count(),4);
  assert.deepEqual((await d.locator('.vf-history-evaluator').allTextContents()).map(x=>x.trim()),['Avaliador: Érica','Avaliador: Lídia','Avaliador: Wanderley','Avaliador: Geise']);

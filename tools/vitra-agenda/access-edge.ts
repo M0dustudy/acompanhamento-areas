@@ -26,7 +26,7 @@ const moduleCatalog = [
   ["agenda","Calendário de poda"],["performance","Índices de desempenho"],["reports","Relatórios"]
 ].map(([key,label])=>({key,label}));
 const reportActions = new Set(["reports_write","reports_export","reports_restore","reports_titulation"]);
-const userField = "id, username, display_name, role, enabled, module_access, action_access, last_login_at, created_at";
+const userField = "id, username, display_name, role, enabled, module_access, action_access, report_access, last_login_at, created_at";
 const CORS = {
   "Access-Control-Allow-Origin": ORIGIN,
   "Access-Control-Allow-Headers": "content-type, apikey, authorization",
@@ -89,7 +89,7 @@ async function createAccount(username, displayName, password, role = "member") {
     throw new Error("Não foi possível criar a credencial no serviço de autenticação.");
   const id = created.data.user.id;
   const saved = await db.from(USER).insert({
-    id, username, display_name:displayName.trim(), auth_email:email, role, enabled:true
+    id, username, display_name:displayName.trim(), auth_email:email, role, enabled:true, ...(role==="member"?{module_access:Object.fromEntries(moduleCatalog.map(m=>[m.key,false]))}:{})
   }).select(userField).single();
   if (saved.error) {
     await db.auth.admin.deleteUser(id);
@@ -175,14 +175,30 @@ async function handle(req, payload) {
   if (!caller) return fail("Sessão inválida ou acesso bloqueado.", 401);
   if (action === "me") return respond({ok:true,profile:caller});
   if (action === "reports_permission") {
-    const operation=payload.operation;
+    const operation=payload.operation,type=payload.report_type;
+    const owner=caller.role==="master"&&caller.username==="carlos.chagas";
+    const ops=new Set(["view","create","edit","download","share"]);
+    if(operation==="reports_restore")return owner?respond({ok:true,profile:caller}):fail("Backup e restauração são exclusivos do titular.",403);
+    if(type!=null){
+      if(typeof type!=="string"||!/^[a-z][a-z0-9_-]{0,63}$/.test(type)||type.startsWith('retired_')||!ops.has(operation))return fail("Operação de relatórios inválida.",400);
+      const result=await db.rpc("vitra_report_type_rule",{p_actor:caller.id,p_type:type});
+      if(result.error)throw Error("Permissão de relatório indisponível.");
+      const rule=result.data||{};let allowed=rule.view===true&&(operation==="edit"?rule.edit==="all":rule[operation]===true);
+      if(operation==="edit"){
+        if(!validId(payload.report_id))return fail("Identificação da avaliação inválida.",400);
+        const record=await db.from("vitra_reports").select("type,created_by").eq("id",payload.report_id).maybeSingle();
+        if(record.error)throw Error("Histórico indisponível.");
+        // No ownership identifiers are returned to the requester.
+        allowed=rule.view===true&&record.data?.type===type&&(rule.edit==="all"||(rule.edit==="own"&&record.data.created_by===caller.id));
+      }
+      return allowed?respond({ok:true,profile:caller}):fail("Sem autorização para esta operação de relatórios.",403);
+    }
+    // Legacy client requests retain the original API contract. Type checks in the
+    // reports API and transactional save always enforce the granular matrix.
     if(operation!=="view"&&!reportActions.has(operation))return fail("Operação de relatórios inválida.",400);
-    // Backup/restauração são exclusivos do titular, inclusive para cliente antigo.
-    if(operation==="reports_restore"&&!(caller.role==="master"&&caller.username==="carlos.chagas"))
-      return fail("Backup e restauração são exclusivos do titular.",403);
-    if(!(caller.role==="master"&&caller.username==="carlos.chagas")&&(caller.role!=="member"||caller.module_access?.reports!==true||
-       (operation!=="view"&&caller.action_access?.[operation]!==true)))
-      return fail("Sem autorização para esta operação de relatórios.",403);
+    const permitted=await db.rpc("vitra_report_permitted",{p_actor:caller.id,p_operation:operation==="reports_write"?"write":operation==="reports_titulation"?"titulation_raw":"view"});
+    if(permitted.error)throw Error("Permissão de relatório indisponível.");
+    if(permitted.data!==true||operation==="reports_export"&&!owner&&caller.action_access?.reports_export!==true)return fail("Sem autorização para esta operação de relatórios.",403);
     return respond({ok:true,profile:caller});
   }
   if (action === "logout") {
@@ -285,6 +301,17 @@ async function handle(req, payload) {
     }).eq("id",target.id);
     if (error) return fail(error.code==="23505" ? "Nome de usuário já utilizado." : "Não foi possível salvar a alteração.");
     await logEvent({id:target.id,username}, "update_user",caller.id);
+    return respond({ok:true});
+  }
+  if (action === "permissions_v2") {
+    const expected=payload.expected,modules=payload.modules,actions=payload.actions,reports=payload.reports;
+    const objects=[expected,modules,actions,reports];
+    if(objects.some(v=>!v||typeof v!=="object"||Array.isArray(v))||JSON.stringify(objects).length>16000)return fail("Permissões inválidas.");
+    const update=await db.rpc("vitra_set_access_matrix",{p_actor:caller.id,p_target:target.id,p_expected:expected,p_modules:modules,p_actions:actions,p_reports:reports});
+    if(update.error)throw Error("Não foi possível salvar as permissões.");
+    if(update.data?.status==="conflict")return fail("Permissões alteradas em outra sessão. Reabra a tela antes de salvar.",409);
+    if(update.data?.status!=="ok")return fail("Permissões inválidas ou não autorizadas.",update.data?.status==="forbidden"?403:400);
+    await logEvent(target,"module_permissions",caller.id);
     return respond({ok:true});
   }
   if (action === "modules") {

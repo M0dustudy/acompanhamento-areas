@@ -117,7 +117,7 @@ function canChange(code){
  const state=groupOf(code),moduleKey={acomp:"field",colh:"harvest",pausa:"paused"}[state];
  return Boolean(/^\d{3}[AB]$/.test(code)&&A[code]&&moduleKey&&
   !(typeof vitraArchive==="function"&&vitraArchive(code))&&
-  (role==="master"||window.VITRA_MODULE_ALLOWED?.(moduleKey)===true));
+  (role==="master"||window.VITRA_MODULE_ALLOWED?.(moduleKey)===true&&window.VITRA_ACTION_ALLOWED?.("area_status",moduleKey)===true));
 }
 function syncAreaButtons(){
  const allowed=role!=="master"&&canChange();
