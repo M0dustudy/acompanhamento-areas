@@ -3406,3 +3406,41 @@ html.va-no-reception .reception-column{display:none!important}
 #panel .vf-pilot-unlinked article:first-child{margin-top:7px}
 #panel .vf-pilot-unlinked article strong{font-size:12px;color:#536244}
 #panel .vf-pilot-unlinked article span,#panel .vf-pilot-unlinked article small{font-size:10px;color:#77684a}
+
+/* 31/12 — refinamento visual restrito ao acompanhamento de teste. */
+#panel:has(>.vf-pilot-banner) .premium-area-card{
+ --pilot-ink:#243a32;--pilot-muted:#5d6f64;--pilot-border:#dfe6df;
+ border-color:var(--pilot-border)!important;box-shadow:0 3px 14px #173b2510!important;
+}
+#panel:has(>.vf-pilot-banner) .premium-area-card .area-identity{
+ background:linear-gradient(135deg,#fff,#f4f7f2)!important;border-color:#dce6dc!important;
+ box-shadow:none!important;border-radius:14px!important;
+}
+#panel:has(>.vf-pilot-banner) .area-code{font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+#panel:has(>.vf-pilot-banner) .area-variety{letter-spacing:-.01em}
+#panel:has(>.vf-pilot-banner) .vf-pilot-section-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0 12px;padding:4px;border:1px solid #e1e8e0;border-radius:11px;background:#f5f7f3}
+#panel:has(>.vf-pilot-banner) .vf-pilot-section-link{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;min-height:38px;padding:7px 9px;border:1px solid #e2e8e0;background:#fff;color:#344b40;border-radius:8px;font:inherit;font-size:12px;font-weight:650;cursor:pointer;box-shadow:0 1px 2px #173b2408}
+#panel:has(>.vf-pilot-banner) .vf-pilot-section-link span:last-child{font-size:14px;color:#658071;font-weight:500}
+#panel:has(>.vf-pilot-banner) .vf-pilot-section-link:focus-visible{outline:2px solid #32684d;outline-offset:1px}
+#panel:has(>.vf-pilot-banner) .area-information{gap:12px!important}
+#panel:has(>.vf-pilot-banner) .premium-area-card .area-information>.area-column{background:#fff!important;border-color:#dce6df!important;border-radius:14px!important;box-shadow:0 2px 7px #1d422a08!important;scroll-margin-top:100px!important}
+#panel:has(>.vf-pilot-banner) .premium-area-card .area-column>h3{font-size:13px!important;min-height:34px!important;letter-spacing:.035em!important;box-shadow:none!important}
+#panel:has(>.vf-pilot-banner) .vtp-integrated .vtp{border:0!important;background:transparent!important;box-shadow:none!important;margin:0!important;padding:0!important}
+#panel:has(>.vf-pilot-banner) .vtp .vtp-hero{background:linear-gradient(115deg,#eef4ed,#f7f9f6)!important;color:#243a32!important;border:1px solid #dde8de!important;box-shadow:none!important}
+#panel:has(>.vf-pilot-banner) .vtp .vtp-hero :is(h2,p,b,small,span){color:inherit!important}
+#panel:has(>.vf-pilot-banner) .vtp .vtp-datebar{background:#f7f9f6!important;border-color:#e4eae2!important}
+#panel:has(>.vf-pilot-banner) .vtp .vtp-evolution-metric{padding:12px!important;border:1px solid #e1e8e2!important;border-radius:12px!important;margin:8px 0!important;background:#fff!important}
+#panel:has(>.vf-pilot-banner) .vtp .vtp-evolution-metric:last-of-type{border-bottom:1px solid #e1e8e2!important}
+#panel:has(>.vf-pilot-banner) .vtp .vtp-graph-title{font-weight:700}
+#panel:has(>.vf-pilot-banner) .vtp .vtp-evolution-values strong,#panel:has(>.vf-pilot-banner) .vtp .vtp-overview-value{font-variant-numeric:tabular-nums;letter-spacing:-.015em}
+#panel:has(>.vf-pilot-banner) .vf-pilot-meta{border-color:#e0e7e0;background:#fafbf9}
+#panel:has(>.vf-pilot-banner) .reception-column .empty-reception{background:#f8faf7;border-color:#e3e9e1;color:#55685d}
+@media(min-width:1051px){
+ #panel:has(>.vf-pilot-banner) .vf-pilot-section-nav{max-width:520px;gap:8px}
+ #panel:has(>.vf-pilot-banner) .vf-pilot-section-link{min-height:36px;padding:6px 12px}
+ #panel:has(>.vf-pilot-banner) .vtp [data-vtp-view-panel="evolution"]:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:start}
+ #panel:has(>.vf-pilot-banner) .vtp [data-vtp-view-panel="evolution"]> :is(.vtp-summary-heading,.vtp-history-intro,.vtp-period,.vtp-method){grid-column:1/-1}
+ #panel:has(>.vf-pilot-banner) .vtp [data-vtp-view-panel="evolution"]>.vtp-evolution-metric{margin:0!important;min-width:0}
+}
+@media(min-width:1500px){#panel:has(>.vf-pilot-banner) .vtp [data-vtp-view-panel="evolution"]:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:370px){#panel:has(>.vf-pilot-banner) .vf-pilot-section-link{padding:6px;font-size:11px}}

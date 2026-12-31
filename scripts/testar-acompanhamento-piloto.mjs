@@ -45,6 +45,47 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new Event("online")));await page.waitForFunction(()=>document.querySelector('.field-column')?.innerText.includes('61%'));assert.equal(await page.locator('.field-column [data-vf-pilot-index]').count(),initialTabs);
   assert((await page.locator('.field-column').innerText()).includes('não necessária')||!(await page.locator('.field-column').innerText()).includes('Pré-limpeza necessária'));
   assert.equal(await page.locator('.tit-column').count(),1);assert.equal(await page.locator('.reception-column').count(),1);assert.equal(await page.locator('.va-area-manage').count(),0);
+  // Teste do gráfico real: sem hover, tap ou rolagem acidental; arraste intencional e teclado.
+  assert.equal(await page.locator('.vf-pilot-section-link').count(),3);
+  const evolution=page.locator('.vtp [data-vtp-view="evolution"]');
+  await evolution.click();
+  const graph=page.locator('.vtp [data-vtp-view-panel="evolution"] svg[data-pilot-chart]').first();
+  await graph.scrollIntoViewIfNeeded();await graph.waitFor();
+  assert(await graph.locator('.vtp-pilot-curve').count()>0,'curves are rendered');
+  assert(await graph.locator('[data-vtp-point]').count()>0,'actual values remain visible');
+  assert.equal(await graph.locator('polyline').count(),0,'no angular old graph');
+  const readout=graph.locator('xpath=following-sibling::*[1]');
+  assert((await readout.innerText()).includes('Consulta interativa'));
+  const box=await graph.boundingBox();
+  const x=box.x+box.width*.35,y=box.y+box.height*.45,xx=box.x+box.width*.68;
+  await page.mouse.move(x,y);await page.mouse.move(xx,y,{steps:5});assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'hover cannot select');
+  await page.mouse.click(x,y);assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'accidental click cannot select');
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+24,{steps:4});await page.mouse.up();assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'vertical gesture cannot select');
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(xx,y,{steps:6});await page.mouse.up();assert(await graph.locator('[data-vtp-point][aria-pressed=true]').count()>0,'drag selects nearest real observation');
+  const exact=await graph.locator('[data-vtp-point][aria-pressed=true]').evaluateAll(ps=>ps.map(p=>p.dataset.vtpPoint));
+  assert.deepEqual(await readout.locator('[data-vtp-selection-label]').evaluateAll(ps=>ps.map(p=>p.dataset.vtpSelectionLabel)),exact,'selection preserves source values');
+  await page.mouse.move(x,y);assert.deepEqual(await graph.locator('[data-vtp-point][aria-pressed=true]').evaluateAll(ps=>ps.map(p=>p.dataset.vtpPoint)),exact,'hover does not change selection');
+  const point=graph.locator('[data-vtp-point]').first();await point.focus();await page.keyboard.press('Escape');assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0);
+  await page.keyboard.press('Enter');assert(await graph.locator('[data-vtp-point][aria-pressed=true]').count()>0,'keyboard works');
+  await page.keyboard.press('Escape');
+  // Touch: pointer stream matching phone gesture; native CDP on Chromium for actual scrolling.
+  if(w<900){
+   if(engine==='chromium'){
+    const cdp=await c.newCDPSession(page);await graph.scrollIntoViewIfNeeded();const bb=await graph.boundingBox();const tx=bb.x+bb.width*.35,ty=bb.y+bb.height*.4;
+    const t=async(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y,id:1}]});
+    await t('touchStart',tx,ty);await t('touchMove',tx,ty-25);await t('touchMove',tx,ty-50);await t('touchEnd',tx,ty-50);assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'touch vertical scroll cannot select');
+    await graph.scrollIntoViewIfNeeded();const b=await graph.boundingBox(),sx=b.x+b.width*.3,sy=b.y+b.height*.4;
+    await t('touchStart',sx,sy);await t('touchMove',sx+18,sy);await t('touchMove',b.x+b.width*.72,sy);await t('touchEnd',sx,sy);assert(await graph.locator('[data-vtp-point][aria-pressed=true]').count()>0,'native horizontal touch selects');
+    await cdp.detach();
+   }else{
+    await graph.evaluate(svg=>{const b=svg.getBoundingClientRect(),x=b.x+b.width*.3,y=b.y+b.height*.4;for(const [type,dx,dy] of [['pointerdown',0,0],['pointermove',0,30],['pointerup',0,30]])svg.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'touch',pointerId:7,isPrimary:true,button:0,buttons:1,clientX:x+dx,clientY:y+dy}));});
+    assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'WebKit vertical pointer stream');
+    await graph.evaluate(svg=>{const b=svg.getBoundingClientRect(),x=b.x+b.width*.3,y=b.y+b.height*.4;for(const [type,dx,dy] of [['pointerdown',0,0],['pointermove',20,0],['pointermove',55,0],['pointerup',55,0]])svg.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'touch',pointerId:8,isPrimary:true,button:0,buttons:1,clientX:x+dx,clientY:y+dy}));});
+    assert(await graph.locator('[data-vtp-point][aria-pressed=true]').count()>0,'WebKit horizontal pointer stream');
+   }
+  }
+  await page.locator('.vtp [data-vtp-view="overview"]').click();
+  const fieldLink=page.locator('.vf-pilot-section-link[data-section="field-column"]');await fieldLink.click();
   const before=photoCalls;await page.waitForTimeout(200);assert.equal(before,photoCalls);
   await page.locator('.vf-pilot-photos summary').click();await page.locator('.vf-pilot-photos .vf-pilot-group-head').first().waitFor();assert.equal(await page.locator('.vf-pilot-photos .vf-pilot-group-head').count(),2);await page.locator('.vf-pilot-photo').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>{const im=document.querySelector('.vf-pilot-photo[data-ready=true] img');return !!im&&im.naturalWidth>0},{},{timeout:20000}).catch(async e=>{console.log('thumbnail debug',engine,w,photoCalls,proxyCalls,await page.locator('.vf-pilot-photo').evaluateAll(bs=>bs.map(b=>({text:b.textContent,ready:b.dataset.ready,queued:b.dataset.queued,state:b.dataset.photoState,loaded:b.querySelector('img')?.naturalWidth,rect:{w:b.clientWidth,h:b.clientHeight}}))));throw e});if(w===844)assert(proxyCalls>0,'proxy fallback');await page.locator('.vf-pilot-photo').first().click();await page.waitForFunction(()=>{const im=document.querySelector('.vf-pilot-zoom img');return !!im&&im.naturalWidth>0});assert.equal(await page.locator('[data-photo-counter]').textContent(),'1 de 2');assert(await page.locator('[data-photo-prev]').isDisabled());await page.locator('[data-photo-next]').click();await page.waitForFunction(()=>document.querySelector('[data-photo-counter]')?.textContent==='2 de 2'&&document.querySelector('.vf-pilot-zoom img')?.naturalWidth>0);assert(await page.locator('[data-photo-next]').isDisabled());assert(await page.evaluate(()=>{const d=document.querySelector('.vf-pilot-zoom').getBoundingClientRect();return d.left>=0&&d.right<=innerWidth+1&&d.top>=0&&d.bottom<=innerHeight+1}),'viewer must fit viewport');await page.locator('[data-photo-close]').click();
   await page.locator('[data-preview-area="209A"]').click();await page.locator('.vf-pilot-meta').waitFor();
@@ -53,7 +94,7 @@ try{
   assert.equal(await page.evaluate(()=>JSON.stringify(A)),original,'official catalogue changed in pilot');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal page overflow '+w);
   await page.locator('[data-vf-pilot-exit]').click();assert.equal(await page.locator('.vf-pilot-banner').count(),0);
-  await page.locator('[data-section="acomp"]').click();await page.locator('[data-preview-area="209A"]').click();assert.equal(await page.locator('.vf-pilot-meta').count(),0);assert.equal(await page.locator('.va-area-manage').count(),1);
+  await page.locator('[data-section="acomp"]').click();await page.locator('[data-preview-area="209A"]').click();assert.equal(await page.locator('.vf-pilot-meta').count(),0);assert.equal(await page.locator('.va-area-manage').count(),1);assert.equal(await page.locator('svg[data-pilot-chart],.vf-pilot-section-nav').count(),0,'official is unchanged');
   await c.close();console.log('PASS',w,h);
  }
  // Cold offline boot after online sync, without downloading unvisited originals.
@@ -68,7 +109,7 @@ try{
   await page.locator('[data-photo-close]').click();const requests=photoCalls;await page.close();await c.setOffline(true);
   const reopened=await c.newPage();reopened.on("pageerror",e=>errors.push(e.message));await reopened.goto(origin);await reopened.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));
   await reopened.locator('.va-account-toggle').click();await reopened.locator('#va-field-pilot').click();await reopened.locator('[data-preview-area="111A"]').click();await reopened.locator('.vf-pilot-meta').waitFor();
-  assert((await reopened.locator('.vf-pilot-connection').innerText()).includes('offline'));assert((await reopened.locator('.field-column').innerText()).includes('60%'));
+  assert((await reopened.locator('.vf-pilot-connection').innerText()).includes('offline'));assert((await reopened.locator('.field-column').innerText()).includes('60%'));await reopened.locator('.vtp [data-vtp-view="evolution"]').click();assert(await reopened.locator('.vtp [data-vtp-view-panel="evolution"] .vtp-pilot-curve').count()>0,'curves offline');
   await reopened.locator('.vf-pilot-photos summary').click();await reopened.locator('.vf-pilot-photo').first().scrollIntoViewIfNeeded();await reopened.waitForFunction(()=>document.querySelector('.vf-pilot-photo[data-ready=true] img')?.naturalWidth>0);
   await reopened.locator('.vf-pilot-photo').first().click();await reopened.waitForFunction(()=>document.querySelector('.vf-pilot-zoom img')?.naturalWidth>0);await reopened.locator('[data-photo-next]').click();await reopened.waitForFunction(()=>document.querySelector('.vf-pilot-view-body')?.innerText.includes('ainda não aberta'));assert.equal(photoCalls,requests,'offline attempted photo requests');await reopened.locator('[data-photo-close]').click();
   await c.close();console.log('PASS cold offline boot, encrypted snapshot, cached photo, unavailable unvisited original');

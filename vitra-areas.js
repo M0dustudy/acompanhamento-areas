@@ -243,6 +243,23 @@ function readings(d){
  const groups=groupsOf(d.rows);
  return '<div class="vtp-summary-heading"><h3>Medições por intervalo</h3></div><div class="vtp-color-tabs" role="group" aria-label="Coloração">'+groups.map((g,i)=>'<button type="button" data-vtp-color="'+i+'" aria-pressed="'+(i===0)+'" class="vtp-color-tab vtp-'+tone(g.k)+'"><i class="vtp-color"></i>'+e(g.k)+'</button>').join("")+'</div>'+groups.map((g,i)=>'<div class="vtp-group vtp-'+tone(g.k)+'" data-vtp-color-panel="'+i+'"'+(i?" hidden":"")+'>'+(d.produtoresPorCondicao?.[g.k]?'<p>'+e(d.produtoresPorCondicao[g.k])+'</p>':"")+'<div class="vtp-extrema">'+[["Brix mín.",g.s[0].min],["Brix máx.",g.s[0].max],["Amplitude",g.s[0].range]].map(([k,v])=>'<div><span>'+k+'</span><strong>'+fmt(v)+'</strong></div>').join("")+'</div><table class="vtp-table"><thead><tr><th scope="col">Rua</th><th scope="col">Brix</th><th scope="col">Acidez</th><th scope="col">Ratio</th></tr></thead><tbody>'+tableRows(d,g)+'</tbody></table></div>').join("");
 }
+// Curvas exclusivas do piloto: tangentes monotônicas, sem ultrapassar as leituras.
+function pilotCurve(seg){
+ if(!seg.length)return "";
+ const d=seg.slice(1).map((p,i)=>(p[1]-seg[i][1])/(p[0]-seg[i][0]));
+ const m=seg.map((_,i)=>{if(i===0)return d[0]||0;if(i===seg.length-1)return d[i-1]||0;const a=d[i-1],b=d[i];return a*b>0?2*a*b/(a+b):0;});
+ let path="M "+seg[0].join(" ");
+ for(let i=0;i<seg.length-1;i++){
+  const [x0,y0]=seg[i],[x1,y1]=seg[i+1],dx=(x1-x0)/3,clamp=y=>Math.min(Math.max(y,Math.min(y0,y1)),Math.max(y0,y1));
+  path+=" C "+[x0+dx,clamp(y0+m[i]*dx),x1-dx,clamp(y1-m[i+1]*dx),x1,y1].join(" ");
+ }
+ return path;
+}
+const pilotGraph=()=>window.VITRA_FIELD_PILOT_ACTIVE?.()===true;
+function graphStroke(seg,color,width){
+ const attr=' stroke="'+color+'" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round" fill="none"';
+ return pilotGraph()?'<path class="vtp-pilot-curve" pathLength="1" d="'+pilotCurve(seg)+'"'+attr+'/>':'<polyline points="'+seg.map(x=>x.join(",")).join(" ")+'"'+attr+'/>';
+}
 function plot(points,series,metric,xLabels,kind){
  const m=metrics[metric],all=series.flatMap(s=>s.v).filter(Number.isFinite);
  if(!all.length)return '<p>Sem valores suficientes para este gráfico.</p>';
@@ -255,10 +272,10 @@ function plot(points,series,metric,xLabels,kind){
  let svg=ticks.map(v=>'<line x1="42" x2="326" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#dce6df" stroke-dasharray="3 4"/><text x="35" y="'+(Y(v)+3)+'" text-anchor="end" font-size="10" fill="#53675d">'+fmt(v,metric===1?Math.max(2,-Math.floor(Math.log10(step))):step<1?1:0)+'</text>').join("");
  svg+=indexes.map(i=>'<text x="'+X(i)+'" y="164" text-anchor="middle" font-size="10" fill="#53675d">'+e(xLabels[i])+'</text>').join("");
  for(const s of series){const c=palette(s.k);let segments=[],seg=[];s.v.forEach((v,i)=>{if(Number.isFinite(v))seg.push([X(i),Y(v)]);else if(seg.length){segments.push(seg);seg=[]}});if(seg.length)segments.push(seg);
- svg+=segments.map(seg=>'<polyline points="'+seg.map(x=>x.join(",")).join(" ")+'" stroke="'+c+'" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>').join("");
+ svg+=segments.map(seg=>graphStroke(seg,c,2.8)).join("");
  svg+=s.v.map((v,i)=>Number.isFinite(v)?'<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.7" fill="'+c+'" stroke="white" stroke-width="1.2" tabindex="0" role="button" aria-pressed="false" data-vtp-point="'+e(s.k+' · '+(kind==="data"?dateLabel(points[i]):"Rua / intervalo "+points[i])+' · '+m[0]+': '+fmt(v,m[3])+(m[1]?" "+m[1]:""))+'" aria-label="'+e(s.k+' · '+(kind==="data"?dateLabel(points[i]):"Rua / intervalo "+points[i])+' · '+m[0]+': '+fmt(v,m[3])+(m[1]?" "+m[1]:""))+'"></circle>':"").join("");
  }
- return '<svg class="vtp-real-chart" viewBox="0 0 348 177" role="group" aria-label="'+e(m[0]+" por "+kind)+'">'+svg+'</svg><div class="vtp-chart-key">'+series.map(s=>'<span><i style="background:'+palette(s.k)+'"></i>' +e(s.k)+'</span>').join("")+'</div><span class="vtp-graph-hint">Deslize o dedo ou passe o mouse pelo gráfico.</span>';
+ return '<svg class="vtp-real-chart" viewBox="0 0 348 177" role="group" aria-label="'+e(m[0]+" por "+kind)+'">'+svg+'</svg><div class="vtp-chart-key">'+series.map(s=>'<span><i style="background:'+palette(s.k)+'"></i>' +e(s.k)+'</span>').join("")+'</div><span class="vtp-graph-hint">'+(pilotGraph()?'Arraste na horizontal para consultar os valores.':'Deslize o dedo ou passe o mouse pelo gráfico.')+'</span>';
 }
 function profile(d){
  const groups=groupsOf(d.rows);
@@ -307,7 +324,7 @@ function field(d){
  const lo=Math.floor(Math.min(st.min,ref??st.min)*2)/2,hi=Math.max(lo+1,Math.ceil(Math.max(st.max,ref??st.max)*2)/2),X=i=>37+(rows.length===1?150:306*i/(rows.length-1)),Y=v=>181-(v-lo)/(hi-lo)*145;
  let chart=Array.from({length:5},(_,i)=>lo+(hi-lo)*i/4).map(v=>'<line x1="37" x2="343" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#e0e9e1"/><text x="30" y="'+(Y(v)+3)+'" text-anchor="end" font-size="10" fill="#52695d">'+fmt(v,1)+'</text>').join("");
  if(ref!==null)chart+='<line x1="37" x2="343" y1="'+Y(ref)+'" y2="'+Y(ref)+'" stroke="#287451" stroke-dasharray="5 4" stroke-width="1.5"/>';
- chart+='<polyline points="'+rows.map((x,i)=>X(i)+","+Y(x.v)).join(" ")+'" fill="none" stroke="#aebeb2" stroke-width="1.4"/>'+rows.map((x,i)=>'<circle cx="'+X(i)+'" cy="'+Y(x.v)+'" r="'+(x.v===st.min||x.v===st.max?4:3)+'" fill="'+(ref!==null&&x.v>=ref?"#287451":col(x.r[1]))+'" stroke="white" stroke-width=".6" tabindex="0" role="button" aria-pressed="false" data-vtp-point="'+e("Rua "+x.r[0]+(x.r[1]?" · "+x.r[1]:"")+" · Brix: "+fmt(x.v)+" °Bx")+'" aria-label="'+e("Rua "+x.r[0]+(x.r[1]?" · "+x.r[1]:"")+" · Brix: "+fmt(x.v)+" °Bx")+'"></circle>'+((i===0||i===rows.length-1||i%Math.max(1,Math.ceil(rows.length/6))===0)?'<text x="'+X(i)+'" y="199" text-anchor="middle" font-size="10" fill="#52695d">'+e(x.r[0])+'</text>':"")).join("");
+ chart+=(pilotGraph()?graphStroke(rows.map((x,i)=>[X(i),Y(x.v)]),"#728e80",2.2):'<polyline points="'+rows.map((x,i)=>X(i)+","+Y(x.v)).join(" ")+'" fill="none" stroke="#aebeb2" stroke-width="1.4"/>')+rows.map((x,i)=>'<circle cx="'+X(i)+'" cy="'+Y(x.v)+'" r="'+(x.v===st.min||x.v===st.max?4:3)+'" fill="'+(ref!==null&&x.v>=ref?"#287451":col(x.r[1]))+'" stroke="white" stroke-width=".6" tabindex="0" role="button" aria-pressed="false" data-vtp-point="'+e("Rua "+x.r[0]+(x.r[1]?" · "+x.r[1]:"")+" · Brix: "+fmt(x.v)+" °Bx")+'" aria-label="'+e("Rua "+x.r[0]+(x.r[1]?" · "+x.r[1]:"")+" · Brix: "+fmt(x.v)+" °Bx")+'"></circle>'+((i===0||i===rows.length-1||i%Math.max(1,Math.ceil(rows.length/6))===0)?'<text x="'+X(i)+'" y="199" text-anchor="middle" font-size="10" fill="#52695d">'+e(x.r[0])+'</text>':"")).join("");
  const compare=cover.size>1?'<section class="vtp-surface"><div class="vtp-kicker">Avaliação específica de cobertura</div><h3>Comparação por cobertura</h3><div class="vtp-compare">'+[...cover].map(([k,a])=>{const s=stats(a.map(x=>x.v));return '<div style="border-top:3px solid '+col(k)+'"><b>'+e(k)+' · '+a.length+' ruas</b><strong>'+fmt(s.mean)+' °Bx</strong>Amplitude: <b>'+fmt(s.range)+'</b> °Bx<br>Mín. '+fmt(s.min)+' · Máx. '+fmt(s.max)+(ref!==null?'<br>'+a.filter(x=>x.v>=ref).length+'/'+a.length+' atingiram '+ref+' °Bx':"")+'</div>'}).join("")+'</div><p>Comparação descritiva; não comprova efeito isolado da cobertura.</p></section>':"";
  const refs=rows.map(x=>({x,r:refFor(d,x.r)})).filter(x=>x.r);
  const derived=refs.length?'<details><summary>Acidez de referência e ratio estimado por rua</summary><p>Acidez: média das duas medições de referência do intervalo original. Ratio estimado = Brix de campo ÷ acidez de referência. Não são medições individuais laboratoriais.</p><table class="vtp-table"><thead><tr><th>Rua</th><th>Brix</th><th>Acidez ref.</th><th>Ratio est.</th></tr></thead><tbody>'+refs.map(({x,r})=>'<tr data-vtp-ref="'+x.i+'"><td>'+e(x.r[0])+'<small>'+e(r.label)+'</small></td><td>'+e(raw(x.r[2]))+'</td><td>'+fmt(r.acid,3)+'</td><td>'+fmt(r.ratio)+'</td></tr>').join("")+'</tbody></table></details>':"";
@@ -429,10 +446,73 @@ install();
   #panel .vtp [data-vtp-view-panel="evolution"]>.vtp-summary-heading,#panel .vtp [data-vtp-view-panel="evolution"]>.vtp-history-intro,#panel .vtp [data-vtp-view-panel="evolution"]>.vtp-period,#panel .vtp [data-vtp-view-panel="evolution"]>.vtp-method{grid-column:1/-1}
  }
  .vtp .vtp-graph-hint{display:block;margin:4px 0 8px;text-align:center;font-size:10px;color:#52695e;line-height:1.3}
+ #panel:has(>.vf-pilot-banner) .vtp svg[data-pilot-chart]{cursor:grab;background:linear-gradient(180deg,#fcfdfb,#f6faf7);border-color:#e0e8e2;touch-action:pan-y pinch-zoom;max-height:none!important;width:100%;height:auto;padding:4px;box-sizing:border-box}
+ #panel:has(>.vf-pilot-banner) .vtp svg[data-pilot-chart] [data-vtp-point]{cursor:grab}
+ #panel:has(>.vf-pilot-banner) .vtp svg.vtp-pilot-dragging,#panel:has(>.vf-pilot-banner) .vtp svg.vtp-pilot-dragging [data-vtp-point]{cursor:grabbing}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout{background:#f6f8f5;border-color:#e0e7e0;min-height:calc(39px + var(--vtp-max-series,1)*23px);margin:7px 0 9px;padding:9px 11px}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-gesture-copy{font-size:11px;color:#52695e;line-height:1.45}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-graph-hint[hidden]{display:none!important}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw .vtp-pilot-curve{animation:vtp-pilot-trace .85s cubic-bezier(.2,.65,.35,1) both}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw [data-vtp-point]{animation:vtp-pilot-dot .3s .48s ease both}
+ @keyframes vtp-pilot-trace{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
+ @keyframes vtp-pilot-dot{from{opacity:0}to{opacity:1}}
+ @media(prefers-reduced-motion:reduce){#panel .vtp .vtp-pilot-draw *{animation:none!important}}
+ @media(min-width:1051px){#panel:has(>.vf-pilot-banner) .vtp svg[data-pilot-chart]{max-height:310px!important}}
+ 
  `;
  document.head.appendChild(style);
  const ns="http://www.w3.org/2000/svg";
- let gesture=null,touchGesture=null,suppressClick=null;
+ let gesture=null,touchGesture=null,suppressClick=null,pilotGesture=null,pilotObserver=null;
+ const isPilot=svg=>!!svg?.closest("#panel")&&window.VITRA_FIELD_PILOT_ACTIVE?.()===true&&!!document.querySelector("#panel>.vf-pilot-banner");
+ function placeholder(box){
+  const title=document.createElement("span");title.className="vtp-point-selection-title";
+  title.textContent="Consulta interativa";
+  const hint=document.createElement("span");hint.className="vtp-pilot-gesture-copy";hint.textContent="Arraste para percorrer as leituras. O gráfico não reage à rolagem.";
+  box.replaceChildren(title,hint);box.hidden=false;delete box.dataset.x;
+ }
+ function initPilotChart(svg){
+  if(svg.dataset.pilotChart)return;
+  svg.dataset.pilotChart="1";svg.setAttribute("aria-description","Arraste horizontalmente para consultar. Use as setas e Enter pelo teclado.");
+  const counts=new Map();points(svg).forEach(p=>{const x=p.getAttribute("cx");counts.set(x,(counts.get(x)||0)+1);});
+  const box=document.createElement("div");box.className="vtp-point-selection vtp-pilot-readout";box.setAttribute("role","status");box.setAttribute("aria-live","polite");
+  box.style.setProperty("--vtp-max-series",String(Math.max(1,...counts.values())));placeholder(box);svg.after(box);
+  if(svg.classList.contains("vtp-real-chart")){const hint=svg.parentElement.querySelector(".vtp-graph-hint");if(hint)hint.hidden=true;}
+  if(pilotObserver)pilotObserver.observe(svg);
+ }
+ window.VITRA_FIELD_PILOT_REFINE_CHARTS=()=>{
+  pilotObserver?.disconnect();pilotObserver=null;pilotGesture=null;
+  if(!window.VITRA_FIELD_PILOT_ACTIVE?.())return;
+  if("IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+   pilotObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){const svg=entry.target;svg.classList.add("vtp-pilot-draw");pilotObserver?.unobserve(svg);}}},{threshold:.18});
+  }
+  document.querySelectorAll("#panel "+selector.split(",").join(",#panel ")).forEach(initPilotChart);
+ };
+ // Selection requires deliberate horizontal movement, never hover, tap or vertical scrolling.
+ document.addEventListener("pointerdown",ev=>{
+  const svg=chart(ev.target);if(!isPilot(svg))return;
+  if(!ev.isPrimary||ev.button!==0){pilotGesture=null;return;}
+  pilotGesture={id:ev.pointerId,svg,x:ev.clientX,y:ev.clientY,drag:false,vertical:false};
+  if(ev.pointerType==="mouse")ev.preventDefault();
+ });
+ document.addEventListener("pointermove",ev=>{
+  const g=pilotGesture;if(!g||g.id!==ev.pointerId)return;
+  if(!isPilot(g.svg)||!g.svg.isConnected||(ev.pointerType==="mouse"&&!(ev.buttons&1))){pilotGesture=null;return;}
+  const dx=Math.abs(ev.clientX-g.x),dy=Math.abs(ev.clientY-g.y);
+  if(!g.drag&&!g.vertical){
+   if(dy>=9&&dy>=dx)g.vertical=true;
+   else if(dx>=10&&dx>dy*1.35){g.drag=true;try{g.svg.setPointerCapture(ev.pointerId)}catch{}g.svg.classList.add("vtp-pilot-dragging");}
+  }
+  if(g.drag){if(ev.cancelable)ev.preventDefault();select(g.svg,ev);}
+ },{passive:false});
+ function endPilot(ev){
+  const g=pilotGesture;if(!g||g.id!==ev.pointerId)return;
+  pilotGesture=null;g.svg.classList.remove("vtp-pilot-dragging");
+  if(g.drag&&ev.type==="pointerup"&&isPilot(g.svg))select(g.svg,ev);
+  try{if(g.svg.hasPointerCapture(ev.pointerId))g.svg.releasePointerCapture(ev.pointerId)}catch{}
+ }
+ for(const event of ["pointerup","pointercancel","lostpointercapture"])document.addEventListener(event,endPilot);
+ window.addEventListener("blur",()=>{pilotGesture?.svg.classList.remove("vtp-pilot-dragging");pilotGesture=null;});
+ 
  function show(svg,point){
   const all=points(svg),x=point.getAttribute("cx"),group=all.filter(p=>p.getAttribute("cx")===x);
   if(!group.length)return;
@@ -466,7 +546,7 @@ install();
   points(svg).forEach(p=>p.setAttribute("aria-pressed","false"));
   svg.querySelector(".vtp-crosshair")?.setAttribute("visibility","hidden");
   const box=svg.nextElementSibling;
-  if(box?.classList.contains("vtp-point-selection")){box.hidden=true;delete box.dataset.x}
+  if(box?.classList.contains("vtp-point-selection")){if(isPilot(svg))placeholder(box);else{box.hidden=true;delete box.dataset.x}}
  }
  function nearest(svg,ev){
   const matrix=svg.getScreenCTM();if(!matrix)return null;
@@ -479,12 +559,12 @@ install();
  document.addEventListener("pointerdown",ev=>{
   if(ev.pointerType==="touch"||!ev.isPrimary||ev.button!==0)return;
   suppressClick=null;
-  const svg=chart(ev.target);if(!svg)return;
+  const svg=chart(ev.target);if(!svg||isPilot(svg))return;
   gesture={id:ev.pointerId,svg,x:ev.clientX,y:ev.clientY,drag:false};
   if(ev.pointerType==="mouse")select(svg,ev);
  });
  document.addEventListener("pointermove",ev=>{
-  if(ev.pointerType==="touch")return;
+  if(ev.pointerType==="touch"||isPilot(chart(ev.target))||isPilot(gesture?.svg))return;
   if(ev.pointerType==="mouse"){
    const g=gesture?.id===ev.pointerId?gesture:null;
    if(g&&Math.abs(ev.clientX-g.x)>=6)g.drag=true;
@@ -506,7 +586,7 @@ install();
  document.addEventListener("pointercancel",ev=>{if(gesture?.id===ev.pointerId)gesture=null});
  document.addEventListener("touchstart",ev=>{
   touchGesture=null;suppressClick=null;
-  const svg=chart(ev.target);if(!svg||ev.touches.length!==1)return;
+  const svg=chart(ev.target);if(!svg||isPilot(svg)||ev.touches.length!==1)return;
   const t=ev.changedTouches[0];touchGesture={id:t.identifier,svg,x:t.clientX,y:t.clientY,drag:false,vertical:false};
  },{passive:true});
  document.addEventListener("touchmove",ev=>{
@@ -522,8 +602,8 @@ install();
   if(g.drag||(!g.vertical&&Math.hypot(t.clientX-g.x,t.clientY-g.y)<12)){select(g.svg,t);suppressClick=g.svg;if(ev.cancelable)ev.preventDefault();}
  },{passive:false});
  document.addEventListener("touchcancel",()=>{touchGesture=null},{passive:true});
- document.addEventListener("click",ev=>{const svg=chart(ev.target);if(!svg)return;if(suppressClick===svg){suppressClick=null;return}select(svg,ev)});
- document.addEventListener("focusin",ev=>{const svg=chart(ev.target);if(!gesture?.drag&&svg&&ev.target.hasAttribute("data-vtp-point"))show(svg,ev.target)});
+ document.addEventListener("click",ev=>{const svg=chart(ev.target);if(!svg||isPilot(svg))return;if(suppressClick===svg){suppressClick=null;return}select(svg,ev)});
+ document.addEventListener("focusin",ev=>{const svg=chart(ev.target);if(!gesture?.drag&&svg&&!isPilot(svg)&&ev.target.hasAttribute("data-vtp-point"))show(svg,ev.target)});
  document.addEventListener("keydown",ev=>{
   const svg=chart(ev.target);if(!svg)return;
   if(ev.key==="Escape"){clear(svg);return}
