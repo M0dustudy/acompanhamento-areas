@@ -375,12 +375,12 @@
   }
   function list(type){return [...items.values()].filter(v=>!retired.has(v.id)&&allowed(v.type)&&(!type||v.type===type)).sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).map(clone)}
   async function retireReport(inputId,type,expectedRevision){
-   if(!active||!canRetire()||!allowed(type))throw Error("Somente o proprietário pode excluir relatórios.");
+   if(!active||!canRetire(type)||!allowed(type))throw Error("Você não tem autorização para excluir este relatório.");
    if(!navigator.onLine)throw Error("Conecte-se à internet para confirmar a exclusão na nuvem.");
    const id=await idFor(account,String(inputId));
    await serial(async()=>{
      await load();
-     if(!active||!canRetire()||!allowed(type))throw Error("Sem autorização.");
+     if(!active||!canRetire(type)||!allowed(type))throw Error("Sem autorização.");
      if(retired.has(id)){await retire([id]);return;}
      const current=items.get(id);
      const currentRevision=current?.localArchive?0:(current?.revision??0);
@@ -1454,6 +1454,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const a=p.action_access||{},view=type!=="titulacao"||a.reports_titulation===true,write=view&&a.reports_write===true;
     return {view,create:write,edit:write?"all":"none",download:view,share:view&&a.reports_export===true};
   }
+  const vfDeleteGrant=(p,type)=>p?.enabled===true&&(vfOwner(p)||vfRule(p,type).view===true&&vfTypeKeys.includes(type)&&p.action_access?.["reports_delete_"+type]===true);
   const vfGrant=p=>p?.enabled===true&&(vfOwner(p)||p.role==="member"&&p.module_access?.reports===true);
   const vfAction=(key,p=me)=>vfGrant(p)&&(vfOwner(p)||(key==="reports_write"?vfTypeKeys.some(t=>{const r=vfRule(p,t);return r.create||r.edit!=="none";}):key==="reports_titulation"?vfRule(p,"titulacao").view:key==="reports_export"?vfTypeKeys.some(t=>vfRule(p,t).share):false));
   const vfLocal=()=>offlineMode||!navigator.onLine;
@@ -1463,6 +1464,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   const vfTypeAllowed=(type,op,record,p=vfProfile())=>{
     if(!vfAllowed())return false;const r=vfRule(p,type);
     if(!r.view)return false;
+    if(op==="delete")return !vfLocal()&&vfDeleteGrant(p,type);
     if(op==="edit")return r.edit==="all"||(r.edit==="own"&&record?.is_mine===true);
     if(op==="any")return r.create||r.edit!=="none";
     if(op==="create")return r.create;
@@ -1766,7 +1768,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     if(vfCloud&&vfCloudAccount===account)return vfCloud;
     vfCloudReset();vfCloudAccount=account;
     vfCloud=window.VitraReportSync.create({account,request:p=>vfCloudRequest(owner,p),localEvaluator:()=>sameAccount(owner,me)?me?.display_name:null,
-      canRetire:()=>sameAccount(owner,me)&&vfOwner(me)&&vfAllowed()&&!offlineMode,
+      canRetire:t=>sameAccount(owner,me)&&vfTypeAllowed(t,"delete"),
       onRetired:async ids=>{
         if(!sameAccount(owner,me))return;
         const dead=new Set(ids),prefix=vfHistoryPrefix(owner);
@@ -1923,7 +1925,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         if(compatible){const delta=b.report.mean-a.report.mean,n=delta.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});comparison='<section class="vf-block vf-history-comparison"><h3>Comparação · '+safe(a.d.variety)+" · "+safe(a.d.area)+'</h3><div class="vf-compare-grid"><div><span>'+safe(a.d.date+" · "+vfHistoryTime(a))+'</span><strong>'+vfPct(a.report.mean)+'</strong></div><div><span>'+safe(b.d.date+" · "+vfHistoryTime(b))+'</span><strong>'+vfPct(b.report.mean)+'</strong></div></div><div class="vf-delta"><span>Variação</span><b>'+(delta>0?"+":"")+n+' p.p.</b></div><p>Amostras distintas; considere as classificações e o volume avaliado.</p></section>';}
         else comparison='<p class="vf-empty">Selecione avaliações do mesmo tipo, área e variedade para comparar.</p>';}
       const editButton=(type,h)=>h?._cloud&&!h._cloud.conflict&&vfTypeAllowed(type,"edit",h._cloud)?'<button type="button" class="vf-secondary" data-hist-edit="'+safe(h.id)+'">Editar</button>':"";
-      const deleteButton=id=>vfOwner(me)&&permitted()?'<button type="button" class="vf-secondary vf-retire-button" data-hist-retire="'+safe(id)+'" aria-label="Excluir esta avaliação" '+(navigator.onLine&&!offlineMode?'':'disabled')+' style="color:#9b3535">Excluir</button>':"";
+      const deleteButton=(id,type,entry)=>vfTypeAllowed(type,"delete")&&permitted()&&(vfOwner(me)||(entry?.revision>0&&!entry?.localArchive))?'<button type="button" class="vf-secondary vf-retire-button" data-hist-retire="'+safe(id)+'" aria-label="Excluir esta avaliação" '+(navigator.onLine&&!offlineMode?'':'disabled')+' style="color:#9b3535">Excluir</button>':"";
       const records=[...tit.map(h=>({kind:"titulacao",date:dateIso(h.payload.date),at:Date.parse(h.updated_at)||h.payload.updatedAt||0,h})),...list.map(h=>({kind:h.report.contentor?"contentores":"caixas",date:dateIso(h.d.date),at:h.at,h}))].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at||a.h.id.localeCompare(b.h.id));
       let previousDate="";
       const cards=records.slice(0,historyLimit).map(({kind,date,h})=>{
@@ -1932,9 +1934,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
           const state=h.conflict?"Conflito":h.rejected?"Não sincronizada":h.pending?"Pendente":"Sincronizada";
           const sampleCount=(h.payload.groups||[]).reduce((n,g)=>n+(g.rows?.length||0),0);
           const external=h.payload.origin==='external'||(h.payload.producer&&String(h.payload.producer).trim().toUpperCase()!=='EXPOFRUT');
-          return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>'+safe(typeInfo(kind)?.title||"Brix e Acidez")+'</span><strong>'+safe((external?'Válvula ':'')+h.payload.area)+' <small>'+safe(h.payload.variety)+'</small></strong></div><span class="vf-history-state '+(h.pending||h.conflict?"is-pending":"")+'">'+safe(state)+'</span></div>'+metadata(plural(sampleCount,"amostra","amostras")+(external?' · '+safe(h.payload.producer||'Produtor externo'):''),h)+'<div class="vf-actions"><button type="button" class="vf-primary" data-tit-open="'+safe(h.id)+'">Abrir</button>'+(h.conflict&&h.remote?'<button type="button" class="vf-secondary" data-tit-remote="'+safe(h.id)+'">Nuvem</button>':"")+deleteButton(h.id)+'</div></article>';
+          return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>'+safe(typeInfo(kind)?.title||"Brix e Acidez")+'</span><strong>'+safe((external?'Válvula ':'')+h.payload.area)+' <small>'+safe(h.payload.variety)+'</small></strong></div><span class="vf-history-state '+(h.pending||h.conflict?"is-pending":"")+'">'+safe(state)+'</span></div>'+metadata(plural(sampleCount,"amostra","amostras")+(external?' · '+safe(h.payload.producer||'Produtor externo'):''),h)+'<div class="vf-actions"><button type="button" class="vf-primary" data-tit-open="'+safe(h.id)+'">Abrir</button>'+(h.conflict&&h.remote?'<button type="button" class="vf-secondary" data-tit-remote="'+safe(h.id)+'">Nuvem</button>':"")+deleteButton(h.id,kind,kind==="titulacao"?h:h._cloud)+'</div></article>';
         }
-        return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>'+safe(typeInfo(kind)?.title||kind)+'</span><strong>'+safe(h.d.area||"Sem área")+' <small>'+safe(h.d.variety||"")+'</small></strong></div><b>'+vfPct(h.report.mean)+'</b></div>'+metadata(plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+' · '+safe(vfHistoryTime(h)),h)+'<div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button>'+editButton(kind,h)+deleteButton(h.id)+'</div></article>';
+        return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>'+safe(typeInfo(kind)?.title||kind)+'</span><strong>'+safe(h.d.area||"Sem área")+' <small>'+safe(h.d.variety||"")+'</small></strong></div><b>'+vfPct(h.report.mean)+'</b></div>'+metadata(plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+' · '+safe(vfHistoryTime(h)),h)+'<div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button>'+editButton(kind,h)+deleteButton(h.id,kind,kind==="titulacao"?h:h._cloud)+'</div></article>';
       }).join("");
       return '<div class="vf-history-heading"><h3>Avaliações salvas</h3><p>'+safe(vfHistoryState())+'</p></div>'+filterPanel+comparison+'<div class="vf-history-list">'+(cards||'<div class="vf-history-empty"><strong>Nenhuma avaliação encontrada</strong><span>'+(activeFilters?"Tente outro termo ou limpe os filtros.":"Os relatórios salvos aparecem aqui.")+'</span></div>')+'</div>'+(records.length>historyLimit?'<button type="button" class="vf-secondary vf-history-more" data-act="history-more">Mostrar mais avaliações</button>':"");
     }
@@ -2052,16 +2054,18 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       if(b.dataset.qty){if(!actionAllowed("reports_write"))return;const l=d.lines.find(x=>x.line===+b.dataset.qty);l.count=Math.max(vfContainer(d)?1:0,Math.min(100-(count()-l.count),l.count+Number(b.dataset.delta)));exported=false;resetPdf();render();return;}
       if(b.dataset.edit){if(!actionAllowed("reports_write"))return;const box=lookup(b.dataset.edit);box.override=!box.override;b.setAttribute("aria-expanded",String(box.override));q('[data-override="'+b.dataset.edit+'"]',dialog).hidden=!box.override;return;}
       if(b.dataset.histRetire){
-        if(!vfOwner(me)||!permitted())return;
+        if(!permitted())return;
         const id=b.dataset.histRetire,store=vfGetCloud(),entry=store?.list().find(x=>x.id===id),legacy=entry?null:vfCombinedHistory(owner).find(x=>x.id===id);
         if(!store||(!entry&&!legacy))return;
         const type=entry?.type||(legacy.report.contentor?"contentores":"caixas");
         const meta=entry?.payload?.d||entry?.payload||legacy?.d||{};
         const revision=entry?.localArchive?0:(entry?.revision??0);
+        if(!vfTypeAllowed(type,"delete")||(!vfOwner(me)&&revision<1))return;
         if(!confirm("Excluir esta avaliação do histórico? "+[meta.area,meta.variety,meta.date].filter(Boolean).join(" · ")+"\nO registro será retirado em todos os dispositivos. Esta ação não apaga os dados oficiais do estoque."))return;
         if(!navigator.onLine||offlineMode){notice="Conecte-se para confirmar a exclusão na nuvem.";render();return;}
         actionBusy=true;
         try{
+          if(!await verifyAction("delete",type,entry))throw Error("Sem autorização para excluir esta avaliação.");
           await store.retireReport(id,type,revision);
           historySelected=historySelected.filter(x=>x!==id);notice="Avaliação excluída do histórico.";
         }catch(e){
@@ -3726,6 +3730,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       const available=id.startsWith("area_status_")?serverActions.has("area_status"):serverActions.has(id);if(!available)continue;
       actionDraft[id]=baselineActions[id]=id.startsWith("area_status_")?vaAreaAction(oldActions,k):oldActions[id]===true;
     }
+    for(const t of vfTypeKeys)actionDraft["reports_delete_"+t]=baselineActions["reports_delete_"+t]=oldActions["reports_delete_"+t]===true;
     const reportDraft={},baselineReports={};
     for(const t of vfTypeKeys){
       const legacy=baselineModules.reports||Object.prototype.hasOwnProperty.call(oldReports,t);
@@ -3746,13 +3751,13 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         checkbox(t+"_create","Criar","Registrar uma nova avaliação.",r.create,'data-report="'+t+'" data-rule="create"',inactive)+
         '<label class="va-matrix-edit"><span><strong>Editar</strong><small>Quais avaliações a pessoa poderá alterar?</small></span><select data-report="'+t+'" data-rule="edit" aria-label="Editar '+safe(names[0])+'" '+(inactive?"disabled":"")+'>'+[["none","Nenhum relatório"],["own","Apenas os próprios"],["all","Todos os relatórios"]].map(([v,l])=>'<option value="'+v+'" '+(r.edit===v?"selected":"")+'>'+l+'</option>').join("")+'</select></label>'+
         checkbox(t+"_download",t==="titulacao"?"Baixar PDF e imagem":"Baixar PDF","Gerar e salvar o arquivo.",r.download,'data-report="'+t+'" data-rule="download"',inactive)+
-        (t==="titulacao"?"":checkbox(t+"_share","Copiar para WhatsApp","Copiar o texto do relatório.",r.share,'data-report="'+t+'" data-rule="share"',inactive))+'</div></section>';
+        (t==="titulacao"?"":checkbox(t+"_share","Copiar para WhatsApp","Copiar o texto do relatório.",r.share,'data-report="'+t+'" data-rule="share"',inactive))+'<div class="va-matrix-delete-rule">'+checkbox(t+"_delete","Excluir relatórios","Permite retirar avaliações deste tipo do histórico de todos.",actionDraft["reports_delete_"+t],'data-module-action="reports_delete_'+t+'"',inactive)+'</div></div></section>';
     };
     const panel=()=>{
       const detail=vaModuleDetails[selected]||[label(selected),"Consulta do módulo.",[]],k=selected,actions=detail[2].filter(([id])=>id in actionDraft);
       return '<div class="va-matrix-panel-head"><span class="va-matrix-overline">BLOCO SELECIONADO</span><h3>'+safe(label(k))+'</h3><p>'+safe(detail[1])+'</p></div>'+
         '<section class="va-matrix-view">'+checkbox("matrix_"+k,k==="reports"?"Mostrar bloco Relatórios":"Visualizar bloco","Disponível na tela principal desta pessoa.",moduleDraft[k],'data-module-view="'+safe(k)+'"')+'</section>'+
-        (k==="reports"?'<div class="va-matrix-section-label">PERMISSÕES POR FORMULÁRIO</div><div class="va-matrix-report-list">'+vfTypeKeys.map(reportCard).join("")+'</div><div class="va-matrix-owner-note"><b>Exclusão de relatórios</b><span>Somente o titular, independente das demais seleções.</span></div>':
+        (k==="reports"?'<div class="va-matrix-section-label">PERMISSÕES POR FORMULÁRIO</div><div class="va-matrix-report-list">'+vfTypeKeys.map(reportCard).join("")+'</div><div class="va-matrix-owner-note"><b>Exclusão de relatórios</b><span>Exclusivo do titular, salvo autorização expressa acima. Exclusões exigem internet e confirmação.</span></div>':
          actions.length?'<div class="va-matrix-section-label">AÇÕES DO BLOCO</div><div class="va-matrix-options va-matrix-module-actions">'+actions.map(([id,l,d])=>checkbox(id,l,d,actionDraft[id],'data-module-action="'+safe(id)+'"',!moduleDraft[k])).join("")+'</div>':
          '<p class="va-matrix-readonly">Consulta de informações. As atualizações são feitas na origem, sem edição neste bloco.</p>');
     };
@@ -3779,9 +3784,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     form.addEventListener("change",ev=>{
       const t=ev.target;
       if(t.hasAttribute("data-matrix-select")){selected=t.value;repaint("[data-matrix-select]");return;}
-      if(t.dataset.moduleView){moduleDraft[t.dataset.moduleView]=t.checked;repaint('[data-module-view="'+selected+'"]');return;}
+      if(t.dataset.moduleView){moduleDraft[t.dataset.moduleView]=t.checked;if(t.dataset.moduleView==="reports"&&!t.checked)for(const k of vfTypeKeys)actionDraft["reports_delete_"+k]=false;repaint('[data-module-view="'+selected+'"]');return;}
       if(t.dataset.moduleAction){actionDraft[t.dataset.moduleAction]=t.checked;return;}
-      if(t.dataset.report&&t.dataset.rule){const key=t.dataset.report,rule=t.dataset.rule;if(!reportDraft[key])return;reportDraft[key][rule]=rule==="edit"?t.value:t.checked;repaint('[data-report="'+key+'"][data-rule="'+rule+'"]');}
+      if(t.dataset.report&&t.dataset.rule){const key=t.dataset.report,rule=t.dataset.rule;if(!reportDraft[key])return;reportDraft[key][rule]=rule==="edit"?t.value:t.checked;if(rule==="view"&&!t.checked)actionDraft["reports_delete_"+key]=false;repaint('[data-report="'+key+'"][data-rule="'+rule+'"]');}
     });
   }
   function manageUser(ev) {

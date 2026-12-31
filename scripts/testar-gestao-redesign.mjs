@@ -42,6 +42,15 @@ try {
  if(process.env.VITRA_MATRIX_SCREENSHOTS)await page.screenshot({path:'access-matrix-390.png'});
  await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(100);assert(await page.locator('[data-matrix-nav]').isVisible());assert(await page.locator('#va-management-modal .va-modal').evaluate(e=>e.scrollWidth<=e.clientWidth+1));if(process.env.VITRA_MATRIX_SCREENSHOTS)await page.screenshot({path:'access-matrix-1440.png'});
  await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});await page.locator('#va-notice:not([hidden])').waitFor();assert.equal(writes.at(-1).modules.reports,true);assert.deepEqual(writes.at(-1).reports.caixas,{view:true,create:true,edit:"own",download:true,share:false});assert.equal(writes.at(-1).reports.contentores.view,false);assert.equal(writes.at(-1).reports.titulacao.view,false);assert.deepEqual(writes.at(-1).actions,{area_status_field:true});assert.equal(Object.hasOwn(writes.at(-1).modules,"agenda"),false);assert.equal(users[1].module_access.agenda,true);assert.equal(users[1].action_access.agenda_copy,true);
+ await page.locator('[data-va-action="permissions"]').first().click();
+ const del=page.locator('[data-module-action="reports_delete_caixas"]');
+ assert.equal(await del.isChecked(),false);
+ assert.equal(await page.locator('[data-module-action="reports_delete_titulacao"]').isDisabled(),true);
+ await del.check();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:"detached"});
+ assert.deepEqual(writes.at(-1).actions,{reports_delete_caixas:true});
+ await page.locator('[data-va-action="permissions"]').first().click();assert.equal(await del.isChecked(),true);await del.uncheck();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:"detached"});
+ assert.deepEqual(writes.at(-1).actions,{reports_delete_caixas:false});
+
  await page.setViewportSize({width:390,height:844});
  await page.locator('[data-va-action="permissions"]').first().click();assert.equal(await page.locator('[data-report="caixas"][data-rule="edit"]').inputValue(),"own");await page.locator('[data-report="caixas"][data-rule="edit"]').selectOption("all");await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});await page.locator('#va-notice:not([hidden])').waitFor();assert.deepEqual(Object.keys(writes.at(-1).reports),["caixas"]);assert.equal(writes.at(-1).reports.caixas.edit,"all");
  await page.locator('[data-va-action="permissions"]').first().click();await page.locator('[data-module-view="reports"]').uncheck();await page.locator('#va-modal-form button[type="submit"]').click();await page.locator('#va-management-modal').waitFor({state:'detached'});await page.locator('#va-notice:not([hidden])').waitFor();assert.equal(writes.at(-1).modules.reports,false);assert.deepEqual(writes.at(-1).reports,{});assert.equal(users[1].report_access.caixas.edit,"all");

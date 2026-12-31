@@ -53,7 +53,7 @@ Deno.serve(async(req)=>{
   let p;try{p=JSON.parse(raw);}catch{return fail("Formato inválido.");}
   if(!p||typeof p!=='object'||Array.isArray(p))return fail("Formato inválido.");
   const action=p.action;
-  const op=action==='list'?'view':action==='save'?'write':action==='retire'?'owner':action==='titulation_results'?'titulation_results':action==='publication_status'?'titulation_raw':null;
+  const op=action==='list'?'view':action==='save'?'write':action==='retire'?'view':action==='titulation_results'?'titulation_results':action==='publication_status'?'titulation_raw':null;
   if(!op)return fail("Operação inválida.");
   const permitted=await db.rpc("vitra_report_permitted",{p_actor:data.user.id,p_operation:op});
   if(permitted.error)throw Error("Permissão indisponível");

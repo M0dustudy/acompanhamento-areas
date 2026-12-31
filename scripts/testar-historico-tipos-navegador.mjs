@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {readFileSync,existsSync,statSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright-core';
-const root=process.cwd();const expanded=process.env.HISTORY_EXPANDED==='1',member=process.env.HISTORY_MEMBER==='1',matrix=process.env.HISTORY_MATRIX==='1';
+const root=process.cwd();const expanded=process.env.HISTORY_EXPANDED==='1',member=process.env.HISTORY_MEMBER==='1',matrix=process.env.HISTORY_MATRIX==='1',delegated=process.env.HISTORY_DELETE==='1';
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png'};
 const server=createServer((req,res)=>{try{const p=resolve(root,'.'+(new URL(req.url,'http://localhost').pathname==='/'?'/index.html':new URL(req.url,'http://localhost').pathname));if(!p.startsWith(root+'/')||!existsSync(p)||!statSync(p).isFile()){res.writeHead(404);return res.end();}res.writeHead(200,{'Content-Type':mime[extname(p)]||'application/octet-stream'});let content=readFileSync(p);if(expanded&&p.endsWith('/vitra-access.js')){const fake=Array.from({length:18},(_,i)=>({key:'qa-type-'+String(i+1).padStart(2,'0'),title:'Relatório de qualidade e rastreabilidade de avaliação especial número '+String(i+1).padStart(2,'0')+' — classificação de desenvolvimento e conferência final',search:'Teste sintético'}));content=Buffer.from(content.toString().replace('const vfHistoryTypes=Object.freeze([','const vfHistoryTypes=Object.freeze(['+fake.map(x=>JSON.stringify(x)).join(',')+','));}res.end(content);}catch{res.writeHead(500);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
@@ -18,6 +18,8 @@ const rows=[
  make('4','titulacao','Geise',{date:'2026-12-30',area:'105A',variety:'BRS Vitória',producer:'EXPOFRUT',groups:[{condition:'Negra',rows:[{street:'01 a 08',brix:20,att:0.51,ratio:39.2}]}]}),
  make('5','titulacao',null,{date:'2026-12-29',area:'109A',variety:'Sugar Crisp',producer:'EXPOFRUT',groups:[{condition:'Madura',rows:[{street:'01 a 08',brix:20,att:0.51,ratio:39.2}]}]}),
 ];
+if(delegated){assert(matrix);profile.action_access.reports_delete_titulacao=true;}
+const retiredIds=[];
 if(matrix){rows[0].is_mine=true;rows[3].is_mine=false;rows[3].payload={...structuredClone(rows[0].payload),id:rows[3].id,date:'2026-12-30'};}
 try{
  const c=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,locale:'pt-BR',serviceWorkers:'block',acceptDownloads:true});
@@ -28,7 +30,8 @@ try{
   let body;
   if(a==='save'&&!matrix)throw Error('Historical report must not be saved during export');
   if(req.url().includes('/vitra-reports')){
-   if(a==='list')body={ok:true,reports:rows,next_offset:null,retired_ids:[]};
+   if(a==='list')body={ok:true,reports:rows,next_offset:null,retired_ids:retiredIds};
+   else if(a==='retire'&&delegated){assert.equal(p.type,'titulacao');assert.equal(p.id,p.confirm_id);assert.equal(p.expected_revision,1);const i=rows.findIndex(r=>r.id===p.id);assert(i>=0);rows.splice(i,1);retiredIds.push(p.id);body={ok:true,retired_id:p.id};}
    else if(a==='save'&&matrix){const record=rows.find(r=>r.id===p.id);assert(record?.is_mine===true,'Foreign edit attempted');record.payload=p.payload;record.revision++;body={ok:true,report:record,publication_status:'published',published:true};}
    else if(a==='titulation_results')body={ok:true,reports:[],publication_enabled:true,publication_epoch:'00000000-0000-4000-8000-000000000006',next_offset:null};
    else if(a==='publication_status')body={ok:true,enabled:true,epoch:'00000000-0000-4000-8000-000000000006'};
@@ -45,7 +48,20 @@ try{
  await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));
  await page.locator('.vf-report-kpi').click();const d=page.locator('.vf-dialog');await d.waitFor();
  if(!matrix)await d.locator('[data-act=history]').click();const pickType=async key=>{await d.locator('[data-act=history-type-toggle]').click();await d.locator('[data-history-type="'+key+'"]').click();};
- if(matrix){
+ if(delegated){
+  await d.locator('[data-act=history]').click();await d.locator('.vf-history-entry').nth(3).waitFor();
+  assert.equal(await d.locator('[data-hist-retire]').count(),3);
+  assert.equal(await d.locator('[data-hist-retire="'+rows[1].id+'"]').count(),0);
+  const foreign=rows[3].id;
+  page.once('dialog',dialog=>dialog.accept());
+  await d.locator('[data-hist-retire="'+foreign+'"]').click();
+  await d.locator('[data-hist-retire="'+foreign+'"]').waitFor({state:'detached'});
+  assert.deepEqual(retiredIds,[foreign]);assert.equal(rows.length,4);
+  await c.setOffline(true);await page.waitForFunction(()=>document.documentElement.classList.contains('vitra-offline-mode'));
+  if(!await d.isVisible()){await page.locator('.vf-report-kpi').click();await d.locator('[data-act=history]').click();}
+  assert.equal(await d.locator('[data-hist-retire]').count(),0);
+  await c.close();console.log('PASS delegated deletion: only granted type, foreign report, confirmed cloud retirement, no offline operation.');
+ }else if(matrix){
   assert.equal(await d.locator('[data-act=titulacao]').isVisible(),true);assert.equal(await d.locator('[data-open-mode]').count(),0);
   await d.locator('[data-act=history]').click();await d.locator('.vf-history-entry').nth(3).waitFor();
   assert.equal(await d.locator('[data-hist-retire]').count(),0);assert.equal(await d.locator('.vf-history-entry').count(),4);

@@ -3699,3 +3699,8 @@ dialog.vf-pilot-zoom[open]>header>[data-photo-close]{grid-column:3;justify-self:
 #va-management-modal.va-access-matrix-dialog .va-matrix-scroll{display:grid;gap:12px;min-width:0;min-height:0;flex:1 1 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:0 3px 12px 0}
 #va-management-modal.va-access-matrix-dialog .va-modal-buttons{position:static!important;flex:0 0 auto!important;margin:0!important;box-shadow:none!important;padding:8px 0 0!important;z-index:auto!important}
 #va-management-modal.va-access-matrix-dialog .va-matrix-nav{max-height:none;overflow:visible}
+
+/* Explicit destructive permission, distinct from editing. */
+.va-matrix-delete-rule{border-top:1px solid #eadfda;margin-top:1px}
+.va-matrix-delete-rule .va-matrix-toggle strong{color:#913c36}
+#va-management-modal.va-access-matrix-dialog #va-modal-form .va-matrix-delete-rule input[type=checkbox]{accent-color:#913c36}

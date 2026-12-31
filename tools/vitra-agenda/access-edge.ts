@@ -177,10 +177,15 @@ async function handle(req, payload) {
   if (action === "reports_permission") {
     const operation=payload.operation,type=payload.report_type;
     const owner=caller.role==="master"&&caller.username==="carlos.chagas";
-    const ops=new Set(["view","create","edit","download","share"]);
+    const ops=new Set(["view","create","edit","download","share","delete"]);
     if(operation==="reports_restore")return owner?respond({ok:true,profile:caller}):fail("Backup e restauração são exclusivos do titular.",403);
     if(type!=null){
       if(typeof type!=="string"||!/^[a-z][a-z0-9_-]{0,63}$/.test(type)||type.startsWith('retired_')||!ops.has(operation))return fail("Operação de relatórios inválida.",400);
+      if(operation==="delete"){
+        const result=await db.rpc("vitra_report_can_retire",{p_actor:caller.id,p_type:type});
+        if(result.error)throw Error("Permissão de exclusão indisponível.");
+        return result.data===true?respond({ok:true,profile:caller}):fail("Sem autorização para excluir este relatório.",403);
+      }
       const result=await db.rpc("vitra_report_type_rule",{p_actor:caller.id,p_type:type});
       if(result.error)throw Error("Permissão de relatório indisponível.");
       const rule=result.data||{};let allowed=rule.view===true&&(operation==="edit"?rule.edit==="all":rule[operation]===true);

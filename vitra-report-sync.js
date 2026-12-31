@@ -170,12 +170,12 @@
   }
   function list(type){return [...items.values()].filter(v=>!retired.has(v.id)&&allowed(v.type)&&(!type||v.type===type)).sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).map(clone)}
   async function retireReport(inputId,type,expectedRevision){
-   if(!active||!canRetire()||!allowed(type))throw Error("Somente o proprietário pode excluir relatórios.");
+   if(!active||!canRetire(type)||!allowed(type))throw Error("Você não tem autorização para excluir este relatório.");
    if(!navigator.onLine)throw Error("Conecte-se à internet para confirmar a exclusão na nuvem.");
    const id=await idFor(account,String(inputId));
    await serial(async()=>{
      await load();
-     if(!active||!canRetire()||!allowed(type))throw Error("Sem autorização.");
+     if(!active||!canRetire(type)||!allowed(type))throw Error("Sem autorização.");
      if(retired.has(id)){await retire([id]);return;}
      const current=items.get(id);
      const currentRevision=current?.localArchive?0:(current?.revision??0);
