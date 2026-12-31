@@ -3560,3 +3560,8 @@ html.va-no-reception .reception-column{display:none!important}
 #va-management-modal.vf-dialog[data-step="4"] .vf-history-evaluator{display:block;color:#536c5e;font-size:11px;min-width:0}
 #va-management-modal.vf-dialog[data-step="4"] .vf-history-evaluator b{font-weight:650;color:#345d48}
 @media(min-width:900px){#va-management-modal.vf-dialog[data-step="4"] .vf-history-entry>.vf-history-meta{justify-self:start}}
+
+/* Galeria piloto: mesma hierarquia de texto no campo e na poda de formação. */
+#panel .vf-pilot-gallery>.vf-pilot-photo-hint{font-size:10px!important;font-weight:500!important;line-height:1.3!important;color:#627266!important;margin:0 0 8px!important;padding:0!important;letter-spacing:0!important}
+.vf-pilot-zoom>header strong[data-photo-group]{font-size:14px!important;line-height:1.25!important;font-weight:720;overflow-wrap:anywhere}
+@media(max-width:370px){.vf-pilot-zoom>header strong[data-photo-group]{font-size:13px!important}}

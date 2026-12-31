@@ -2106,8 +2106,8 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     try{fieldPhotoContext(url,recordId,revision)}catch{return;}
     const entries=Array.isArray(collection)&&collection.length?collection:[{url,label}];
     const old=document.querySelector(".vf-pilot-zoom");if(old){if(old.open)old.close();old.remove();}
-    const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.setAttribute("aria-label","Foto da avaliação");
-    d.innerHTML='<header><div><small>Fotos da avaliação</small><strong></strong></div><button type="button" data-photo-close aria-label="Fechar foto">✕</button></header><div class="vf-pilot-view-body" aria-live="polite"></div><footer><button type="button" data-photo-prev aria-label="Foto anterior">‹ <span>Anterior</span></button><span data-photo-counter></span><button type="button" data-photo-next aria-label="Próxima foto"><span>Próxima</span> ›</button></footer>';
+    const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.setAttribute("aria-labelledby","vf-pilot-photo-group");
+    d.innerHTML='<header><div><strong id="vf-pilot-photo-group" data-photo-group></strong></div><button type="button" data-photo-close aria-label="Fechar foto">✕</button></header><div class="vf-pilot-view-body" aria-live="polite"></div><footer><button type="button" data-photo-prev aria-label="Foto anterior">‹ <span>Anterior</span></button><span data-photo-counter></span><button type="button" data-photo-next aria-label="Próxima foto"><span>Próxima</span> ›</button></footer>';
     document.body.append(d);const content=d.querySelector(".vf-pilot-view-body"),previous=d.querySelector("[data-photo-prev]"),next=d.querySelector("[data-photo-next]"),counter=d.querySelector("[data-photo-counter]");
     let cursor=Math.max(0,Math.min(entries.length-1,index)),generation=0;
     function message(text){const p=document.createElement("p");p.textContent=text;content.replaceChildren(p);}
@@ -2115,7 +2115,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       const turn=++generation,entry=entries[cursor];let valid;
       try{valid=fieldPhotoContext(entry.url,recordId,revision)}catch{message("Avaliação atualizada. Feche a foto e abra novamente.");return;}
       const active=()=>valid()&&d.isConnected&&generation===turn;
-      d.querySelector("strong").textContent=entry.label;counter.textContent=(cursor+1)+" de "+entries.length;previous.disabled=cursor===0;next.disabled=cursor===entries.length-1;message("Carregando foto…");
+      d.querySelector("[data-photo-group]").textContent=entry.group||String(entry.label||"Foto").replace(/ · foto \d+$/i,"");counter.textContent=(cursor+1)+" de "+entries.length;previous.disabled=cursor===0;next.disabled=cursor===entries.length-1;message("Carregando foto…");
       try{
         const blob=await fieldPhotoBlob(entry.url,valid,true,recordId,revision);if(!active())return;
         const data=await fieldPhotoDataURL(blob),im=document.createElement("img");im.alt=entry.label;if(!active())return;
