@@ -35,6 +35,8 @@ on:
       - "scripts/testar-agenda-navegador.mjs"
       - "scripts/testar-estoque-integrado.mjs"
       - "scripts/testar-offline-navegador.mjs"
+      - "scripts/vitra-auditoria.mjs"
+      - "scripts/validar-vitra.mjs"
       - ".github/workflows/vitra-offline.yml"
   workflow_dispatch:
   schedule:
