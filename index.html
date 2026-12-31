@@ -770,7 +770,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 #panel .field-reevaluation-label{display:block;font-size:10px;font-weight:750;color:#5e7666;letter-spacing:.035em;margin:0 0 5px}
 #panel .field-reevaluation-tabs{display:flex!important;flex-wrap:wrap!important;gap:5px!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;overflow:visible!important;scrollbar-width:none}
 #panel .field-reevaluation-tabs button{flex:0 0 auto!important;max-width:100%;min-width:0!important;min-height:32px!important;white-space:nowrap!important;padding:5px 9px!important;font-size:11px!important;line-height:1.2!important;font-weight:700!important;border-radius:8px!important;font-variant-numeric:tabular-nums}
-</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231piloto1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231piloto2" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
+</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231fotos1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231fotos1" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
 .premium-area-card .area-harvest-line{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 11px;border:1px solid #dce9df;border-radius:10px;background:#f8fbf8}
@@ -2049,7 +2049,9 @@ showHome();
 
 // VITRA · Pré-colheita piloto. A projeção existe somente durante a consulta; nunca altera A.
 (function(){
- let pilot=null;
+ let pilot=null,photoObserver=null,photoQueue=[],photoRunning=0;
+ function resetPhotos(){photoObserver?.disconnect();photoObserver=null;photoQueue=[];}
+ function drainPhotos(){while(photoRunning<4&&photoQueue.length){const {button,url,label}=photoQueue.shift();if(!button.isConnected||!valid())continue;photoRunning++;Promise.resolve(window.VITRA_FIELD_PILOT_THUMB?.(button,url,label)).catch(()=>{if(button.isConnected)button.textContent="Toque para abrir"}).finally(()=>{photoRunning--;drainPhotos()});}}
  const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  const id=s=>String(s||"").replace(/\D/g,"");
  const variety=s=>norm(s).replace(/^brs\s+/,"");
@@ -2132,25 +2134,27 @@ showHome();
  function bindPhotos(root,r){
   const d=root.querySelector(".vf-pilot-photos");if(!d)return;
   d.addEventListener("toggle",()=>{if(!d.open||!valid())return;const target=d.querySelector(".vf-pilot-gallery");if(target.childElementCount)return;
+   if("IntersectionObserver" in window){photoObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting&&e.target._fieldPhoto){photoObserver?.unobserve(e.target);photoQueue.push(e.target._fieldPhoto);}}drainPhotos();},{rootMargin:"160px"});}
    const grouped=new Map();for(const p of r.photos||[]){if(!grouped.has(p.label))grouped.set(p.label,[]);grouped.get(p.label).push(p);}
    for(const [label,photos] of grouped){
     const group=document.createElement("section");group.innerHTML='<h5>'+esc(label)+'</h5><div class="vf-pilot-thumbs"></div>';target.append(group);
     photos.forEach((p,i)=>{
      const button=document.createElement("button");button.type="button";button.className="vf-pilot-photo";button.textContent="Foto "+(i+1);button.setAttribute("aria-label",label+": foto "+(i+1));group.lastElementChild.append(button);
      button.onclick=()=>{if(!valid())return;window.VITRA_FIELD_PILOT_OPEN_PHOTO?.(p.url,label);};
-     // Thumbnail fetch only after opening the evidence panel; no bulk prefetch at page load.
-     if(navigator.onLine){const im=new Image();im.alt="";im.loading="lazy";im.referrerPolicy="no-referrer";im.onload=()=>{if(valid()&&button.isConnected)button.replaceChildren(im)};im.src=p.url;}
+     // Request only visible thumbnails in the expanded gallery, at most four at a time.
+     button._fieldPhoto={button,url:p.url,label:label+" · foto "+(i+1)};
+     if(photoObserver)photoObserver.observe(button);else{photoQueue.push(button._fieldPhoto);drainPhotos();}
     });
    }
   });
  }
- const oldRender=render;render=function(){oldRender();if(pilot&&!valid()){pilot=null;return;}decorate()};
- const oldPs=ps;ps=function(s){pilot=null;return oldPs(s)};
- const oldMark=markMain;markMain=function(k){if(k!=="acomp")pilot=null;return oldMark(k)};
+ const oldRender=render;render=function(){resetPhotos();oldRender();if(pilot&&!valid()){pilot=null;return;}decorate()};
+ const oldPs=ps;ps=function(s){resetPhotos();pilot=null;return oldPs(s)};
+ const oldMark=markMain;markMain=function(k){if(k!=="acomp"){resetPhotos();pilot=null;}return oldMark(k)};
  window.VITRA_FIELD_PILOT_SHOW=function(data){if(!window.VITRA_FIELD_PILOT_ALLOWED?.()||!Array.isArray(data?.rows))return;pilot=null;oldPs("acomp");pilot={rows:data.rows,selection:{},status:data.status};render()};
  window.VITRA_FIELD_PILOT_UPDATE=function(data){if(!valid()||!Array.isArray(data?.rows)||pilot.status?.fingerprint===data.status?.fingerprint)return;pilot.rows=data.rows;pilot.status=data.status;render()};
  window.VITRA_FIELD_PILOT_ACTIVE=()=>!!valid();
- window.addEventListener?.("vitra:logout",()=>{pilot=null;});
+ window.addEventListener?.("vitra:logout",()=>{resetPhotos();pilot=null;});
 })();
 
 </script></body></html>

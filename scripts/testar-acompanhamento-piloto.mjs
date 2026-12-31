@@ -11,20 +11,20 @@ const pic="https://download.paripassu.com.br/public/clicq/0000/test/fictional.jp
 const row=(id,area,variety,date,forecast,summary,damage,warnings=[])=>({id,inspectionId:id.replace(/(\d)(?=(\d{3})+$)/g,"$1."),area,variety,date,forecast,started:date+" 07:00",finished:date+" 08:00",evaluator:"CQ TESTE",summary,damage,warnings,unquantified:[],photos:[{label:"Danos",url:pic}],revision:1});
 const fixture={ok:true,status:{last_success:"2026-12-31T10:07:00Z",source_rows:2,fingerprint:"test-first"},rows:[row("5507758","111A","VITÓRIA","28/12/2026","04/01/2027","Campesita 50% · Extra A 25% · Extra 25% · Potencial Geral de Exportação 60%","Cachos enganchados, Cachos compactos em grande quantidade"),row("4240473","209A","SUGAR CRISP","18/12/2026","04/01/2027","Campesita 30% · Extra A 45% · Extra 35% · Potencial Geral de Exportação 40%","Bagas duras em grande quantidade",["Total das classificações na origem: 110%."])]};
 const profiles=[{id:'test-owner',username:'carlos.chagas',display_name:'Carlos',role:'master',enabled:true,module_access:{},action_access:{}},{id:'test-member',username:'colaborador.teste',display_name:'Colaborador',role:'member',enabled:true,module_access:{field:true,stock:true,reports:true},action_access:{}}];
-let photoCalls=0,fieldCalls=0,errors=[];
+let photoCalls=0,proxyCalls=0,fieldCalls=0,errors=[];
 async function setup(p,width,height){
  const c=await browser.newContext({viewport:{width,height},hasTouch:width<900,serviceWorkers:'block'});
  await c.route('**/*',async route=>{const req=route.request(),u=req.url();if(u.startsWith(origin))return route.continue();
  const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
  if(u.includes('supabase.co/')){if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
    let a;try{a=req.postDataJSON()?.action}catch{}
-   if(u.includes('/vitra-field-pilot')){fieldCalls++;if(a==='photo'&&p.role==='master'){photoCalls++;return route.fulfill({status:200,headers,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4ioAAAAASUVORK5CYII=','base64')})}return route.fulfill({status:p.role==='master'?200:403,headers,contentType:'application/json',body:JSON.stringify(p.role==='master'?fixture:{ok:false})})}
+   if(u.includes('/vitra-field-pilot')){fieldCalls++;if(a==='photo'&&p.role==='master'){photoCalls++;proxyCalls++;return route.fulfill({status:200,headers,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4ioAAAAASUVORK5CYII=','base64')})}return route.fulfill({status:p.role==='master'?200:403,headers,contentType:'application/json',body:JSON.stringify(p.role==='master'?fixture:{ok:false})})}
    const key=Buffer.alloc(32,3).toString('base64');
    const me={...p},grant={profile:me,stockKey:key,labelKey:key,stockIndexKey:key,issued_at:new Date().toISOString(),expires_at:new Date(Date.now()+864e5).toISOString()};
    const body=a==='login'?{ok:true,profile:me,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600},offline_grant:grant}:a==='me'?{ok:true,profile:me,offline_grant:grant}:{ok:true,events:[],rows:[],status:{source_rows:0,last_success:"2026-12-31T10:00:00Z"}};
    return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
  }
- if(u.includes('download.paripassu.com.br')){photoCalls++;return route.fulfill({status:200,headers,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4ioAAAAASUVORK5CYII=','base64')})}
+ if(u.includes('download.paripassu.com.br')){photoCalls++;if(width===844)return route.abort();return route.fulfill({status:200,headers,contentType:'application/octet-stream',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4ioAAAAASUVORK5CYII=','base64')})}
  return route.abort();
  });
  const page=await c.newPage();page.on("pageerror",e=>errors.push(e.message));await page.goto(origin);
@@ -41,7 +41,7 @@ try{
   assert((await page.locator('.field-column').innerText()).includes('não necessária')||!(await page.locator('.field-column').innerText()).includes('Pré-limpeza necessária'));
   assert.equal(await page.locator('.tit-column').count(),1);assert.equal(await page.locator('.reception-column').count(),1);assert.equal(await page.locator('.va-area-manage').count(),0);
   const before=photoCalls;await page.waitForTimeout(200);assert.equal(before,photoCalls);
-  await page.locator('.vf-pilot-photos summary').click();await page.locator('.vf-pilot-photo').first().waitFor();await page.locator('.vf-pilot-photo').first().click();await page.locator('.vf-pilot-zoom img').waitFor();await page.locator('.vf-pilot-zoom button').click();
+  await page.locator('.vf-pilot-photos summary').click();await page.locator('.vf-pilot-photo').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>{const im=document.querySelector('.vf-pilot-photo[data-ready=true] img');return !!im&&im.naturalWidth>0});if(w===844)assert(proxyCalls>0,'proxy fallback');await page.locator('.vf-pilot-photo').first().click();await page.waitForFunction(()=>{const im=document.querySelector('.vf-pilot-zoom img');return !!im&&im.naturalWidth>0});await page.locator('.vf-pilot-zoom button').click();
   await page.locator('[data-preview-area="209A"]').click();await page.locator('.vf-pilot-meta').waitFor();
   assert((await page.locator('.field-column').innerText()).includes('Conferir avaliação'));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal page overflow '+w);

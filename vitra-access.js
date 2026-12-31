@@ -2013,24 +2013,67 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   window.addEventListener("online",refreshFieldPilot);
   document.addEventListener("visibilitychange",refreshFieldPilot);
   setInterval(refreshFieldPilot,60000);
+  // The source serves several photos as octet-stream. Decode their real format,
+  // using the same source path as stock, with an authenticated proxy fallback.
+  const fieldPhotoMime=b=>b[0]===255&&b[1]===216&&b[2]===255?"image/jpeg":b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71&&b[4]===13&&b[5]===10&&b[6]===26&&b[7]===10?"image/png":String.fromCharCode(...b.slice(0,4))==="RIFF"&&String.fromCharCode(...b.slice(8,12))==="WEBP"?"image/webp":null;
+  const fieldPhotoContext=url=>{
+    if(!fieldPilotAllowed()||!fieldPilotMem?.data.rows.some(r=>r.photos?.some(p=>p.url===url)))throw Error("Foto sem autorização.");
+    const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="download.paripassu.com.br"||!u.pathname.startsWith("/public/clicq/")||u.username||u.password)throw Error("Foto inválida.");
+    const owner=me,epoch=fieldPilotEpoch;
+    return ()=>epoch===fieldPilotEpoch&&fieldPilotAllowed()&&sameAccount(owner,me);
+  };
+  async function fieldPhotoResponse(url,options,timeout){
+    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout),max=12*1024*1024;
+    try{
+      const res=await fetch(url,{...options,signal:ctrl.signal});
+      if(!res.ok||Number(res.headers.get("content-length"))>max)throw Error("Foto indisponível.");
+      let blob;
+      if(res.body?.getReader){const reader=res.body.getReader(),chunks=[];let size=0;
+        try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw Error("Foto muito grande.");}chunks.push(value);}}finally{reader.releaseLock()}
+        blob=new Blob(chunks);
+      }else blob=await res.blob();
+      if(!blob.size||blob.size>max)throw Error("Foto indisponível.");
+      const mime=fieldPhotoMime(new Uint8Array(await blob.slice(0,12).arrayBuffer()));if(!mime)throw Error("Formato de foto indisponível.");
+      return new Blob([blob],{type:mime});
+    }finally{clearTimeout(timer);}
+  }
+  async function fieldPhotoBlob(url,valid,needCache){
+    const stored=await fieldPilotRead(fieldPilotPhotosKey),cached=Array.isArray(stored)?stored.find(p=>p.url===url):null;
+    if(!valid())throw Error("Sessão alterada.");
+    if(cached)return new Blob([Uint8Array.from(atob(cached.data),c=>c.charCodeAt(0))],{type:cached.mime});
+    if(!navigator.onLine||offlineMode)throw Error("Foto ainda não aberta neste aparelho. Disponível quando voltar à internet.");
+    let blob;
+    try{blob=await fieldPhotoResponse(url,{credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store"},12000);}
+    catch(e){if(!valid())throw Error("Sessão alterada.");await freshSession();if(!valid())throw Error("Sessão alterada.");
+      blob=await fieldPhotoResponse(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"photo",url})},35000);}
+    if(!valid())throw Error("Sessão alterada.");
+    if(needCache){const copy=blob;fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const arr=new Uint8Array(await copy.arrayBuffer());let raw="";for(let i=0;i<arr.length;i+=8192)raw+=String.fromCharCode(...arr.subarray(i,i+8192));if(!valid())return;const item={url,mime:copy.type,data:btoa(raw)},prev=await fieldPilotRead(fieldPilotPhotosKey)||[];let total=item.data.length;const next=[item];for(const x of prev){if(x.url!==url&&total+x.data.length<20*1024*1024){next.push(x);total+=x.data.length}}await fieldPilotWrite(fieldPilotPhotosKey,next,valid)});}
+    return blob;
+  }
+  window.VITRA_FIELD_PILOT_THUMB=async(button,url,label)=>{
+    const valid=fieldPhotoContext(url);if(!button.isConnected||!valid())return;
+    button.textContent="Carregando…";
+    try{
+      const blob=await fieldPhotoBlob(url,()=>valid()&&button.isConnected,false);
+      if(!valid()||!button.isConnected)return;
+      const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=label;im.decoding="async";
+      button.replaceChildren(im);
+      await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=object;}).finally(()=>URL.revokeObjectURL(object));
+      if(valid()&&button.isConnected)button.dataset.ready="true";
+    }catch(e){if(valid()&&button.isConnected)button.textContent=navigator.onLine?"Toque para abrir":"Disponível online";}
+  };
   window.VITRA_FIELD_PILOT_OPEN_PHOTO=async(url,label)=>{
-    if(!fieldPilotAllowed()||!fieldPilotMem?.data.rows.some(r=>r.photos?.some(p=>p.url===url)))return;
-    const owner=me,epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&fieldPilotAllowed()&&sameAccount(owner,me);
+    let valid;try{valid=fieldPhotoContext(url)}catch{return;}
     document.querySelector(".vf-pilot-zoom")?.remove();
     const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.setAttribute("aria-label","Foto da avaliação");
     d.innerHTML='<header><strong>'+safe(label)+'</strong><button type="button">Fechar</button></header><p>Carregando foto…</p>';
     document.body.append(d);d.querySelector("button").onclick=()=>d.close();d.addEventListener("close",()=>d.remove());d.showModal();
     try{
-      let blob;
-      const stored=await fieldPilotRead(fieldPilotPhotosKey);
-      const cached=Array.isArray(stored)?stored.find(p=>p.url===url):null;
-      if(cached){blob=new Blob([Uint8Array.from(atob(cached.data),c=>c.charCodeAt(0))],{type:cached.mime})}
-      else if(navigator.onLine&&!offlineMode){const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="download.paripassu.com.br"||!u.pathname.startsWith("/public/clicq/"))throw Error("Foto inválida.");
-        await freshSession();if(!valid())throw Error("Sessão alterada.");const res=await fetch(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"photo",url}),signal:AbortSignal.timeout(35000)});if(!res.ok)throw Error("Foto indisponível.");blob=await res.blob();
-        if(!["image/jpeg","image/png","image/webp"].includes(blob.type)||blob.size>12*1024*1024||!blob.size)throw Error("Formato de foto indisponível.");
-        const copy=blob;fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const arr=new Uint8Array(await copy.arrayBuffer());let raw="";for(let i=0;i<arr.length;i+=8192)raw+=String.fromCharCode(...arr.subarray(i,i+8192));if(!valid())return;const item={url,mime:copy.type,data:btoa(raw)},prev=await fieldPilotRead(fieldPilotPhotosKey)||[];let total=item.data.length;const next=[item];for(const x of prev){if(x.url!==url&&total+x.data.length<20*1024*1024){next.push(x);total+=x.data.length}}await fieldPilotWrite(fieldPilotPhotosKey,next,valid)});
-      }else throw Error("Foto ainda não aberta neste aparelho. Disponível quando voltar à internet.");
-      if(!valid()||!d.isConnected)return;const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=label;im.src=object;d.querySelector("p").replaceWith(im);d.addEventListener("close",()=>URL.revokeObjectURL(object),{once:true});
+      const blob=await fieldPhotoBlob(url,valid,true);
+      if(!valid()||!d.isConnected)return;
+      const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=label;
+      im.onerror=()=>{if(d.isConnected){const msg=document.createElement("p");msg.textContent="Não foi possível exibir esta foto. Tente novamente.";im.replaceWith(msg);}URL.revokeObjectURL(object);};
+      d.addEventListener("close",()=>URL.revokeObjectURL(object),{once:true});im.src=object;d.querySelector("p").replaceWith(im);
     }catch(e){if(d.isConnected&&valid())d.querySelector("p").textContent=e.message||"Foto indisponível.";}
   };
 
