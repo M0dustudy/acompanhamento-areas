@@ -3737,7 +3737,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const modulesOrder=[...["field","harvest","paused","finished","reception","titulation","stock","labels","agenda","reports","performance"].filter(k=>moduleMap.has(k)),...moduleRows.map(x=>x.key).filter(k=>!vaModuleDetails[k])];
     const state=k=>moduleDraft[k]?"Liberado":"Restrito";
     const checkbox=(name,title,desc,checked,attrs="",disabled=false)=>'<label class="va-matrix-toggle"><span><strong>'+safe(title)+'</strong>'+(desc?'<small>'+safe(desc)+'</small>':"")+'</span><input type="checkbox" name="'+safe(name)+'" '+attrs+' '+(checked?"checked":"")+' '+(disabled?"disabled":"")+' aria-label="'+safe(title)+'"></label>';
-    const summary=()=>'<span><b>'+Object.values(moduleDraft).filter(Boolean).length+'</b> blocos disponíveis</span><span><b>'+(moduleDraft.reports?vfTypeKeys.filter(t=>reportDraft[t].view).length:0)+'</b> tipos de relatório</span>';
+    const summary=()=>{const nm=Object.values(moduleDraft).filter(Boolean).length,nr=moduleDraft.reports?vfTypeKeys.filter(t=>reportDraft[t].view).length:0;return '<span><b>'+nm+'</b> '+(nm===1?'bloco disponível':'blocos disponíveis')+'</span><span><b>'+nr+'</b> '+(nr===1?'tipo de relatório':'tipos de relatório')+'</span>';};
     const moduleButtons=()=>modulesOrder.map(k=>'<button type="button" class="va-matrix-module" data-access-module="'+safe(k)+'" aria-pressed="'+(selected===k)+'"><span><strong>'+safe(label(k))+'</strong><small class="'+(moduleDraft[k]?"is-on":"")+'">'+state(k)+'</small></span><i aria-hidden="true">›</i></button>').join("");
     const reportCard=t=>{
       const r=reportDraft[t],off=!moduleDraft.reports,inactive=off||!r.view,names=vaReportLabels[t];
@@ -3769,7 +3769,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       });
     const holder=q("#va-management-modal");holder?.classList.add("va-permissions-dialog","va-access-matrix-dialog");
     const form=q("#va-modal-form",holder),submit=q('button[type="submit"]',form);
-    submit.textContent="Salvar permissões";
+    submit.textContent="Salvar permissões";const scroll=document.createElement("div");scroll.className="va-matrix-scroll";const footer=q(".va-modal-buttons",form);while(form.firstChild&&form.firstChild!==footer)scroll.appendChild(form.firstChild);form.insertBefore(scroll,footer);
     const repaint=(focus=null)=>{
       q("[data-matrix-panel]",holder).innerHTML=panel();q("[data-matrix-nav]",holder).innerHTML=moduleButtons();q(".va-matrix-summary",holder).innerHTML=summary();
       q("[data-matrix-select]",holder).innerHTML=modulesOrder.map(k=>'<option value="'+safe(k)+'" '+(k===selected?"selected":"")+'>'+safe(label(k))+' · '+state(k)+'</option>').join("");
