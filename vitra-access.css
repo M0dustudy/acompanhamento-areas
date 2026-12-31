@@ -3637,3 +3637,7 @@ dialog.vf-pilot-zoom[open]>header>[data-photo-close]{grid-column:3;justify-self:
  #va-management-modal.vf-dialog[data-step="4"] .vf-history-entry{grid-template-columns:minmax(0,1.35fr) minmax(0,.75fr) minmax(245px,260px)!important}
  #va-management-modal.vf-dialog[data-step="4"] .vf-history-entry>:is(.vf-history-top,.vf-history-meta,.vf-actions){grid-column:auto!important}
 }
+/* Official field marker is invisible when synchronized; status only on fallback. */
+#panel>.vf-field-official-status[hidden]{display:none!important}
+#panel>.vf-field-official-status:not([hidden]){display:block!important;padding:6px 10px!important;margin:0 0 8px!important;min-height:0!important;border-radius:8px!important;font-size:11px!important}
+#panel>.vf-field-official-status .vf-pilot-connection{display:block;color:#4b6251;font-size:11px!important;margin:0!important}

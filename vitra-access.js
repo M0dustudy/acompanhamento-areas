@@ -876,6 +876,10 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     try{return await fetch(url,{...options,signal:controller.signal})}finally{clearTimeout(timer)}
   };
   const calendar=window.VITRA_AGENDA;
+  const fieldModuleKeys=["field","harvest","paused","finished"];
+  const fieldModules=p=>p?.enabled===true&&["master","member"].includes(p.role)?fieldModuleKeys.filter(k=>p.role==="master"||p.module_access?.[k]!==false):[];
+  const fieldScope=p=>fieldModules(p).join("|");
+  const fieldGrant=p=>!!fieldScope(p);
   const grantFor=p=>p?.enabled===true&&(p.role==="master"||p.module_access?.agenda===true);
   const labelGrant=p=>p?.enabled===true&&(p.role==="master"||p.module_access?.labels===true);
   const sameAccount=(p,q)=>!!p?.username&&p.username===q?.username&&(p.id||null)===(q.id||null);
@@ -906,6 +910,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       if(stockGrant(p))g.stockKey=(same&&stockGrant(old.profile)&&(old.stockKey||(vfOwner(p)?old.labelKey:null)))||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       if(perfGrant(p))g.stockIndexKey=(same&&perfGrant(old.profile)&&old.stockIndexKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       if(labelGrant(p))g.labelKey=(same&&labelGrant(old.profile)&&old.labelKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+      if(fieldGrant(p))g.fieldKey=(same&&fieldScope(old.profile)===fieldScope(p)&&(old.fieldKey||(vfOwner(p)?old.stockKey||old.labelKey:null)))||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       if(grantFor(p))g.agendaKey=(same&&grantFor(old.profile)&&old.agendaKey)||btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
       localStorage.setItem(OFFLINE_KEY,JSON.stringify(g));
     }catch{forgetOffline()}
@@ -2133,42 +2138,71 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     }catch{return false}
   }
   // Pré-colheita: titular exclusivo, cache separado do estoque e sem gravação nos módulos oficiais.
+  // Official field source; existing grants, no new editing permission.
   const fieldPilotKey="vitra_field_pilot_owner_v1",fieldPilotPhotosKey="vitra_field_pilot_photos_v1";
-  let fieldPilotMem=null,fieldPilotPending=null,fieldPilotEpoch=0,fieldPhotoQueue=Promise.resolve();
-  const fieldPilotAllowed=()=>vfOwner(me)&&me.enabled===true&&(vfLocal()?sameAccount(me,offlineProfile())&&vfOwner(offlineProfile()):!!session?.access_token);
+  let fieldPilotMem=null,fieldPilotPending=null,fieldPilotEpoch=0,fieldPhotoQueue=Promise.resolve(),fieldSessionSignature="";
+  const fieldPilotAllowed=()=>fieldGrant(me)&&(vfLocal()?sameAccount(me,offlineProfile())&&fieldScope(me)===fieldScope(offlineProfile()):!!session?.access_token);
   window.VITRA_FIELD_PILOT_ALLOWED=fieldPilotAllowed;
-  window.addEventListener("vitra:logout",()=>{fieldPilotEpoch++;fieldPilotMem=null;fieldPilotPending=null;const z=document.querySelector(".vf-pilot-zoom");if(z?.open)z.close();z?.remove();void vpStore("readwrite",s=>{s.delete(fieldPilotPhotosKey);return s.delete(fieldPilotKey)}).catch(()=>{})});
-  async function fieldPilotRead(key){if(!fieldPilotAllowed())return null;const owner=me,epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&sameAccount(owner,me)&&fieldPilotAllowed();try{const encrypted=await vpStore("readonly",s=>s.get(key));if(!encrypted||!valid())return null;const data=await vpCrypt(encrypted,true);return valid()?data:null}catch{return null}}
-  async function fieldPilotWrite(key,data,valid){try{const encrypted=await vpCrypt(data);if(!encrypted||!valid())return false;await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,key)});return valid()}catch{return false}}
+  window.VITRA_FIELD_PILOT_OWNER=()=>vfOwner(me);
+  function fieldCacheKey(key,owner=me){return key+":official:"+encodeURIComponent(String(owner?.id||owner?.username||""));}
+  function fieldClear(owner,removeCache=false){
+    fieldPilotEpoch++;fieldPilotMem=null;fieldPilotPending=null;
+    const z=document.querySelector(".vf-pilot-zoom");if(z?.open)z.close();z?.remove();window.VITRA_FIELD_PILOT_CLEAR?.();
+    if(removeCache&&owner)void vpStore("readwrite",s=>{s.delete(fieldCacheKey(fieldPilotPhotosKey,owner));s.delete(fieldCacheKey(fieldPilotKey,owner));if(vfOwner(owner)){s.delete(fieldPilotPhotosKey);s.delete(fieldPilotKey);}}).catch(()=>{});
+  }
+  window.addEventListener("vitra:logout",()=>{const owner=fieldPilotMem?.owner||fieldPilotPending?.owner||me||offlineProfile();fieldSessionSignature="";fieldClear(owner,true)});
+  async function fieldCrypt(data,read=false){
+    const grant=offlineGrant(),k=grant?.fieldKey||(vfOwner(me)?grant?.stockKey||grant?.labelKey:null);
+    if(!k||!sameAccount(grant?.profile,me)||fieldScope(grant.profile)!==fieldScope(me)||!fieldPilotAllowed())return null;
+    const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(k),c=>c.charCodeAt(0)),"AES-GCM",false,[read?"decrypt":"encrypt"]);
+    if(read){const p=JSON.parse(data),iv=Uint8Array.from(atob(p.iv),c=>c.charCodeAt(0)),bytes=Uint8Array.from(atob(p.data),c=>c.charCodeAt(0));return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv},key,bytes)));}
+    const iv=crypto.getRandomValues(new Uint8Array(12)),bytes=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(data))));
+    let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return JSON.stringify({iv:btoa(String.fromCharCode(...iv)),data:btoa(raw)});
+  }
+  async function fieldPilotRead(key){
+    if(!fieldPilotAllowed())return null;const owner=me,scope=fieldScope(me),epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&sameAccount(owner,me)&&scope===fieldScope(me)&&fieldPilotAllowed();
+    try{
+      let encrypted=await vpStore("readonly",s=>s.get(fieldCacheKey(key,owner)));if(!encrypted&&vfOwner(owner))encrypted=await vpStore("readonly",s=>s.get(key));
+      if(!encrypted||!valid())return null;const data=await fieldCrypt(encrypted,true);return valid()?data:null;
+    }catch{return null}
+  }
+  async function fieldPilotWrite(key,data,valid){try{const owner=me,encrypted=await fieldCrypt(data);if(!encrypted||!valid())return false;await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,fieldCacheKey(key,owner))});return valid()}catch{return false}}
   function fieldPilotAcquire(){
     if(!fieldPilotAllowed())return Promise.reject(Error("Sem autorização."));
-    const owner=me,epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&sameAccount(owner,me)&&fieldPilotAllowed();
-    if(fieldPilotPending?.owner&&sameAccount(owner,fieldPilotPending.owner))return fieldPilotPending.promise;
-    const pending={owner,promise:null};
+    const owner=me,scope=fieldScope(me),complete=fieldModules(me).length===4,epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&sameAccount(owner,me)&&scope===fieldScope(me)&&fieldPilotAllowed();
+    const sameCache=fieldPilotMem?.scope===scope&&sameAccount(fieldPilotMem?.owner,owner);
+    if(fieldPilotPending?.scope===scope&&sameAccount(owner,fieldPilotPending.owner))return fieldPilotPending.promise;
+    const pending={owner,scope,promise:null};
     pending.promise=(async()=>{
-      const cached=sameAccount(fieldPilotMem?.owner,owner)?null:await fieldPilotRead(fieldPilotKey);
-      const prior=sameAccount(fieldPilotMem?.owner,owner)?fieldPilotMem.data:cached?{...cached,cacheSaved:true}:null;
+      const cached=sameCache?null:await fieldPilotRead(fieldPilotKey);
+      const accepted=cached&&(cached.scope===scope||(!cached.scope&&vfOwner(owner)&&complete));
+      const prior=sameCache?fieldPilotMem.data:accepted?{...cached,scope,complete,cacheSaved:true}:null;
       if(!valid())throw Error("Sessão alterada.");
-      if(vfLocal()){if(!prior)throw Error("Nenhuma cópia offline disponível.");const next={...prior,offline:true};fieldPilotMem={owner,data:next};return next;}
+      if(vfLocal()){if(!prior)throw Error("Nenhuma cópia offline disponível.");const next={...prior,offline:true};fieldPilotMem={owner,scope,data:next};return next;}
       try{
         await freshSession();if(!valid())throw Error("Sessão alterada.");
         const res=await timedFetch(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"list",known:prior?.status?.fingerprint||null})});
         const data=await res.json();if(!valid())throw Error("Sessão alterada.");
-        if(res.status===401||res.status===403){fieldPilotMem=null;throw Object.assign(Error("Sem autorização."),{denied:true});}
+        if(res.status===401||res.status===403){fieldClear(owner,true);throw Object.assign(Error("Sem autorização."),{denied:true});}
         if(!res.ok||!data.ok)throw Error(data.message||"Consulta indisponível.");
-        if(data.unchanged&&prior){const next={...prior,status:data.status,offline:false};if(prior.cacheSaved===false||prior.status?.last_success!==data.status?.last_success)next.cacheSaved=await fieldPilotWrite(fieldPilotKey,{ok:true,status:next.status,rows:next.rows},valid);if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,data:next};return next;}
-        const ids=new Set(data.rows?.map(r=>r.id));if(!Array.isArray(data.rows)||ids.size!==data.rows.length||data.rows.length!==data.status.source_rows||prior?.rows?.some(r=>!ids.has(r.id)))throw Error("Histórico incompleto.");
-        const next={...data,offline:false,cacheSaved:await fieldPilotWrite(fieldPilotKey,data,valid)};if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,data:next};return next;
-      }catch(e){if(!valid()||e.denied)throw e;if(prior){const next={...prior,offline:true};fieldPilotMem={owner,data:next};return next;}throw e;}
+        if(data.scope!==scope||data.complete!==complete)throw Error("Escopo da consulta inválido.");
+        if(data.unchanged&&prior){const next={...prior,status:data.status,scope,complete,offline:false};if(prior.cacheSaved===false||cached&&!cached.scope||prior.status?.last_success!==data.status?.last_success)next.cacheSaved=await fieldPilotWrite(fieldPilotKey,{ok:true,status:next.status,rows:next.rows,scope,complete},valid);if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,scope,data:next};return next;}
+        if(!Array.isArray(data.rows))throw Error("Histórico incompleto.");
+        const ids=new Set(data.rows.map(r=>r.id));if(ids.size!==data.rows.length||data.rows.length!==data.status.source_rows||complete&&prior?.rows?.some(r=>!ids.has(r.id)))throw Error("Histórico incompleto.");
+        const next={...data,offline:false,cacheSaved:await fieldPilotWrite(fieldPilotKey,data,valid)};if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,scope,data:next};
+        // Data may leave a partial module after a harvest movement. Never keep
+        // an opened photo accessible in the local cache after its read scope ends.
+        fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const old=await fieldPilotRead(fieldPilotPhotosKey);if(!Array.isArray(old)||!valid())return;const authorized=new Set(data.rows.flatMap(r=>(r.photos||[]).map(p=>r.id+"|"+r.revision+"|"+p.url))),legacy=new Set(data.rows.filter(r=>Number(r.revision)===1).flatMap(r=>(r.photos||[]).map(p=>p.url)));const keep=old.filter(x=>x.key?authorized.has(x.key):legacy.has(x.url));if(keep.length!==old.length)await fieldPilotWrite(fieldPilotPhotosKey,keep,valid);}).catch(()=>{});
+        return next;
+      }catch(e){if(!valid()||e.denied)throw e;if(prior){const next={...prior,offline:true};fieldPilotMem={owner,scope,data:next};return next;}throw e;}
     })().finally(()=>{if(fieldPilotPending===pending)fieldPilotPending=null});fieldPilotPending=pending;return pending.promise;
   }
-  async function openFieldPilot(){
-    if(!fieldPilotAllowed())return;
-    const owner=me;
-    try{const data=await fieldPilotAcquire();if(fieldPilotAllowed()&&sameAccount(owner,me))window.VITRA_FIELD_PILOT_SHOW?.(data);}
-    catch(e){if(fieldPilotAllowed()&&sameAccount(owner,me))alert(e.message||"Pré-colheita indisponível.");}
+  function refreshFieldPilot(){
+    const sig=me?String(me.id||me.username)+"|"+fieldScope(me):"";
+    if(sig!==fieldSessionSignature){fieldClear(fieldPilotMem?.owner||fieldPilotPending?.owner,!!fieldSessionSignature);fieldSessionSignature=sig;}
+    if(!document.hidden&&fieldPilotAllowed())void fieldPilotAcquire().then(data=>window.VITRA_FIELD_PILOT_UPDATE?.(data)).catch(()=>{window.VITRA_FIELD_PILOT_FALLBACK?.()});
   }
-  function refreshFieldPilot(){if(!document.hidden&&fieldPilotAllowed())void fieldPilotAcquire().then(data=>window.VITRA_FIELD_PILOT_UPDATE?.(data)).catch(()=>{});}
+  window.VITRA_FIELD_REFRESH=refreshFieldPilot;
   window.addEventListener("online",refreshFieldPilot);
   window.addEventListener("offline",refreshFieldPilot);
   document.addEventListener("visibilitychange",refreshFieldPilot);
@@ -2177,10 +2211,10 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   // using the same source path as stock, with an authenticated proxy fallback.
   const fieldPhotoMime=b=>b[0]===255&&b[1]===216&&b[2]===255?"image/jpeg":b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71&&b[4]===13&&b[5]===10&&b[6]===26&&b[7]===10?"image/png":String.fromCharCode(...b.slice(0,4))==="RIFF"&&String.fromCharCode(...b.slice(8,12))==="WEBP"?"image/webp":null;
   const fieldPhotoContext=(url,recordId,revision)=>{
-    if(!fieldPilotAllowed()||!fieldPilotMem?.data.rows.some(r=>r.id===recordId&&Number(r.revision)===Number(revision)&&r.photos?.some(p=>p.url===url)))throw Error("Foto sem autorização ou avaliação atualizada.");
-    const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="download.paripassu.com.br"||!u.pathname.startsWith("/public/clicq/")||u.username||u.password)throw Error("Foto inválida.");
+    if(!fieldPilotAllowed()||fieldPilotMem?.scope!==fieldScope(me)||!fieldPilotMem?.data.rows.some(r=>r.id===recordId&&Number(r.revision)===Number(revision)&&r.photos?.some(p=>p.url===url)))throw Error("Foto sem autorização ou avaliação atualizada.");
+    const allowedImage=u=>typeof u==="string"&&/^https:\/\/download\.paripassu\.com\.br\/(?:public\/clicq\/(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)|backup\/checklist2\/files\/aplicacao_questionario\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/\d{10,17}\.(?:jpg|jpeg|png|webp))$/i.test(u);if(!allowedImage(url))throw Error("Foto inválida.");
     const owner=me,epoch=fieldPilotEpoch;
-    return ()=>epoch===fieldPilotEpoch&&fieldPilotAllowed()&&sameAccount(owner,me)&&fieldPilotMem?.data.rows.some(r=>r.id===recordId&&Number(r.revision)===Number(revision)&&r.photos?.some(p=>p.url===url));
+    return ()=>epoch===fieldPilotEpoch&&fieldPilotAllowed()&&sameAccount(owner,me)&&fieldPilotMem?.scope===fieldScope(me)&&fieldPilotMem?.data.rows.some(r=>r.id===recordId&&Number(r.revision)===Number(revision)&&r.photos?.some(p=>p.url===url));
   };
   async function fieldPhotoResponse(url,options,timeout){
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout),max=12*1024*1024;
@@ -2205,7 +2239,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     let blob;
     try{blob=await fieldPhotoResponse(url,{credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store"},12000);}
     catch(e){if(!valid())throw Error("Sessão alterada.");await freshSession();if(!valid())throw Error("Sessão alterada.");
-      blob=await fieldPhotoResponse(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"photo",url})},35000);}
+      blob=await fieldPhotoResponse(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"photo",url,recordId,revision})},35000);}
     if(!valid())throw Error("Sessão alterada.");
     if(needCache){const copy=blob;fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const arr=new Uint8Array(await copy.arrayBuffer());let raw="";for(let i=0;i<arr.length;i+=8192)raw+=String.fromCharCode(...arr.subarray(i,i+8192));if(!valid())return;const item={key:cacheKey,url,mime:copy.type,data:btoa(raw)},prev=await fieldPilotRead(fieldPilotPhotosKey)||[];let total=item.data.length;const next=[item];for(const x of prev){if(x.key!==cacheKey&&!(x.url===url&&!x.key)&&total+x.data.length<20*1024*1024){next.push(x);total+=x.data.length}}await fieldPilotWrite(fieldPilotPhotosKey,next,valid)});}
     return blob;
@@ -2232,7 +2266,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     try{fieldPhotoContext(url,recordId,revision)}catch{return;}
     const entries=Array.isArray(collection)&&collection.length?collection:[{url,label}];
     const old=document.querySelector(".vf-pilot-zoom");if(old){if(old.open)old.close();old.remove();}
-    const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.setAttribute("aria-labelledby","vf-pilot-photo-group");
+    const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.dataset.recordId=recordId;d.dataset.revision=String(revision);d.setAttribute("aria-labelledby","vf-pilot-photo-group");
     d.innerHTML='<header><div><strong id="vf-pilot-photo-group" data-photo-group></strong></div><button type="button" data-photo-close aria-label="Fechar foto">✕</button></header><div class="vf-pilot-view-body" aria-live="polite"></div><footer><button type="button" data-photo-prev aria-label="Foto anterior">‹ <span>Anterior</span></button><span data-photo-counter></span><button type="button" data-photo-next aria-label="Próxima foto"><span>Próxima</span> ›</button></footer>';
     document.body.append(d);const content=d.querySelector(".vf-pilot-view-body"),previous=d.querySelector("[data-photo-prev]"),next=d.querySelector("[data-photo-next]"),counter=d.querySelector("[data-photo-counter]");
     let cursor=Math.max(0,Math.min(entries.length-1,index)),generation=0;
@@ -2972,13 +3006,11 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (labelAllowed()?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
-      (fieldPilotAllowed()?'<button type="button" id="va-field-pilot">Acompanhamento · teste privado</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
     placeDesktopHeader();
     q("#va-signout", account).addEventListener("click", logout);
-    q("#va-field-pilot",account)?.addEventListener("click",()=>{account.open=false;void openFieldPilot();});
     q("#va-update-data", account).addEventListener("click",()=>{
       account.open=false;
       window.VitraUpdates?.check(true);

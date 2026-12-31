@@ -1,8 +1,8 @@
-name: Pré-colheita piloto — interface
+name: Campo PariPassu — interface e acesso
 on:
   push:
-    branches: ['pilot/acompanhamento-20261231','main']
-    paths: ['index.html','vitra-access.js','vitra-access.css','vitra-areas.js','scripts/testar-acompanhamento-piloto.mjs','.github/workflows/acompanhamento-piloto.yml']
+    branches: ['pilot/acompanhamento-20261231','pilot/campo-oficial-20261231','main']
+    paths: ['index.html','vitra-access.js','vitra-access.css','vitra-areas.js','scripts/testar-acompanhamento-piloto.mjs','supabase/functions/vitra-field-pilot/**','.github/workflows/acompanhamento-piloto.yml']
 permissions:
   contents: read
 jobs:
@@ -20,11 +20,13 @@ jobs:
             /manifest.webmanifest
             /imagens/
             /scripts/
+            /supabase/functions/vitra-field-pilot/
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: node scripts/testar-versao-titulacao.mjs
       - run: node scripts/testar-acompanhamento-piloto.mjs
   webkit:
     runs-on: ubuntu-24.04
@@ -40,6 +42,7 @@ jobs:
             /manifest.webmanifest
             /imagens/
             /scripts/
+            /supabase/functions/vitra-field-pilot/
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:

@@ -5,7 +5,7 @@ const validTime=s=>isDate(s.slice(0,10))&&/^\d{2}\/\d{2}\/\d{4} ([01]\d|2[0-3]):
 const dateKey=s=>s.slice(0,10).split('/').reverse().join('-')+s.slice(10);
 const idKey=s=>/^\d+$|^\d{1,3}(?:\.\d{3})+$/.test(s)?s.replace(/\./g,''):null;
 const questionNames=['1.1 VARIEDADE','1.2 PREVISÃO DE COLHEITA','1.3 NECESSIDADE DE PRÉ - LIMPEZA','2.1 PADRÃO CAMPESITA','2.2 PADRÃO EXPORTAÇÃO','2.3 PADRÃO EXTRA A','2.4 PADRÃO EXTRA','3.1 ÁCARO','3.2 MOSCA DA FRUTA','3.3 PRESENÇA OU DANO DE LAGARTA','3.4 CIGARRINHA','3.5 PODRIDÃO','3.6 COCHONILHA','3.7 LASIOTHYRIS','3.8 OÍDIO','3.9 GLOMERELLA','3.10 BAGAS RACHADAS','4.1 BAGA DURA','4.2 CICATRIZ','4.3 MURCHAS','4.4 BAGAS TRANSLÚCIDAS','4.5 POEIRA','4.6 CACHOS RALOS','5.1 PROBLEMAS QUE DIFICULTAM A COLHEITA'];
-const allowedImage=u=>{try{const p=new URL(u);return p.protocol==='https:'&&p.hostname==='download.paripassu.com.br'&&p.pathname.startsWith('/public/clicq/')&&/\.(jpg|jpeg|png|webp)$/i.test(p.pathname)&&!p.username&&!p.password}catch{return false}};
+export const allowedImage=u=>typeof u==="string"&&/^https:\/\/download\.paripassu\.com\.br\/(?:public\/clicq\/(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)|backup\/checklist2\/files\/aplicacao_questionario\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/\d{10,17}\.(?:jpg|jpeg|png|webp))$/i.test(u);
 const numeric=s=>{const n=Number(s.replace(',','.'));return Number.isFinite(n)&&n>=0&&n<=100?n:null};
 const show=n=>String(n).replace('.',',');
 const kinds=[
