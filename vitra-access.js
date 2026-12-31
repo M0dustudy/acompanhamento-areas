@@ -671,6 +671,11 @@ function mount(root,o={}){
  if(o.record&&external(d))clearAssociation(d);
  if(o.factorConfirmed===true||o.record?.factorConfirmed===true)d.factorConfirmed=true;function restoreViModes(){d.groups.forEach(g=>g.rows.forEach(r=>{delete r._suggested;delete r._manualVi;if(r.viMode==='auto')r._suggested=true;else r._manualVi=true;}));}if(o.record)restoreViModes();
  let rangeDraft=null,identityLocked=!!o.record&&!(external(d)&&ownProducer(d.producer)),notice='',busy=false,dirty=!o.record,closed=false,areaOpen=!d.area,query='',editVi=new Set();
+ // O DOM de entrada é reconstruído ao editar áreas/intervalos. O atualizador
+ // consulta o estado real deste formulário, não referências a inputs antigos.
+ root.setAttribute('data-vitra-report-draft','');
+ root.vitraReportHasUnsavedChanges=()=>!closed&&(busy||dirty||!!rangeDraft);
+ function releaseUpdateGuard(){root.removeAttribute('data-vitra-report-draft');delete root.vitraReportHasUnsavedChanges;}
  const canWrite=()=>typeof o.canWrite==='function'?o.canWrite():o.canWrite!==false;const canExport=()=>typeof o.canExport==='function'?o.canExport():o.canExport!==false;
  const selected=()=>!external(d)?areas.find(a=>String(a.area)===String(d.area)&&(!d.cycleId||String(a.cycleId)===String(d.cycleId))&&(!d.poda||iso(a.poda)===iso(d.poda))):undefined;
  const harvest=a=>a?(a.harvestDate||a.expectedHarvestDate||a.colheita||a.dataColheita||a.prevColheita||a.cycleHarvest||''):(d.harvestDate||'');
@@ -787,7 +792,7 @@ function mount(root,o={}){
  }
  function blurNumeric(e){const el=e.target,k=el.dataset.k;if(!['vi','vf'].includes(k)||!canWrite())return;const g=+el.dataset.g,i=+el.dataset.i,r=d.groups[g]?.rows[i];if(!r||!Number.isFinite(num(el.value))||Math.abs(num(el.value)*1000-Math.round(num(el.value)*1000))>1e-7)return;const v=numericText(num(el.value));el.value=v;r[k]=v;refreshRow(g,i);if(k==='vf')propagate(g,i);}
  function exportStatus(message){status(message);const n=root.querySelector('[data-export-notice]');if(n){n.textContent=message;n.scrollIntoView({block:'nearest'});}}
- function navigate(act){if(closed||busy)return false;if(dirty&&canWrite()&&(d.area||d.observation||rangeDraft||d.groups.some(hasReadings))&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return false;closed=true;root.removeEventListener('input',input);root.removeEventListener('focusout',blurNumeric);root.removeEventListener('click',action);(act==='home'?o.onHome||o.onBack:o.onBack)?.();return true;}
+ function navigate(act){if(closed||busy)return false;if(dirty&&canWrite()&&(d.area||d.observation||rangeDraft||d.groups.some(hasReadings))&&!confirm('Há alterações não salvas. Sair desta avaliação?'))return false;closed=true;releaseUpdateGuard();root.removeEventListener('input',input);root.removeEventListener('focusout',blurNumeric);root.removeEventListener('click',action);(act==='home'?o.onHome||o.onBack:o.onBack)?.();return true;}
  async function action(e){
   const b=e.target.closest('[data-act]');if(!b||!root.contains(b)||busy)return;const act=b.dataset.act,g=+b.dataset.g,i=+b.dataset.i;
   if(act==='back'||act==='home'){navigate(act);return;} if(act==='new'){if(!canWrite())return;if(dirty&&!confirm('Há alterações não salvas. Começar uma nova avaliação sem salvá-las?'))return;d=fresh();identityLocked=false;rangeDraft=null;areaOpen=true;query='';editVi.clear();dirty=true;notice='';o.onNew?.();render();root.scrollIntoView({block:'start'});return;}
@@ -836,12 +841,17 @@ function mount(root,o={}){
    if(!identityReady())throw Error('Corrija a identificação da válvula e do produtor antes de continuar.');
    if(rangeDraft||!hasPlan())throw Error('Defina e aplique o plano de amostragem antes de continuar.');const skipped=d.groups.filter(g=>g.skipped).map(g=>g.condition);const skipNote=skipped.length?'Condição não avaliada (amostra indisponível): '+skipped.join(', ')+'.':'';const record=validate({...d,observation:[d.observation,skipNote].filter(Boolean).join('\n'),groups:d.groups.filter(g=>!g.skipped)});record.groups.forEach(x=>x.rows.forEach(r=>{r.viMode=r._suggested&&!r._manualVi?'auto':'manual';delete r._suggested;delete r._manualVi;}));
    if(act==='save'||(dirty&&canWrite()&&['pdf','png'].includes(act))){if(!canWrite()||typeof o.onSave!=='function')throw Error('Salvamento não autorizado.');const result=await o.onSave(record);if(result===false)throw Error('O salvamento não foi confirmado.');d=result?.record?copy(result.record):result?.id?copy(result):record;restoreViModes();dirty=false;identityLocked=true;areaOpen=false;render();status(result?.message||(result?.pending||result?.synced===false?'Avaliação salva offline; aguardando sincronização.':'Avaliação salva.'));}
+   // PDF e imagem continuam salvando antes desta verificação. Se houver uma
+   // publicação mais recente, nenhum artefato obsoleto sai; o registro não se perde.
+   if(['preview','pdf','png'].includes(act)){
+    try{await window.VitraUpdates?.ensureReportCurrent?.();}catch(err){root.querySelector('[data-preview]')?.replaceChildren();throw err;}
+   }
    if(act==='preview'){const box=root.querySelector('[data-preview]');box.replaceChildren(...pages(record,false).map(p=>p.canvas));box.scrollIntoView({block:'nearest'});}
    else if(act==='pdf'){if(!canExport())throw Error('Exportação não autorizada.');const name='VITRA-titulacao-'+record.area.replace(/[^A-Za-z0-9_-]/g,'-')+'-'+record.date+'.pdf';const result=await download(pdf(record),name);exportStatus(result);}
    else if(act==='png'){if(!canExport())throw Error('Exportação não autorizada.');const blobs=await png(record),names=blobs.map((_,i)=>'VITRA-titulacao-'+record.area.replace(/[^A-Za-z0-9_-]/g,'-')+'-'+record.date+(blobs.length>1?'-'+(i+1):'')+'.png');for(let i=0;i<blobs.length;i++){const result=await download(blobs[i],names[i]);exportStatus(result);if(result.includes('cancelado'))break;}}
-  }catch(err){const msg=err.message||'Não foi possível concluir a ação.';if(['pdf','png'].includes(act))exportStatus(msg);else status(msg);}finally{busy=false;b.disabled=false;}
+  }catch(err){const msg=err.message||'Não foi possível concluir a ação.';if(['preview','pdf','png'].includes(act))exportStatus(msg);else status(msg);}finally{busy=false;b.disabled=false;}
  }
- root.addEventListener('input',input);root.addEventListener('focusout',blurNumeric);root.addEventListener('click',action);render();return {getRecord:()=>copy(d),navigate,destroy(){closed=true;root.removeEventListener('input',input);root.removeEventListener('focusout',blurNumeric);root.removeEventListener('click',action);root.replaceChildren();}};
+ root.addEventListener('input',input);root.addEventListener('focusout',blurNumeric);root.addEventListener('click',action);render();return {getRecord:()=>copy(d),navigate,destroy(){closed=true;releaseUpdateGuard();root.removeEventListener('input',input);root.removeEventListener('focusout',blurNumeric);root.removeEventListener('click',action);root.replaceChildren();}};
 }
 Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,validate,pdf,png,pages,download,age});globalThis.VitraTitulacao=api;
 })();

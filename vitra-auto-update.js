@@ -6,7 +6,7 @@
  const PERIOD=120000,IDLE=12000,RETRY=30000;
  const canonical=new URL("./index.html",location.href);
  const dirty=new Set();
- let running=null,pending=false,lastCheck=0,lastUse=Date.now(),remoteTag=null,knownCurrent=false,manualNotice=false;
+ let running=null,pending=false,lastCheck=0,lastUse=Date.now(),remoteTag=null,knownCurrent=false,manualNotice=false,snapshotReady=false,preparing=null;
  const clean=new URL(location.href);
  if(clean.searchParams.has("_vitra_verificacao")||clean.searchParams.has("_vitra_atualizado")){
   clean.searchParams.delete("_vitra_verificacao");clean.searchParams.delete("_vitra_atualizado");history.replaceState(history.state,"",clean.href);
@@ -32,10 +32,10 @@
  }
  function safeToReload(){
   for(const field of dirty)if(!field.isConnected)dirty.delete(field);
-  return !document.hidden&&!document.documentElement.classList.contains("va-locked")&&!document.querySelector("#va-area-modal,#va-management-modal,#panel .vl-module")&&dirty.size===0&&!document.activeElement?.matches("textarea,[contenteditable='true']");
+  return !document.hidden&&!document.documentElement.classList.contains("va-locked")&&!document.querySelector("#va-area-modal,#va-management-modal,#panel .vl-module")&&![...document.querySelectorAll('[data-vitra-report-draft]')].some(el=>typeof el.vitraReportHasUnsavedChanges!=='function'||el.vitraReportHasUnsavedChanges())&&dirty.size===0&&!document.activeElement?.matches("textarea,[contenteditable='true']");
  }
  function reload(force=false){
-  if(!pending||!navigator.onLine||!safeToReload()||(!force&&Date.now()-lastUse<IDLE))return false;
+  if(!pending||!snapshotReady||!navigator.onLine||!safeToReload()||(!force&&Date.now()-lastUse<IDLE))return false;
   // A página antiga só é substituída após verificar que há uma versão válida online.
   let last=0;try{last=Number(sessionStorage.getItem("vitra_last_reload")||0)}catch{}
   if(!force&&Date.now()-last<RETRY)return false;
@@ -43,7 +43,24 @@
   const u=new URL(canonical.href);u.searchParams.set("_vitra_verificacao",String(Date.now()));
   location.replace(u.href);return true;
  }
- async function check(force=false){
+ // A detecção de versão não depende do cache. O cache continua atômico e
+ // somente autoriza a recarga automática quando todos os recursos estão prontos.
+ function prepareSnapshot(){
+  if(preparing)return preparing;
+  const expectedTag=remoteTag;
+  preparing=(async()=>{
+   await Promise.resolve();
+   try{
+    if(window.VitraOffline&&!(await window.VitraOffline.sync()))return false;
+    // A consulta pode ter descoberto outra publicação enquanto a cópia era preparada.
+    if(remoteTag!==expectedTag)return false;
+    return snapshotReady=true;
+   }catch{return false}
+   finally{preparing=null}
+  })();
+  return preparing;
+ }
+ async function check(force=false,forReport=false){
   if(!navigator.onLine){if(force)note("Sem internet. Consulta local preservada.");return false}
   if(running)return running;
   if(!force&&document.hidden)return false;
@@ -52,18 +69,24 @@
   running=(async()=>{
    try{
     // Nunca usar o primeiro HEAD online como prova de que o HTML local é atual.
-    if(!force&&knownCurrent&&remoteTag){
+    if(!force&&!forReport&&snapshotReady&&knownCurrent&&remoteTag){
      try{const h=await request("HEAD");if(tag(h)===remoteTag)return true}catch{}
     }
     const r=await request("GET"),body=await r.text(),remote=new DOMParser().parseFromString(body,"text/html");
     const current=signature(remote)===loaded;
-    // A sincronização inclui a cópia local completa, não apenas a resposta online.
-    if(window.VitraOffline&&!(await window.VitraOffline.sync())){
-     if(force)note("Cópia offline não confirmada. Última versão local preservada.");
-     return false;
+    const nextTag=tag(r);
+    if(!nextTag||remoteTag!==nextTag||pending===current)snapshotReady=false;
+    // Registre a publicação imediatamente; uma falha de cache nunca torna um relatório antigo atual.
+    knownCurrent=current;remoteTag=nextTag;pending=!current;
+    if(forReport){
+     if(!snapshotReady)prepareSnapshot();
+     return current;
     }
-    knownCurrent=current;remoteTag=tag(r);pending=!current;
-    if(pending){if(!reload(force)&&force)note("Atualização disponível. Termine a edição para atualizar.")}
+    if(!(await prepareSnapshot())){
+     if(force)note(pending?"Nova versão disponível; cópia offline ainda pendente. Dados locais preservados.":"Cópia offline não confirmada. Última versão local preservada.");
+     return current;
+    }
+    if(pending){if(!reload(force))note("Atualização disponível. Salve sua edição antes de voltar ao menu.")}
     else if(force){
      const events=window.VitraAreas?.refresh?await window.VitraAreas.refresh().catch(()=>false):true;
      note(events===false?"Dados publicados salvos; sincronização de movimentações pendente.":window.VitraOffline?"Dados atualizados e salvos para consulta offline.":"Dados publicados atualizados.");
@@ -83,6 +106,11 @@
  window.addEventListener("vitra:authenticated",()=>{if(pending)reload();else if(Date.now()-lastCheck>RETRY)check()});
  navigator.serviceWorker?.addEventListener("controllerchange",()=>check());
  setInterval(tick,5000);
- window.VitraUpdates={check};
+ async function ensureReportCurrent(){
+  if(navigator.onLine)await check(false,true);
+  if(pending)throw Error(!navigator.onLine?"Novo modelo de relatório disponível. Reconecte o Vitra para atualizar. Sua avaliação permanece preservada.":snapshotReady?"Novo modelo de relatório disponível. Salve a avaliação, volte ao menu e reabra o Vitra com internet. Depois abra a avaliação no Histórico.":"Novo modelo de relatório disponível. Sua avaliação está preservada. A atualização ainda não foi concluída; mantenha o Vitra conectado, salve e reabra a avaliação pelo Histórico.");
+  return true;
+ }
+ window.VitraUpdates={check,ensureReportCurrent};
  check();
 })();
