@@ -1,0 +1,24 @@
+name: Pré-colheita piloto — interface
+on:
+  push:
+    branches: ['pilot/acompanhamento-20261231','main']
+    paths: ['index.html','vitra-access.js','vitra-access.css','scripts/testar-acompanhamento-piloto.mjs','.github/workflows/acompanhamento-piloto.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !relatorios/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright-core@1.51.1 playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/testar-acompanhamento-piloto.mjs

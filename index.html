@@ -770,7 +770,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 #panel .field-reevaluation-label{display:block;font-size:10px;font-weight:750;color:#5e7666;letter-spacing:.035em;margin:0 0 5px}
 #panel .field-reevaluation-tabs{display:flex!important;flex-wrap:wrap!important;gap:5px!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;overflow:visible!important;scrollbar-width:none}
 #panel .field-reevaluation-tabs button{flex:0 0 auto!important;max-width:100%;min-width:0!important;min-height:32px!important;white-space:nowrap!important;padding:5px 9px!important;font-size:11px!important;line-height:1.2!important;font-weight:700!important;border-radius:8px!important;font-variant-numeric:tabular-nums}
-</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261230historico1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261230conciliacao1" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
+</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231piloto1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231piloto1" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
 .premium-area-card .area-harvest-line{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 11px;border:1px solid #dce9df;border-radius:10px;background:#f8fbf8}
@@ -2046,4 +2046,111 @@ function openKpi(k){if(k==="external-reception")openExternalReception();else if(
 
 function showHome(){stockOpen=false;stockDetail=false;st=null;ar=null;markMain("home");const p=document.querySelector("#panel");p.innerHTML="<section class=\"vitra-home\" id=\"vitraHome\"><div class=\"home-welcome\"><h2>Qualidade em sua essência.</h2></div></section>";window.scrollTo?.(0,0);document.querySelectorAll(".vitra-kpi").forEach(x=>{x.classList.remove("is-active");x.setAttribute("aria-pressed","false")})}
 showHome();
+
+// VITRA · Pré-colheita piloto. A projeção existe somente durante a consulta; nunca altera A.
+(function(){
+ let pilot=null;
+ const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ const id=s=>String(s||"").replace(/\D/g,"");
+ const variety=s=>norm(s).replace(/^brs\s+/,"");
+ const valid=()=>pilot&&window.VITRA_FIELD_PILOT_ALLOWED?.();
+ const dateKey=s=>String(s||"").slice(0,10).split('/').reverse().join('-');
+ function catalog(code){
+  const root=A[code];if(!root)return [];
+  return [root,...(root.cycleHistory||[]).map(x=>x.data)].filter(Boolean);
+ }
+ function resolveSource(row){
+  const cycles=catalog(row.area).filter(x=>variety(x.v)===variety(row.variety));
+  const existing=[];
+  for(const a of cycles)for(const [i,m] of Object.entries(a.fieldReportHistory||{})){
+   if(id(m.id)&&id(m.id)===row.id)existing.push({a,index:Number(i),match:"id"});
+  }
+  if(existing.length===1)return existing[0];if(existing.length>1)return null;
+  for(const a of cycles)for(const [i,m] of Object.entries(a.fieldReportHistory||{})){
+   if(m.date===row.date)existing.push({a,index:Number(i),match:"date"});
+  }
+  if(existing.length===1)return existing[0];if(existing.length>1)return null;
+  // Não vincular por uma válvula isoladamente: a safra precisa ser inequívoca.
+  const eligible=cycles.filter(a=>!!a.formationStatus===!!row.formation&&(row.formation?row.date===a.formationDate:[a.f,a.originalHarvestDate].includes(row.forecast))&&(!a.poda||dateKey(row.date)>=dateKey(a.poda)));
+  return eligible.length===1?{a:eligible[0],index:null,match:"cycle"}:null;
+ }
+ function buildProjection(a,code){
+  const rows=(pilot?.rows||[]).filter(x=>x.area===code).map(row=>({row,link:resolveSource(row)})).filter(x=>x.link?.a===a);
+  const c=(a.c||[]).map(x=>[...x]),history={...(a.fieldReportHistory||{})},mapped=new Map();
+  for(const {row,link} of rows){
+   let i=link.index;
+   if(i!==null&&mapped.has(i))continue; // never replace a second inspection with the first
+   if(i===null){i=c.length;const gap=campoPrazoCalendario(row.date,a.originalHarvestDate||a.f);c.push([(gap?String(gap).padStart(2,"0")+" dias":"Reavaliação")+" · "+row.date,"",""]);}
+   const official=c[i]?[...c[i]]:null;
+   c[i]=[c[i]?.[0]||"Reavaliação · "+row.date,row.summary,row.damage];
+   history[i]={...(history[i]||{}),id:row.id,date:row.date,forecast:row.forecast};
+   mapped.set(i,{row,official,link});
+  }
+  return {a:{...a,c,fieldReportHistory:history},mapped};
+ }
+ function decorate(){
+  if(!valid()||st!=="acomp")return;
+  const panel=document.querySelector("#panel");if(!panel)return;
+  panel.querySelector(".va-area-manage")?.remove();
+  const banner=document.createElement("div");banner.className="vf-pilot-banner";
+  banner.innerHTML='<div><b>Acompanhamento · teste privado</b><small>Campo pela PariPassu. Titulação e recepção do Vitra.</small></div><button type="button" data-vf-pilot-exit>Voltar</button>';
+  panel.prepend(banner);banner.querySelector("button").onclick=()=>{pilot=null;showHome()};
+  if(!ar)return;
+  const a=vitraCycleData(ar),proj=buildProjection(a,ar),field=panel.querySelector(".field-column"),formation=panel.querySelector(".vitra-formation-body");
+  if(a.formationStatus&&formation){
+   const f=[...proj.mapped.values()].find(x=>x.row.formation);
+   if(f){formation.querySelector(".area-doc-links")?.remove();formation.insertAdjacentHTML("beforeend",metaHtml(f.row)+photoHtml(f.row));bindPhotos(formation,f.row);}
+   return;
+  }
+  if(!field)return;
+  const key=ar+"|"+(a.cycleId||a.f||"legado"),rows=proj.a.c;
+  const withSource=[...proj.mapped.entries()].sort((x,y)=>dateKey(y[1].row.date).localeCompare(dateKey(x[1].row.date))||y[1].row.started.localeCompare(x[1].row.started));
+  let selected=pilot.selection[key];if(!Number.isInteger(selected)||!rows[selected]){selected=withSource[0]?.[0]??areaSelection(ar).c;pilot.selection[key]=selected;}
+  const linked=proj.mapped.get(selected),record=rows[selected];
+  const tabs=campoTabs(ar,proj.a,selected).replace(/onclick="areaTab\('[^']*','c',(-?\d+)\)"/g,'data-vf-pilot-index="$1"');
+  let body="";
+  if(!record)body='<span class="muted">Sem avaliação de campo registrada.</span>';
+  else if(!linked){
+   body='<span class="vf-pilot-source">Histórico preservado · PDF</span>'+campoFmt(record[1])+renderDanosCampo(record[2]||"")+ '<p class="vf-pilot-note">Este registro ainda não está disponível no link da PariPassu.</p>';
+  }else{
+   const r=linked.row;
+   const issues=[...(r.warnings||[])];
+   if(linked.link.match==="date")issues.push("Vinculado por área e data; a identificação da origem difere do histórico anterior.");
+   if(r.forecast&&a.f&&r.forecast!==a.f&&r.forecast!==a.originalHarvestDate)issues.push("Previsão informada na avaliação: "+r.forecast+". A previsão do acompanhamento continua preservada.");
+   // Valores da fonte são exibidos como estão. Nunca normalizar 95% ou 110% para 100% em silêncio.
+   body=campoFmt(r.summary)+renderDanosCampo(r.damage||"")+
+     (r.unquantified?.length?'<p class="vf-pilot-note">Sem quantidade informada: '+esc(r.unquantified.join(", "))+'.</p>':"")+
+     (issues.length?'<details class="vf-pilot-warning"><summary>Conferir avaliação</summary><ul>'+issues.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>'+(linked.official&&linked.official[1]?'<p><b>Registro anterior:</b> '+esc(linked.official[1])+'</p>':"")+'</details>':"")+
+     metaHtml(r)+photoHtml(r);
+  }
+  field.innerHTML='<h3>🌿 CAMPO</h3>'+tabs+'<div class="body">'+body+'</div>';
+  for(const b of field.querySelectorAll("[data-vf-pilot-index]"))b.onclick=()=>{pilot.selection[key]=Number(b.dataset.vfPilotIndex);render()};
+  if(linked)bindPhotos(field,linked.row);
+ }
+ function metaHtml(r){return '<div class="vf-pilot-meta"><div><small>Identificação do relatório</small><strong>'+esc(r.inspectionId)+'</strong></div><div><small>Avaliador</small><strong>'+esc(r.evaluator)+'</strong></div></div>'}
+ function photoHtml(r){const count=r.photos?.length||0;return count?'<details class="vf-pilot-photos"><summary><span>Fotos da avaliação</span><small>'+count+' '+(count===1?'foto':'fotos')+'</small></summary><div class="vf-pilot-gallery" aria-live="polite"></div></details>':""}
+ function bindPhotos(root,r){
+  const d=root.querySelector(".vf-pilot-photos");if(!d)return;
+  d.addEventListener("toggle",()=>{if(!d.open||!valid())return;const target=d.querySelector(".vf-pilot-gallery");if(target.childElementCount)return;
+   const grouped=new Map();for(const p of r.photos||[]){if(!grouped.has(p.label))grouped.set(p.label,[]);grouped.get(p.label).push(p);}
+   for(const [label,photos] of grouped){
+    const group=document.createElement("section");group.innerHTML='<h5>'+esc(label)+'</h5><div class="vf-pilot-thumbs"></div>';target.append(group);
+    photos.forEach((p,i)=>{
+     const button=document.createElement("button");button.type="button";button.className="vf-pilot-photo";button.textContent="Foto "+(i+1);button.setAttribute("aria-label",label+": foto "+(i+1));group.lastElementChild.append(button);
+     button.onclick=()=>{if(!valid())return;window.VITRA_FIELD_PILOT_OPEN_PHOTO?.(p.url,label);};
+     // Thumbnail fetch only after opening the evidence panel; no bulk prefetch at page load.
+     if(navigator.onLine){const im=new Image();im.alt="";im.loading="lazy";im.referrerPolicy="no-referrer";im.onload=()=>{if(valid()&&button.isConnected)button.replaceChildren(im)};im.src=p.url;}
+    });
+   }
+  });
+ }
+ const oldRender=render;render=function(){oldRender();if(pilot&&!valid()){pilot=null;return;}decorate()};
+ const oldPs=ps;ps=function(s){pilot=null;return oldPs(s)};
+ const oldMark=markMain;markMain=function(k){if(k!=="acomp")pilot=null;return oldMark(k)};
+ window.VITRA_FIELD_PILOT_SHOW=function(data){if(!window.VITRA_FIELD_PILOT_ALLOWED?.()||!Array.isArray(data?.rows))return;pilot=null;oldPs("acomp");pilot={rows:data.rows,selection:{},status:data.status};render()};
+ window.VITRA_FIELD_PILOT_UPDATE=function(data){if(!valid()||!Array.isArray(data?.rows)||pilot.status?.fingerprint===data.status?.fingerprint)return;pilot.rows=data.rows;pilot.status=data.status;pilot.selection={};render()};
+ window.VITRA_FIELD_PILOT_ACTIVE=()=>!!valid();
+ window.addEventListener("vitra:logout",()=>{pilot=null;});
+})();
+
 </script></body></html>

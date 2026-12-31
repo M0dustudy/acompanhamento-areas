@@ -1974,6 +1974,66 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       catch{if(!valid())return false;localStorage.setItem(key,encrypted);return true;}
     }catch{return false}
   }
+  // Pré-colheita: titular exclusivo, cache separado do estoque e sem gravação nos módulos oficiais.
+  const fieldPilotKey="vitra_field_pilot_owner_v1",fieldPilotPhotosKey="vitra_field_pilot_photos_v1";
+  let fieldPilotMem=null,fieldPilotPending=null,fieldPilotEpoch=0,fieldPhotoQueue=Promise.resolve();
+  const fieldPilotAllowed=()=>vfOwner(me)&&me.enabled===true&&(vfLocal()?sameAccount(me,offlineProfile())&&vfOwner(offlineProfile()):!!session?.access_token);
+  window.VITRA_FIELD_PILOT_ALLOWED=fieldPilotAllowed;
+  window.addEventListener("vitra:logout",()=>{fieldPilotEpoch++;fieldPilotMem=null;fieldPilotPending=null;document.querySelector(".vf-pilot-zoom")?.remove();void vpStore("readwrite",s=>{s.delete(fieldPilotPhotosKey);return s.delete(fieldPilotKey)}).catch(()=>{})});
+  async function fieldPilotRead(key){if(!fieldPilotAllowed())return null;try{const encrypted=await vpStore("readonly",s=>s.get(key));return encrypted&&fieldPilotAllowed()?await vpCrypt(encrypted,true):null}catch{return null}}
+  async function fieldPilotWrite(key,data,valid){try{const encrypted=await vpCrypt(data);if(!encrypted||!valid())return false;await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,key)});return valid()}catch{return false}}
+  function fieldPilotAcquire(){
+    if(!fieldPilotAllowed())return Promise.reject(Error("Sem autorização."));
+    const owner=me,epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&sameAccount(owner,me)&&fieldPilotAllowed();
+    if(fieldPilotPending?.owner&&sameAccount(owner,fieldPilotPending.owner))return fieldPilotPending.promise;
+    const pending={owner,promise:null};
+    pending.promise=(async()=>{
+      const prior=sameAccount(fieldPilotMem?.owner,owner)?fieldPilotMem.data:await fieldPilotRead(fieldPilotKey);
+      if(!valid())throw Error("Sessão alterada.");
+      if(vfLocal()){if(!prior)throw Error("Nenhuma cópia offline disponível.");fieldPilotMem={owner,data:prior};return prior;}
+      try{
+        await freshSession();if(!valid())throw Error("Sessão alterada.");
+        const res=await timedFetch(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"list",known:prior?.status?.fingerprint||null})});
+        const data=await res.json();if(!valid())throw Error("Sessão alterada.");
+        if(res.status===401||res.status===403){fieldPilotMem=null;throw Object.assign(Error("Sem autorização."),{denied:true});}
+        if(!res.ok||!data.ok)throw Error(data.message||"Consulta indisponível.");
+        if(data.unchanged&&prior){const next={...prior,status:data.status};fieldPilotMem={owner,data:next};return next;}
+        const ids=new Set(data.rows?.map(r=>r.id));if(!Array.isArray(data.rows)||ids.size!==data.rows.length||data.rows.length!==data.status.source_rows||prior?.rows?.some(r=>!ids.has(r.id)))throw Error("Histórico incompleto.");
+        fieldPilotMem={owner,data};await fieldPilotWrite(fieldPilotKey,data,valid);if(!valid())throw Error("Sessão alterada.");return data;
+      }catch(e){if(!valid()||e.denied)throw e;if(prior){fieldPilotMem={owner,data:prior};return prior;}throw e;}
+    })().finally(()=>{if(fieldPilotPending===pending)fieldPilotPending=null});fieldPilotPending=pending;return pending.promise;
+  }
+  async function openFieldPilot(){
+    if(!fieldPilotAllowed())return;
+    const owner=me;
+    try{const data=await fieldPilotAcquire();if(fieldPilotAllowed()&&sameAccount(owner,me))window.VITRA_FIELD_PILOT_SHOW?.(data);}
+    catch(e){if(fieldPilotAllowed()&&sameAccount(owner,me))alert(e.message||"Pré-colheita indisponível.");}
+  }
+  function refreshFieldPilot(){if(!document.hidden&&fieldPilotAllowed())void fieldPilotAcquire().then(data=>window.VITRA_FIELD_PILOT_UPDATE?.(data)).catch(()=>{});}
+  window.addEventListener("online",refreshFieldPilot);
+  document.addEventListener("visibilitychange",refreshFieldPilot);
+  setInterval(refreshFieldPilot,60000);
+  window.VITRA_FIELD_PILOT_OPEN_PHOTO=async(url,label)=>{
+    if(!fieldPilotAllowed()||!fieldPilotMem?.data.rows.some(r=>r.photos?.some(p=>p.url===url)))return;
+    const owner=me,epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&fieldPilotAllowed()&&sameAccount(owner,me);
+    document.querySelector(".vf-pilot-zoom")?.remove();
+    const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.setAttribute("aria-label","Foto da avaliação");
+    d.innerHTML='<header><strong>'+safe(label)+'</strong><button type="button">Fechar</button></header><p>Carregando foto…</p>';
+    document.body.append(d);d.querySelector("button").onclick=()=>d.close();d.addEventListener("close",()=>d.remove());d.showModal();
+    try{
+      let blob;
+      const stored=await fieldPilotRead(fieldPilotPhotosKey);
+      const cached=Array.isArray(stored)?stored.find(p=>p.url===url):null;
+      if(cached){blob=new Blob([Uint8Array.from(atob(cached.data),c=>c.charCodeAt(0))],{type:cached.mime})}
+      else if(navigator.onLine&&!offlineMode){const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="download.paripassu.com.br"||!u.pathname.startsWith("/public/clicq/"))throw Error("Foto inválida.");
+        const res=await fetch(url,{cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(30000)});if(!res.ok)throw Error("Foto indisponível.");blob=await res.blob();
+        if(!["image/jpeg","image/png","image/webp"].includes(blob.type)||blob.size>12*1024*1024||!blob.size)throw Error("Formato de foto indisponível.");
+        const copy=blob;fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const arr=new Uint8Array(await copy.arrayBuffer());let raw="";for(let i=0;i<arr.length;i+=8192)raw+=String.fromCharCode(...arr.subarray(i,i+8192));if(!valid())return;const item={url,mime:copy.type,data:btoa(raw)},prev=await fieldPilotRead(fieldPilotPhotosKey)||[];let total=item.data.length;const next=[item];for(const x of prev){if(x.url!==url&&total+x.data.length<20*1024*1024){next.push(x);total+=x.data.length}}await fieldPilotWrite(fieldPilotPhotosKey,next,valid)});
+      }else throw Error("Foto ainda não aberta neste aparelho. Disponível quando voltar à internet.");
+      if(!valid()||!d.isConnected)return;const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=label;im.src=object;d.querySelector("p").replaceWith(im);d.addEventListener("close",()=>URL.revokeObjectURL(object),{once:true});
+    }catch(e){if(d.isConnected&&valid())d.querySelector("p").textContent=e.message||"Foto indisponível.";}
+  };
+
   // One authenticated cache pipeline for both official views. Fetch only on a new source revision.
   function acquireStock(kind="stock"){
     const allow=kind==="index"?canPerformance:vpAllowed;
@@ -2692,11 +2752,13 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       '<div class="va-account-options" role="group" aria-label="Ações da conta">' +
       (!offlineMode && me?.role === "master" ? '<button type="button" class="va-account-mobile-access" id="va-mobile-access">Gestão de acessos</button>' : '') +
       (labelAllowed()?'<button type="button" class="va-account-mobile-access" id="va-mobile-labels">Verificação de etiquetas</button>':"") +
+      (fieldPilotAllowed()?'<button type="button" id="va-field-pilot">Acompanhamento · teste privado</button>':"") +
       '<button type="button" id="va-update-data">Atualizar dados</button>' +
       '<button type="button" id="va-signout">Sair do VITRA</button></div>';
     sidebar.appendChild(account);
     placeDesktopHeader();
     q("#va-signout", account).addEventListener("click", logout);
+    q("#va-field-pilot",account)?.addEventListener("click",()=>{account.open=false;void openFieldPilot();});
     q("#va-update-data", account).addEventListener("click",()=>{
       account.open=false;
       window.VitraUpdates?.check(true);
@@ -2718,7 +2780,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     document.documentElement.classList.toggle("vitra-offline-mode",offlineMode);
     if(offlineMode){const note=document.createElement("div");note.setAttribute("role","status");note.style.cssText="font-size:12px;padding:6px 10px;color:inherit";note.textContent=navigator.onLine?"Consulta local · sincronização pendente":"Sem internet · consulta local disponível";q(".va-account-options",account)?.prepend(note);if(!session?.access_token){const b=document.createElement("button");b.type="button";b.textContent="Reconectar conta";b.addEventListener("click",()=>{if(navigator.onLine)loginPage("Entre para sincronizar novamente.");});q(".va-account-options",account)?.prepend(b);}}
     window.dispatchEvent(new CustomEvent("vitra:authenticated",{detail:{role:offlineMode?"member":me?.role||"member",offline:offlineMode}}));
-    prepareCalendar();prepareLabels();refreshOfficialStock();
+    prepareCalendar();prepareLabels();refreshOfficialStock();refreshFieldPilot();
   }
   const moduleKeys={acomp:"field",colh:"harvest",pausa:"paused",fim:"finished","external-reception":"reception",stock:"stock",recep:"reception",titul:"titulation",estoque:"stock"};
   function applyModuleVisibility(){
