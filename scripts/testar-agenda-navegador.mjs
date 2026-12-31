@@ -346,7 +346,18 @@ try{
  await handset.ctx.route(origin+"/native-snapshot",r=>r.fulfill({contentType:"text/html; charset=utf-8",body:assemble(nativeFiles)}));
  await device.reload();
  await device.locator(".vf-report-kpi").tap({timeout:8000});
- const form=device.locator(".vf-dialog");await form.locator("[data-open-mode=contentor]").tap();await form.locator("[data-act=next]").tap();
+ const form=device.locator(".vf-dialog");await form.locator("[data-open-mode=contentor]").tap();
+ // O APK offline usa os mesmos critérios de identidade da versão online: não iniciar com válvula vazia ou incompleta.
+ assert.equal(await form.locator("[data-act=next]").isDisabled(),true);
+ await form.locator('[data-meta="area"]').fill("309");
+ assert.equal(await form.locator('[data-meta="area"]').getAttribute("aria-invalid"),"true");
+ assert.match(await form.locator("[data-field-issue]").textContent(),/Código incompleto/);
+ assert.equal(await form.locator("[data-act=next]").isDisabled(),true);
+ await form.locator('[data-degrana-area="309B"]').tap();
+ assert.equal(await form.locator('[data-meta="area"]').inputValue(),"309B");
+ assert.equal(await form.locator("[data-own-variety]").inputValue(),"Arra 15");
+ assert.equal(await form.locator("[data-act=next]").isEnabled(),true);
+ await form.locator("[data-act=next]").tap();
  for(const [k,v] of [["full","12000"],["empty","2000"],["loose","800"]])await form.locator('[data-weight="1:0:'+k+'"]').fill(v);
  await form.locator("[data-act=next]").tap();assert.match(await form.locator(".vf-result").innerText(),/8,00%/);
  await device.evaluate(()=>{window.Capacitor={Plugins:{VitraPdfExport:{savePdf:async data=>{window.vfOfflineNativePdf=data;return {saved:true}}}}};});
