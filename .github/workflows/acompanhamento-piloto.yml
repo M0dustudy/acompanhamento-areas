@@ -2,7 +2,7 @@ name: Campo PariPassu — interface e acesso
 on:
   push:
     branches: ['pilot/acompanhamento-20261231','pilot/campo-oficial-20261231','main']
-    paths: ['index.html','vitra-access.js','vitra-access.css','vitra-areas.js','scripts/testar-acompanhamento-piloto.mjs','supabase/functions/vitra-field-pilot/**','.github/workflows/acompanhamento-piloto.yml']
+    paths: ['index.html','vitra-access.js','vitra-access.css','vitra-areas.js','vitra-titulacao.js','vitra-auto-update.js','scripts/testar-versao-titulacao.mjs','scripts/testar-acompanhamento-piloto.mjs','supabase/functions/vitra-field-pilot/**','.github/workflows/acompanhamento-piloto.yml']
 permissions:
   contents: read
 jobs:
@@ -25,8 +25,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
-      - run: node scripts/testar-versao-titulacao.mjs
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1 playwright@1.56.1
+      - run: CHROME_BIN=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium) node scripts/testar-versao-titulacao.mjs
       - run: node scripts/testar-acompanhamento-piloto.mjs
   webkit:
     runs-on: ubuntu-24.04
