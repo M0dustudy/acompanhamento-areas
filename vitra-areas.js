@@ -449,8 +449,16 @@ install();
  #panel:has(>.vf-pilot-banner) .vtp svg[data-pilot-chart]{cursor:grab;background:linear-gradient(180deg,#fcfdfb,#f6faf7);border-color:#e0e8e2;touch-action:pan-y pinch-zoom;max-height:none!important;width:100%;height:auto;padding:4px;box-sizing:border-box}
  #panel:has(>.vf-pilot-banner) .vtp svg[data-pilot-chart] [data-vtp-point]{cursor:grab}
  #panel:has(>.vf-pilot-banner) .vtp svg.vtp-pilot-dragging,#panel:has(>.vf-pilot-banner) .vtp svg.vtp-pilot-dragging [data-vtp-point]{cursor:grabbing}
- #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout{background:#f6f8f5;border-color:#e0e7e0;min-height:calc(39px + var(--vtp-max-series,1)*23px);margin:7px 0 9px;padding:9px 11px}
- #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-gesture-copy{font-size:11px;color:#52695e;line-height:1.45}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-plot{position:relative;display:flow-root;min-width:0;max-width:100%}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout{position:absolute;top:8px;right:8px;z-index:2;width:max-content;max-width:min(60%,240px);box-sizing:border-box;background:#fff;border:1px solid #d5e1d7;border-radius:9px;box-shadow:0 3px 13px #19392e20;min-width:0;min-height:0;margin:0;padding:6px 8px;gap:2px;font-size:11px;line-height:1.25;pointer-events:none}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout[data-side="left"]{right:auto;left:8px}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout[hidden]{display:none!important}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout .vtp-point-selection-title{font-size:10px;line-height:1.2;color:#52695e;font-weight:650}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout>div{gap:5px;min-height:16px}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout .vtp-point-name{font-size:10px;gap:4px;line-height:1.2}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout .vtp-point-name:before{width:6px;height:6px;flex-basis:6px}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout .vtp-point-value{font-size:11px;line-height:1.2}
+ @media(max-width:370px){#panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout{top:5px;right:5px;max-width:min(64%,215px);padding:5px 6px}#panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout[data-side="left"]{left:5px;right:auto}}
  #panel:has(>.vf-pilot-banner) .vtp .vtp-graph-hint[hidden]{display:none!important}
  #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw .vtp-pilot-curve{animation:vtp-pilot-trace 1.55s cubic-bezier(.32,.28,.35,1) both}
  #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw [data-vtp-point]{animation:vtp-pilot-dot .38s 1.04s ease both}
@@ -464,19 +472,17 @@ install();
  const ns="http://www.w3.org/2000/svg";
  let gesture=null,touchGesture=null,suppressClick=null,pilotGesture=null,pilotObserver=null;
  const isPilot=svg=>!!svg?.closest("#panel")&&window.VITRA_FIELD_PILOT_ACTIVE?.()===true&&!!document.querySelector("#panel>.vf-pilot-banner");
- function placeholder(box){
-  const title=document.createElement("span");title.className="vtp-point-selection-title";
-  title.textContent="Consulta interativa";
-  const hint=document.createElement("span");hint.className="vtp-pilot-gesture-copy";hint.textContent="Arraste para percorrer as leituras. O gráfico não reage à rolagem.";
-  box.replaceChildren(title,hint);box.hidden=false;delete box.dataset.x;
+ function hidePilotReadout(box){
+  box.hidden=true;box.replaceChildren();delete box.dataset.x;delete box.dataset.side;
  }
  function initPilotChart(svg){
   if(svg.dataset.pilotChart)return;
   svg.dataset.pilotChart="1";svg.setAttribute("aria-description","Arraste horizontalmente para consultar. Use as setas e Enter pelo teclado.");
-  const counts=new Map();points(svg).forEach(p=>{const x=p.getAttribute("cx");counts.set(x,(counts.get(x)||0)+1);});
-  const box=document.createElement("div");box.className="vtp-point-selection vtp-pilot-readout";box.setAttribute("role","status");box.setAttribute("aria-live","polite");
-  box.style.setProperty("--vtp-max-series",String(Math.max(1,...counts.values())));placeholder(box);svg.after(box);
   if(svg.classList.contains("vtp-real-chart")){const hint=svg.parentElement.querySelector(".vtp-graph-hint");if(hint)hint.hidden=true;}
+  // A caixa consultada fica em cima do gráfico: quando oculta não ocupa espaço e nada muda de tamanho ao arrastar.
+  const wrap=document.createElement("div");wrap.className="vtp-pilot-plot";
+  const box=document.createElement("div");box.className="vtp-point-selection vtp-pilot-readout";box.setAttribute("role","status");box.setAttribute("aria-live","polite");
+  hidePilotReadout(box);svg.before(wrap);wrap.append(svg,box);
   if(pilotObserver)pilotObserver.observe(svg);
  }
  window.VITRA_FIELD_PILOT_REFINE_CHARTS=()=>{
@@ -489,7 +495,10 @@ install();
  };
  // Selection requires deliberate horizontal movement, never hover, tap or vertical scrolling.
  document.addEventListener("pointerdown",ev=>{
-  const svg=chart(ev.target);if(!isPilot(svg))return;
+  const svg=chart(ev.target);
+  // Qualquer novo gesto dispensa a consulta anterior; só o arraste horizontal seleciona novamente.
+  if(window.VITRA_FIELD_PILOT_ACTIVE?.())for(const box of document.querySelectorAll("#panel .vtp-pilot-readout:not([hidden])")){const old=box.previousElementSibling;if(old&&isPilot(old))clear(old);}
+  if(!isPilot(svg))return;
   if(!ev.isPrimary||ev.button!==0){pilotGesture=null;return;}
   pilotGesture={id:ev.pointerId,svg,x:ev.clientX,y:ev.clientY,drag:false,vertical:false};
   if(ev.pointerType==="mouse")ev.preventDefault();
@@ -508,10 +517,11 @@ install();
   const g=pilotGesture;if(!g||g.id!==ev.pointerId)return;
   pilotGesture=null;g.svg.classList.remove("vtp-pilot-dragging");
   if(g.drag&&ev.type==="pointerup"&&isPilot(g.svg))select(g.svg,ev);
+  else if(ev.type==="pointercancel"&&isPilot(g.svg))clear(g.svg);
   try{if(g.svg.hasPointerCapture(ev.pointerId))g.svg.releasePointerCapture(ev.pointerId)}catch{}
  }
  for(const event of ["pointerup","pointercancel","lostpointercapture"])document.addEventListener(event,endPilot);
- window.addEventListener("blur",()=>{pilotGesture?.svg.classList.remove("vtp-pilot-dragging");pilotGesture=null;});
+ window.addEventListener("blur",()=>{pilotGesture?.svg.classList.remove("vtp-pilot-dragging");pilotGesture=null;for(const box of document.querySelectorAll("#panel .vtp-pilot-readout:not([hidden])")){const old=box.previousElementSibling;if(old&&isPilot(old))clear(old);}});
  
  function show(svg,point){
   const all=points(svg),x=point.getAttribute("cx"),group=all.filter(p=>p.getAttribute("cx")===x);
@@ -540,13 +550,17 @@ install();
    line.dataset.vtpSelectionLabel=d.label;line.setAttribute("aria-label",d.label);line.style.setProperty("--point-color",group[i].getAttribute("fill")||"#527764");
    name.className="vtp-point-name";name.textContent=d.name;value.className="vtp-point-value";value.textContent=d.value.replace(/ (°Bx)$/,"\u00a0$1");line.append(name,value);return line;
   }));
+  if(isPilot(svg)){
+   for(const other of document.querySelectorAll("#panel .vtp-pilot-readout:not([hidden])")){if(other!==box&&isPilot(other.previousElementSibling))clear(other.previousElementSibling);}
+   const vb=svg.viewBox.baseVal;box.dataset.side=Number(x)>vb.x+vb.width/2?"left":"right";
+  }
   box.dataset.x=x;box.hidden=false;
  }
  function clear(svg){
   points(svg).forEach(p=>p.setAttribute("aria-pressed","false"));
   svg.querySelector(".vtp-crosshair")?.setAttribute("visibility","hidden");
   const box=svg.nextElementSibling;
-  if(box?.classList.contains("vtp-point-selection")){if(isPilot(svg))placeholder(box);else{box.hidden=true;delete box.dataset.x}}
+  if(box?.classList.contains("vtp-point-selection")){if(isPilot(svg))hidePilotReadout(box);else{box.hidden=true;delete box.dataset.x}}
  }
  function nearest(svg,ev){
   const matrix=svg.getScreenCTM();if(!matrix)return null;

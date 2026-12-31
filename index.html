@@ -770,7 +770,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 #panel .field-reevaluation-label{display:block;font-size:10px;font-weight:750;color:#5e7666;letter-spacing:.035em;margin:0 0 5px}
 #panel .field-reevaluation-tabs{display:flex!important;flex-wrap:wrap!important;gap:5px!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;overflow:visible!important;scrollbar-width:none}
 #panel .field-reevaluation-tabs button{flex:0 0 auto!important;max-width:100%;min-width:0!important;min-height:32px!important;white-space:nowrap!important;padding:5px 9px!important;font-size:11px!important;line-height:1.2!important;font-weight:700!important;border-radius:8px!important;font-variant-numeric:tabular-nums}
-</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231avaliador1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231avaliador1" defer></script><script src="./vitra-areas.js?v=20261231refino2" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
+</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231avaliador1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231avaliador1" defer></script><script src="./vitra-areas.js?v=20261231consulta3" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
 .premium-area-card .area-harvest-line{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 11px;border:1px solid #dce9df;border-radius:10px;background:#f8fbf8}
@@ -2055,7 +2055,10 @@ showHome();
  function drainPhotos(){while(photoRunning<4&&photoQueue.length){const {button,url,label,recordId,revision}=photoQueue.shift();if(!button.isConnected||!valid())continue;photoRunning++;Promise.resolve(window.VITRA_FIELD_PILOT_THUMB?.(button,url,label,recordId,revision)).catch(()=>{if(button.isConnected)button.textContent="Toque para abrir"}).finally(()=>{photoRunning--;drainPhotos()});}}
  const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  const id=s=>String(s||"").replace(/\D/g,"");
- const variety=s=>norm(s).replace(/^brs\s+/,"");
+ // A desenvolvedora Grapa denomina oficialmente ARRA Cherry Crush; a mesma
+ // cultivar de 302B consta CHERRY CRUSH nos PDFs de 21/10 e 03/11.
+ // Somente estas grafias equivalentes; nenhuma aproximação de outras variedades.
+ const variety=s=>{const v=norm(s);return ["arra cherry","cherry crush","arra cherry crush"].includes(v)?"arra cherry crush":v.replace(/^brs\s+/,"")};
  const valid=()=>pilot&&window.VITRA_FIELD_PILOT_ALLOWED?.();
  const dateKey=s=>String(s||"").slice(0,10).split('/').reverse().join('-');
  function catalog(code){

@@ -11,7 +11,7 @@ const chrome=[process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-c
 const pic="https://download.paripassu.com.br/public/clicq/0000/test/fictional.jpg";
 const pic2=pic.replace("fictional","fictional2");
 const row=(id,area,variety,date,forecast,summary,damage,warnings=[])=>({id,inspectionId:id.replace(/(\d)(?=(\d{3})+$)/g,"$1."),area,variety,date,forecast,started:date+" 07:00",finished:date+" 08:00",evaluator:"CQ TESTE",summary,damage,warnings,unquantified:[],photos:[{label:"NECESSIDADE DE PRÉ - LIMPEZA",url:pic},{label:"DANOS",url:pic2}],revision:1});
-const fixture={ok:true,status:{last_success:"2026-12-31T10:07:00Z",source_rows:3,fingerprint:"test-first"},rows:[row("5507758","111A","VITÓRIA","28/12/2026","04/01/2027","Campesita 50% · Extra A 25% · Extra 25% · Potencial Geral de Exportação 60%","Cachos enganchados, Cachos compactos em grande quantidade"),row("4240473","209A","SUGAR CRISP","18/12/2026","04/01/2027","Campesita 30% · Extra A 45% · Extra 35% · Potencial Geral de Exportação 40%","Bagas duras em grande quantidade",["Total das classificações na origem: 110%."]),row("7777777","999Z","VITÓRIA","28/12/2026","04/01/2027","Campesita 100% · Potencial Geral de Exportação 100%","")]};
+const fixture={ok:true,status:{last_success:"2026-12-31T10:07:00Z",source_rows:5,fingerprint:"test-first"},rows:[row("5507758","111A","VITÓRIA","28/12/2026","04/01/2027","Campesita 50% · Extra A 25% · Extra 25% · Potencial Geral de Exportação 60%","Cachos enganchados, Cachos compactos em grande quantidade"),row("4240473","209A","SUGAR CRISP","18/12/2026","04/01/2027","Campesita 30% · Extra A 45% · Extra 35% · Potencial Geral de Exportação 40%","Bagas duras em grande quantidade",["Total das classificações na origem: 110%."]),row("7777777","999Z","VITÓRIA","28/12/2026","04/01/2027","Campesita 100% · Potencial Geral de Exportação 100%",""),row("3238700","302B","CHERRY CRUSH","03/11/2026","09/11/2026","Campesita 20% · Extra A 30% · Extra 50% · Potencial Geral de Exportação 30%","Cicatrizes em grande quantidade"),row("7777788","302A","ARRA 15","27/10/2026","26/10/2026","Campesita 100% · Potencial Geral de Exportação 100%","")]};
 const profiles=[{id:'test-owner',username:'carlos.chagas',display_name:'Carlos',role:'master',enabled:true,module_access:{},action_access:{}},{id:'test-member',username:'colaborador.teste',display_name:'Colaborador',role:'member',enabled:true,module_access:{field:true,stock:true,reports:true},action_access:{}}];
 let photoCalls=0,proxyCalls=0,fieldCalls=0,errors=[];
 async function setup(p,width,height,sw=false){
@@ -37,7 +37,7 @@ try{
  for(const [w,h] of [[320,680],[390,844],[844,390],[1440,900]]){
   const {c,page,setSource}=await setup(profiles[0],w,h);
   const original=await page.evaluate(()=>JSON.stringify(A));
-  await page.locator('.va-account-toggle').click();await page.locator('#va-field-pilot').click();await page.locator('.vf-pilot-banner').waitFor();assert((await page.locator('.vf-pilot-unlinked summary').innerText()).includes('1 avaliação'));await page.locator('.vf-pilot-unlinked summary').click();assert((await page.locator('.vf-pilot-unlinked').innerText()).includes('999Z'));
+  await page.locator('.va-account-toggle').click();await page.locator('#va-field-pilot').click();await page.locator('.vf-pilot-banner').waitFor();assert((await page.locator('.vf-pilot-unlinked summary').innerText()).includes('2 avaliações'));await page.locator('.vf-pilot-unlinked summary').click();const unresolved=await page.locator('.vf-pilot-unlinked').innerText();assert(unresolved.includes('999Z'));assert(unresolved.includes('302A'));assert(!unresolved.includes('302B'),'Cherry Crush belongs to the documented ARRA Cherry cultivar in 302B; other contradictions remain unresolved');
   await page.locator('[data-preview-area="111A"]').click();await page.locator('.vf-pilot-meta').waitFor();
   assert((await page.locator('.vf-pilot-meta').innerText()).includes('5.507.758'));
   assert((await page.locator('.field-column').innerText()).includes('60%'));
@@ -59,19 +59,26 @@ try{
   assert(await graph.locator('[data-vtp-point]').count()>0,'actual values remain visible');
   assert.equal(await graph.locator('polyline').count(),0,'no angular old graph');
   const readout=graph.locator('xpath=following-sibling::*[1]');
-  assert((await readout.innerText()).includes('Consulta interativa'));
+  assert(!(await readout.isVisible()),'nothing visible before deliberate selection');
+  assert.equal(await readout.evaluate(e=>e.offsetHeight),0,'no blank consultation card occupies space');
+  assert.equal(await readout.innerText(),'');
+  assert.equal(await page.locator('.vtp-pilot-gesture-copy').count(),0,'no repetitive instructions');
   const box=await graph.boundingBox();
   const x=box.x+box.width*.35,y=box.y+box.height*.45,xx=box.x+box.width*.68;
   await page.mouse.move(x,y);await page.mouse.move(xx,y,{steps:5});assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'hover cannot select');
   await page.mouse.click(x,y);assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'accidental click cannot select');
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+24,{steps:4});await page.mouse.up();assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0,'vertical gesture cannot select');
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(xx,y,{steps:6});await page.mouse.up();assert(await graph.locator('[data-vtp-point][aria-pressed=true]').count()>0,'drag selects nearest real observation');
+  const selectedBox=await graph.boundingBox();
+  assert.equal(Math.round(selectedBox.height),Math.round(box.height),'no graph height/layout jump after showing values');
+  assert(await readout.isVisible(),'actual values are visible after explicit drag');
+  assert(await readout.evaluate(el=>{const rr=el.getBoundingClientRect(),gr=el.previousElementSibling.getBoundingClientRect();return rr.x>=gr.x-1&&rr.right<=gr.right+1&&rr.y>=gr.y-1&&rr.bottom<=gr.bottom+1}),'values stay inside the graph');
   const exact=await graph.locator('[data-vtp-point][aria-pressed=true]').evaluateAll(ps=>ps.map(p=>p.dataset.vtpPoint));
   assert.deepEqual(await readout.locator('[data-vtp-selection-label]').evaluateAll(ps=>ps.map(p=>p.dataset.vtpSelectionLabel)),exact,'selection preserves source values');
   await page.mouse.move(x,y);assert.deepEqual(await graph.locator('[data-vtp-point][aria-pressed=true]').evaluateAll(ps=>ps.map(p=>p.dataset.vtpPoint)),exact,'hover does not change selection');
   const point=graph.locator('[data-vtp-point]').first();await point.focus();await page.keyboard.press('Escape');assert.equal(await graph.locator('[data-vtp-point][aria-pressed=true]').count(),0);
   await page.keyboard.press('Enter');assert(await graph.locator('[data-vtp-point][aria-pressed=true]').count()>0,'keyboard works');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');assert(!(await readout.isVisible()),'Escape hides tooltip again with no occupied space');
   // Touch: pointer stream matching phone gesture; native CDP on Chromium for actual scrolling.
   if(w<900){
    if(engine==='chromium'){
