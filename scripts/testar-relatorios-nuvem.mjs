@@ -74,7 +74,7 @@ try{
  await d.locator('[data-act=back]').click();await d.locator('[data-act=history]').click();await d.locator('[data-tit-open]').waitFor();
  await d.locator('[data-tit-open]').click();await d.locator('[data-k=brix]').nth(0).fill('16,0');await d.locator('[data-act=save]').click();await d.locator('[data-notice]').filter({hasText:'Salvo na nuvem'}).waitFor();assert.equal(db.get(id).revision,2);assert.equal(db.size,1);
  const m=await setup(master,1366);const md=await open(m.page);await md.locator('[data-act=history]').click();await md.locator('[data-tit-open]').waitFor();
- await md.locator('[data-history-type=titulacao]').click();
+ await md.locator('[data-act=history-type-toggle]').click();await md.locator('[data-history-type=titulacao]').click();
  await md.locator('[data-history-filter=query]').fill('sem resultado');assert.equal(await md.locator('[data-tit-open]').count(),0);
  await md.locator('[data-act=history-clear]').click();
  await md.locator('[data-history-filter=variety]').selectOption('Arra 15');
@@ -144,7 +144,7 @@ try{
  const identity=pub.locator('.vt-identity');assert.equal(await identity.locator('.vt-area-selected strong').innerText(),'v8');assert.equal(await identity.locator('label').filter({hasText:'Produtor'}).count(),1);assert.doesNotMatch(await identity.innerText(),/Poda|Idade|Previsão de colheita/);
  await pub.locator('[data-field=producer]').fill('AGRICULTOR TESTE');await pub.locator('[data-field=external-variety]').selectOption('Arra 15');await customPlan(pub,[{start:1,end:8,points:0}]);await pub.locator('[data-field=factor-confirmed]').check();
  for(let i=0;i<2;i++){await pub.locator('[data-k=brix]').nth(i).fill('18,0');await pub.locator('[data-k=vf]').nth(i).fill(String(4*(i+1)));}
- const [extPdf]=await Promise.all([w.page.waitForEvent('download'),pub.locator('[data-act=pdf]').click()]);const extRaw=readFileSync(await extPdf.path()).toString('latin1');assert.match(extRaw,/VÁLVULA \/ VARIEDADE/);assert.match(extRaw,/v8 · Arra 15/);assert.doesNotMatch(extRaw,/PODA \/ IDADE|null dias/);
+ const [extPdf]=await Promise.all([w.page.waitForEvent('download'),pub.locator('[data-act=pdf]').click()]);const extRaw=readFileSync(await extPdf.path()).toString('latin1');for(const label of ['VÁLVULA','VARIEDADE','PRODUTOR','v8','Arra 15'])assert(extRaw.includes('('+label+')'),label);assert.doesNotMatch(extRaw,/\(PODA\)|\(IDADE\)|null dias/);
  const extRec=[...db.values()].find(x=>x.payload.area==='v8');assert.ok(extRec);assert.equal(extRec.payload.origin,'external');assert.equal(extRec.payload.cycleId,null);assert.equal(extRec.payload.poda,null);assert.equal(extRec.payload.age,null);assert.equal(approved.size,0);
  const [extPng]=await Promise.all([w.page.waitForEvent('download'),pub.locator('[data-act=png]').click()]);assert.deepEqual([...readFileSync(await extPng.path()).subarray(0,8)],[137,80,78,71,13,10,26,10]);
  if(process.env.VF_SCREENSHOTS){await identity.scrollIntoViewIfNeeded();await w.page.screenshot({path:'/tmp/vitra-external-identity-mobile.png'});}

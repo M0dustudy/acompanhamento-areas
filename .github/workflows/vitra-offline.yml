@@ -12,6 +12,7 @@ on:
       - "scripts/testar-degrana-calculos-navegador.mjs"
       - "scripts/testar-bureta-navegador.mjs"
       - "scripts/testar-relatorios-nuvem.mjs"
+      - "scripts/testar-historico-tipos-navegador.mjs"
       - "scripts/testar-placeholders-local.mjs"
       - "vitra-sw.js"
       - "vitra-offline.js"
@@ -51,6 +52,7 @@ on:
       - 'scripts/testar-degrana-calculos-navegador.mjs'
       - 'scripts/testar-bureta-navegador.mjs'
       - 'scripts/testar-relatorios-nuvem.mjs'
+      - 'scripts/testar-historico-tipos-navegador.mjs'
       - 'scripts/testar-placeholders-local.mjs'
       - 'visualizador.html'
       - 'index.html'
@@ -115,6 +117,11 @@ jobs:
       - run: node scripts/testar-bureta-navegador.mjs
       - run: node scripts/testar-placeholders-local.mjs
       - run: node scripts/testar-relatorios-nuvem.mjs
+      - name: Histórico responsivo, tipos futuros e permissões
+        run: |
+          node scripts/testar-historico-tipos-navegador.mjs
+          HISTORY_EXPANDED=1 node scripts/testar-historico-tipos-navegador.mjs
+          HISTORY_MEMBER=1 node scripts/testar-historico-tipos-navegador.mjs
       - run: node scripts/testar-estoque-integrado.mjs
       - run: node scripts/testar-offline-navegador.mjs
       - run: node scripts/testar-atualizacao-navegador.mjs

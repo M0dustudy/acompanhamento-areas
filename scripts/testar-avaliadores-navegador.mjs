@@ -47,10 +47,10 @@ try{
  assert.deepEqual((await d.locator('.vf-history-evaluator').allTextContents()).map(x=>x.trim()),['Avaliador: Érica','Avaliador: Lídia','Avaliador: Wanderley','Avaliador: Geise']);
  assert(!((await d.innerText()).includes(profile.username)));
  for(const [type,name] of [['titulacao','Érica'],['caixas','Lídia'],['contentores','Wanderley']]){
-  await d.locator('[data-history-type='+type+']').click();
+  await d.locator('[data-act=history-type-toggle]').click();await d.locator('[data-history-type='+type+']').click();
   assert.match(await d.locator('.vf-history-entry').first().innerText(),new RegExp('Avaliador: '+name));
  }
- await d.locator('[data-history-type=all]').click();
+ await d.locator('[data-act=history-type-toggle]').click();await d.locator('[data-history-type=all]').click();
  await d.locator('[data-history-filter=query]').fill('lidia');assert.equal(await d.locator('.vf-history-entry').count(),1);
  assert.match(await d.locator('.vf-history-entry').innerText(),/Avaliador: Lídia/);
  await d.locator('[data-act=history-clear]').click();

@@ -63,7 +63,7 @@ try{
  await d.locator('[data-act=history]').click();assert.equal(await d.locator('.vf-history-row').count(),2);assert.equal(await d.locator('[data-act=new]').count(),0);for(const t of await d.locator('[data-hist-toggle]').all())await t.click();assert.match(await d.locator('.vf-delta').innerText(),/\+2,00 p\.p\./);await d.locator('[data-hist-open]').last().click();assert.match(await d.locator('.vf-result').innerText(),/3,00%/);assert.match(await d.innerText(),/Registro salvo/);await d.locator('.vf-head [data-act=back]').click();assert.equal(await d.locator('.vf-history-row').count(),2);
  // Histórico: busca combinada sem acentos, filtros independentes, nenhum overflow.
  await d.locator('[data-history-filter=query]').fill('TESTE vitoria');assert.equal(await d.locator('.vf-history-row').count(),2);
- await d.locator('[data-history-type=contentores]').click();assert.equal(await d.locator('.vf-history-row').count(),0);
+ await d.locator('[data-act=history-type-toggle]').click();await d.locator('[data-history-type=contentores]').click();assert.equal(await d.locator('.vf-history-row').count(),0);
  await d.locator('[data-act=history-clear]').click();assert.equal(await d.locator('.vf-history-row').count(),2);
  await d.locator('[data-history-filter=variety]').selectOption('BRS Vitória');assert.equal(await d.locator('.vf-history-row').count(),2);
  await d.locator('[data-act=history-clear]').click();assert(await d.locator('.vf-history-filters').evaluate(e=>e.scrollWidth<=e.clientWidth+2&&getComputedStyle(e.querySelector('label')).display==='grid'));
