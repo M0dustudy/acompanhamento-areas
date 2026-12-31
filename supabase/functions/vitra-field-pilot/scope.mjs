@@ -20,7 +20,7 @@ export function parseOfficial(html){
 }
 export function resolveSource(row,A){
  const root=A[row.area];if(!root)return null;
- const cycles=[root,...(root.cycleHistory||[]).map(x=>x.data)].filter(x=>x&&variety(x.v)===variety(row.variety));
+ const cycles=[root,...(root.cycleHistory||[]).map(x=>x.data)].filter(x=>x&&variety(x.v)===variety(row.variety)&&!!x.formationStatus===!!row.formation);
  const existing=[];
  for(const a of cycles)for(const [i,m] of Object.entries(a.fieldReportHistory||{}))if(id(m.id)&&id(m.id)===row.id)existing.push({a,index:Number(i),match:"id"});
  if(existing.length===1)return existing[0];if(existing.length>1)return null;

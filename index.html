@@ -2068,7 +2068,7 @@ showHome();
   return [root,...(root.cycleHistory||[]).map(x=>x.data)].filter(Boolean);
  }
  function resolveSource(row){
-  const cycles=catalog(row.area).filter(x=>variety(x.v)===variety(row.variety));
+  const cycles=catalog(row.area).filter(x=>variety(x.v)===variety(row.variety)&&!!x.formationStatus===!!row.formation);
   const existing=[];
   for(const a of cycles)for(const [i,m] of Object.entries(a.fieldReportHistory||{})){
    if(id(m.id)&&id(m.id)===row.id)existing.push({a,index:Number(i),match:"id"});
@@ -2100,7 +2100,8 @@ showHome();
   // When the same percentage is supplied without its previous verified
   // composition, preserve only that verified detail, not a new calculation.
   const numbers=s=>norm(s).split("·").map(x=>x.trim().match(/^(campesita|exportacao|extra a|extra|potencial geral de exportacao)\s+(\d+(?:[,.]\d+)?)%/)).filter(Boolean).map(x=>x[1]+"="+x[2].replace(",",".")).sort().join("|");
-  if(previousSummary&&Number(row.revision)<=1&&numbers(summary)!==numbers(previousSummary)){holdSummary=true;issues.push("Valores do registro anterior preservados: divergência numérica na primeira vinculação. A nova leitura da origem permanece disponível para conferência.");}
+  const unresolvedIdentity=(row.area==="304A"&&row.date==="05/11/2026")||(row.area==="306B"&&row.date==="19/11/2026");
+  if(previousSummary&&(Number(row.revision)<=1||unresolvedIdentity)&&numbers(summary)!==numbers(previousSummary)){holdSummary=true;issues.push("Valores do registro anterior preservados: divergência numérica ainda não confirmada. A nova leitura da origem permanece disponível para conferência.");}
   if(!holdSummary&&previousSummary&&numbers(summary)===numbers(previousSummary)&&/\([^)]*%[^)]*\+[^)]*\)/.test(previousSummary)&&!/\([^)]*%[^)]*\+[^)]*\)/.test(summary)){holdSummary=true;issues.push("Composição do potencial anteriormente conferida preservada.");}
   if(holdSummary)summary=previousSummary;
   if(confirmedConflict&&previousDamage){
