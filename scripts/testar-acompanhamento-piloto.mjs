@@ -46,11 +46,15 @@ try{
   assert((await page.locator('.field-column').innerText()).includes('não necessária')||!(await page.locator('.field-column').innerText()).includes('Pré-limpeza necessária'));
   assert.equal(await page.locator('.tit-column').count(),1);assert.equal(await page.locator('.reception-column').count(),1);assert.equal(await page.locator('.va-area-manage').count(),0);
   // Teste do gráfico real: sem hover, tap ou rolagem acidental; arraste intencional e teclado.
-  assert.equal(await page.locator('.vf-pilot-section-link').count(),3);
+  assert.equal(await page.locator('.vf-pilot-section-nav,.vf-pilot-section-link').count(),0,'no duplicated shortcuts');
+  assert(await page.evaluate(()=>{const sels=['.area-identity','.field-column','.tit-column','.reception-column','.vf-pilot-meta'];return sels.every(s=>{const el=document.querySelector(s),b=el?.getBoundingClientRect();return b&&b.width>0&&b.left>=-1&&b.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+2})}),'area sections fit the viewport');
   const evolution=page.locator('.vtp [data-vtp-view="evolution"]');
   await evolution.click();
   const graph=page.locator('.vtp [data-vtp-view-panel="evolution"] svg[data-pilot-chart]').first();
   await graph.scrollIntoViewIfNeeded();await graph.waitFor();
+  await graph.evaluate(svg=>svg.classList.add('vtp-pilot-draw'));
+  assert.equal(await graph.locator('.vtp-pilot-curve').first().evaluate(el=>getComputedStyle(el).animationDuration),'1.55s');
+  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await graph.locator('.vtp-pilot-curve').first().evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
   assert(await graph.locator('.vtp-pilot-curve').count()>0,'curves are rendered');
   assert(await graph.locator('[data-vtp-point]').count()>0,'actual values remain visible');
   assert.equal(await graph.locator('polyline').count(),0,'no angular old graph');
@@ -85,7 +89,7 @@ try{
    }
   }
   await page.locator('.vtp [data-vtp-view="overview"]').click();
-  const fieldLink=page.locator('.vf-pilot-section-link[data-section="field-column"]');await fieldLink.click();
+  await page.locator('.field-column').scrollIntoViewIfNeeded();
   const before=photoCalls;await page.waitForTimeout(200);assert.equal(before,photoCalls);
   await page.locator('.vf-pilot-photos summary').click();await page.locator('.vf-pilot-photos .vf-pilot-group-head').first().waitFor();assert.equal(await page.locator('.vf-pilot-photos .vf-pilot-group-head').count(),2);await page.locator('.vf-pilot-photo').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>{const im=document.querySelector('.vf-pilot-photo[data-ready=true] img');return !!im&&im.naturalWidth>0},{},{timeout:20000}).catch(async e=>{console.log('thumbnail debug',engine,w,photoCalls,proxyCalls,await page.locator('.vf-pilot-photo').evaluateAll(bs=>bs.map(b=>({text:b.textContent,ready:b.dataset.ready,queued:b.dataset.queued,state:b.dataset.photoState,loaded:b.querySelector('img')?.naturalWidth,rect:{w:b.clientWidth,h:b.clientHeight}}))));throw e});if(w===844)assert(proxyCalls>0,'proxy fallback');await page.locator('.vf-pilot-photo').first().click();await page.waitForFunction(()=>{const im=document.querySelector('.vf-pilot-zoom img');return !!im&&im.naturalWidth>0});assert.equal(await page.locator('[data-photo-counter]').textContent(),'1 de 2');assert(await page.locator('[data-photo-prev]').isDisabled());await page.locator('[data-photo-next]').click();await page.waitForFunction(()=>document.querySelector('[data-photo-counter]')?.textContent==='2 de 2'&&document.querySelector('.vf-pilot-zoom img')?.naturalWidth>0);assert(await page.locator('[data-photo-next]').isDisabled());assert(await page.evaluate(()=>{const d=document.querySelector('.vf-pilot-zoom').getBoundingClientRect();return d.left>=0&&d.right<=innerWidth+1&&d.top>=0&&d.bottom<=innerHeight+1}),'viewer must fit viewport');await page.locator('[data-photo-close]').click();
   await page.locator('[data-preview-area="209A"]').click();await page.locator('.vf-pilot-meta').waitFor();

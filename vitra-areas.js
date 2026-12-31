@@ -452,8 +452,8 @@ install();
  #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-readout{background:#f6f8f5;border-color:#e0e7e0;min-height:calc(39px + var(--vtp-max-series,1)*23px);margin:7px 0 9px;padding:9px 11px}
  #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-gesture-copy{font-size:11px;color:#52695e;line-height:1.45}
  #panel:has(>.vf-pilot-banner) .vtp .vtp-graph-hint[hidden]{display:none!important}
- #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw .vtp-pilot-curve{animation:vtp-pilot-trace .85s cubic-bezier(.2,.65,.35,1) both}
- #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw [data-vtp-point]{animation:vtp-pilot-dot .3s .48s ease both}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw .vtp-pilot-curve{animation:vtp-pilot-trace 1.55s cubic-bezier(.32,.28,.35,1) both}
+ #panel:has(>.vf-pilot-banner) .vtp .vtp-pilot-draw [data-vtp-point]{animation:vtp-pilot-dot .38s 1.04s ease both}
  @keyframes vtp-pilot-trace{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
  @keyframes vtp-pilot-dot{from{opacity:0}to{opacity:1}}
  @media(prefers-reduced-motion:reduce){#panel .vtp .vtp-pilot-draw *{animation:none!important}}
