@@ -26,3 +26,24 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-package-lock playwright-core@1.56.1
       - run: node scripts/testar-acompanhamento-piloto.mjs
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /*.html
+            /*.js
+            /*.css
+            /manifest.webmanifest
+            /imagens/
+            /scripts/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: npx playwright-core install --with-deps webkit
+      - run: VITRA_TEST_BROWSER=webkit node scripts/testar-acompanhamento-piloto.mjs

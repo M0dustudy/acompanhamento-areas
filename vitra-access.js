@@ -1980,7 +1980,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   const fieldPilotAllowed=()=>vfOwner(me)&&me.enabled===true&&(vfLocal()?sameAccount(me,offlineProfile())&&vfOwner(offlineProfile()):!!session?.access_token);
   window.VITRA_FIELD_PILOT_ALLOWED=fieldPilotAllowed;
   window.addEventListener("vitra:logout",()=>{fieldPilotEpoch++;fieldPilotMem=null;fieldPilotPending=null;document.querySelector(".vf-pilot-zoom")?.remove();void vpStore("readwrite",s=>{s.delete(fieldPilotPhotosKey);return s.delete(fieldPilotKey)}).catch(()=>{})});
-  async function fieldPilotRead(key){if(!fieldPilotAllowed())return null;try{const encrypted=await vpStore("readonly",s=>s.get(key));return encrypted&&fieldPilotAllowed()?await vpCrypt(encrypted,true):null}catch{return null}}
+  async function fieldPilotRead(key){if(!fieldPilotAllowed())return null;const owner=me,epoch=fieldPilotEpoch,valid=()=>epoch===fieldPilotEpoch&&sameAccount(owner,me)&&fieldPilotAllowed();try{const encrypted=await vpStore("readonly",s=>s.get(key));if(!encrypted||!valid())return null;const data=await vpCrypt(encrypted,true);return valid()?data:null}catch{return null}}
   async function fieldPilotWrite(key,data,valid){try{const encrypted=await vpCrypt(data);if(!encrypted||!valid())return false;await vpStore("readwrite",s=>{if(!valid())throw Error("Sessão alterada");return s.put(encrypted,key)});return valid()}catch{return false}}
   function fieldPilotAcquire(){
     if(!fieldPilotAllowed())return Promise.reject(Error("Sem autorização."));
@@ -1988,19 +1988,20 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     if(fieldPilotPending?.owner&&sameAccount(owner,fieldPilotPending.owner))return fieldPilotPending.promise;
     const pending={owner,promise:null};
     pending.promise=(async()=>{
-      const prior=sameAccount(fieldPilotMem?.owner,owner)?fieldPilotMem.data:await fieldPilotRead(fieldPilotKey);
+      const cached=sameAccount(fieldPilotMem?.owner,owner)?null:await fieldPilotRead(fieldPilotKey);
+      const prior=sameAccount(fieldPilotMem?.owner,owner)?fieldPilotMem.data:cached?{...cached,cacheSaved:true}:null;
       if(!valid())throw Error("Sessão alterada.");
-      if(vfLocal()){if(!prior)throw Error("Nenhuma cópia offline disponível.");fieldPilotMem={owner,data:prior};return prior;}
+      if(vfLocal()){if(!prior)throw Error("Nenhuma cópia offline disponível.");const next={...prior,offline:true};fieldPilotMem={owner,data:next};return next;}
       try{
         await freshSession();if(!valid())throw Error("Sessão alterada.");
         const res=await timedFetch(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"list",known:prior?.status?.fingerprint||null})});
         const data=await res.json();if(!valid())throw Error("Sessão alterada.");
         if(res.status===401||res.status===403){fieldPilotMem=null;throw Object.assign(Error("Sem autorização."),{denied:true});}
         if(!res.ok||!data.ok)throw Error(data.message||"Consulta indisponível.");
-        if(data.unchanged&&prior){const next={...prior,status:data.status};fieldPilotMem={owner,data:next};return next;}
+        if(data.unchanged&&prior){const next={...prior,status:data.status,offline:false};if(prior.cacheSaved===false||prior.status?.last_success!==data.status?.last_success)next.cacheSaved=await fieldPilotWrite(fieldPilotKey,{ok:true,status:next.status,rows:next.rows},valid);if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,data:next};return next;}
         const ids=new Set(data.rows?.map(r=>r.id));if(!Array.isArray(data.rows)||ids.size!==data.rows.length||data.rows.length!==data.status.source_rows||prior?.rows?.some(r=>!ids.has(r.id)))throw Error("Histórico incompleto.");
-        fieldPilotMem={owner,data};await fieldPilotWrite(fieldPilotKey,data,valid);if(!valid())throw Error("Sessão alterada.");return data;
-      }catch(e){if(!valid()||e.denied)throw e;if(prior){fieldPilotMem={owner,data:prior};return prior;}throw e;}
+        const next={...data,offline:false,cacheSaved:await fieldPilotWrite(fieldPilotKey,data,valid)};if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,data:next};return next;
+      }catch(e){if(!valid()||e.denied)throw e;if(prior){const next={...prior,offline:true};fieldPilotMem={owner,data:next};return next;}throw e;}
     })().finally(()=>{if(fieldPilotPending===pending)fieldPilotPending=null});fieldPilotPending=pending;return pending.promise;
   }
   async function openFieldPilot(){
@@ -2011,16 +2012,17 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
   }
   function refreshFieldPilot(){if(!document.hidden&&fieldPilotAllowed())void fieldPilotAcquire().then(data=>window.VITRA_FIELD_PILOT_UPDATE?.(data)).catch(()=>{});}
   window.addEventListener("online",refreshFieldPilot);
+  window.addEventListener("offline",refreshFieldPilot);
   document.addEventListener("visibilitychange",refreshFieldPilot);
   setInterval(refreshFieldPilot,60000);
   // The source serves several photos as octet-stream. Decode their real format,
   // using the same source path as stock, with an authenticated proxy fallback.
   const fieldPhotoMime=b=>b[0]===255&&b[1]===216&&b[2]===255?"image/jpeg":b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71&&b[4]===13&&b[5]===10&&b[6]===26&&b[7]===10?"image/png":String.fromCharCode(...b.slice(0,4))==="RIFF"&&String.fromCharCode(...b.slice(8,12))==="WEBP"?"image/webp":null;
-  const fieldPhotoContext=url=>{
-    if(!fieldPilotAllowed()||!fieldPilotMem?.data.rows.some(r=>r.photos?.some(p=>p.url===url)))throw Error("Foto sem autorização.");
+  const fieldPhotoContext=(url,recordId,revision)=>{
+    if(!fieldPilotAllowed()||!fieldPilotMem?.data.rows.some(r=>r.id===recordId&&Number(r.revision)===Number(revision)&&r.photos?.some(p=>p.url===url)))throw Error("Foto sem autorização ou avaliação atualizada.");
     const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="download.paripassu.com.br"||!u.pathname.startsWith("/public/clicq/")||u.username||u.password)throw Error("Foto inválida.");
     const owner=me,epoch=fieldPilotEpoch;
-    return ()=>epoch===fieldPilotEpoch&&fieldPilotAllowed()&&sameAccount(owner,me);
+    return ()=>epoch===fieldPilotEpoch&&fieldPilotAllowed()&&sameAccount(owner,me)&&fieldPilotMem?.data.rows.some(r=>r.id===recordId&&Number(r.revision)===Number(revision)&&r.photos?.some(p=>p.url===url));
   };
   async function fieldPhotoResponse(url,options,timeout){
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout),max=12*1024*1024;
@@ -2037,8 +2039,8 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       return new Blob([blob],{type:mime});
     }finally{clearTimeout(timer);}
   }
-  async function fieldPhotoBlob(url,valid,needCache){
-    const stored=await fieldPilotRead(fieldPilotPhotosKey),cached=Array.isArray(stored)?stored.find(p=>p.url===url):null;
+  async function fieldPhotoBlob(url,valid,needCache,recordId,revision){
+    const stored=await fieldPilotRead(fieldPilotPhotosKey),cacheKey=recordId+"|"+revision+"|"+url,cached=Array.isArray(stored)?stored.find(p=>p.key===cacheKey||(!p.key&&Number(revision)===1&&p.url===url)):null;
     if(!valid())throw Error("Sessão alterada.");
     if(cached)return new Blob([Uint8Array.from(atob(cached.data),c=>c.charCodeAt(0))],{type:cached.mime});
     if(!navigator.onLine||offlineMode)throw Error("Foto ainda não aberta neste aparelho. Disponível quando voltar à internet.");
@@ -2047,14 +2049,14 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     catch(e){if(!valid())throw Error("Sessão alterada.");await freshSession();if(!valid())throw Error("Sessão alterada.");
       blob=await fieldPhotoResponse(settings.url+"/functions/v1/vitra-field-pilot",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",apikey:settings.publishableKey,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"photo",url})},35000);}
     if(!valid())throw Error("Sessão alterada.");
-    if(needCache){const copy=blob;fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const arr=new Uint8Array(await copy.arrayBuffer());let raw="";for(let i=0;i<arr.length;i+=8192)raw+=String.fromCharCode(...arr.subarray(i,i+8192));if(!valid())return;const item={url,mime:copy.type,data:btoa(raw)},prev=await fieldPilotRead(fieldPilotPhotosKey)||[];let total=item.data.length;const next=[item];for(const x of prev){if(x.url!==url&&total+x.data.length<20*1024*1024){next.push(x);total+=x.data.length}}await fieldPilotWrite(fieldPilotPhotosKey,next,valid)});}
+    if(needCache){const copy=blob;fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const arr=new Uint8Array(await copy.arrayBuffer());let raw="";for(let i=0;i<arr.length;i+=8192)raw+=String.fromCharCode(...arr.subarray(i,i+8192));if(!valid())return;const item={key:cacheKey,url,mime:copy.type,data:btoa(raw)},prev=await fieldPilotRead(fieldPilotPhotosKey)||[];let total=item.data.length;const next=[item];for(const x of prev){if(x.key!==cacheKey&&!(x.url===url&&!x.key)&&total+x.data.length<20*1024*1024){next.push(x);total+=x.data.length}}await fieldPilotWrite(fieldPilotPhotosKey,next,valid)});}
     return blob;
   }
-  window.VITRA_FIELD_PILOT_THUMB=async(button,url,label)=>{
-    const valid=fieldPhotoContext(url);if(!button.isConnected||!valid())return;
+  window.VITRA_FIELD_PILOT_THUMB=async(button,url,label,recordId,revision)=>{
+    const valid=fieldPhotoContext(url,recordId,revision);if(!button.isConnected||!valid())return;
     button.textContent="Carregando…";
     try{
-      const blob=await fieldPhotoBlob(url,()=>valid()&&button.isConnected,false);
+      const blob=await fieldPhotoBlob(url,()=>valid()&&button.isConnected,false,recordId,revision);
       if(!valid()||!button.isConnected)return;
       const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=label;im.decoding="async";
       button.replaceChildren(im);
@@ -2062,19 +2064,30 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       if(valid()&&button.isConnected)button.dataset.ready="true";
     }catch(e){if(valid()&&button.isConnected)button.textContent=navigator.onLine?"Toque para abrir":"Disponível online";}
   };
-  window.VITRA_FIELD_PILOT_OPEN_PHOTO=async(url,label)=>{
-    let valid;try{valid=fieldPhotoContext(url)}catch{return;}
-    document.querySelector(".vf-pilot-zoom")?.remove();
+  window.VITRA_FIELD_PILOT_OPEN_PHOTO=(url,label,recordId,revision,collection,index=0)=>{
+    try{fieldPhotoContext(url,recordId,revision)}catch{return;}
+    const entries=Array.isArray(collection)&&collection.length?collection:[{url,label}];
+    const old=document.querySelector(".vf-pilot-zoom");if(old){if(old.open)old.close();old.remove();}
     const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.setAttribute("aria-label","Foto da avaliação");
-    d.innerHTML='<header><strong>'+safe(label)+'</strong><button type="button">Fechar</button></header><p>Carregando foto…</p>';
-    document.body.append(d);d.querySelector("button").onclick=()=>d.close();d.addEventListener("close",()=>d.remove());d.showModal();
-    try{
-      const blob=await fieldPhotoBlob(url,valid,true);
-      if(!valid()||!d.isConnected)return;
-      const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=label;
-      im.onerror=()=>{if(d.isConnected){const msg=document.createElement("p");msg.textContent="Não foi possível exibir esta foto. Tente novamente.";im.replaceWith(msg);}URL.revokeObjectURL(object);};
-      d.addEventListener("close",()=>URL.revokeObjectURL(object),{once:true});im.src=object;d.querySelector("p").replaceWith(im);
-    }catch(e){if(d.isConnected&&valid())d.querySelector("p").textContent=e.message||"Foto indisponível.";}
+    d.innerHTML='<header><div><small>Fotos da avaliação</small><strong></strong></div><button type="button" data-photo-close aria-label="Fechar foto">✕</button></header><div class="vf-pilot-view-body" aria-live="polite"></div><footer><button type="button" data-photo-prev aria-label="Foto anterior">‹ <span>Anterior</span></button><span data-photo-counter></span><button type="button" data-photo-next aria-label="Próxima foto"><span>Próxima</span> ›</button></footer>';
+    document.body.append(d);const content=d.querySelector(".vf-pilot-view-body"),previous=d.querySelector("[data-photo-prev]"),next=d.querySelector("[data-photo-next]"),counter=d.querySelector("[data-photo-counter]");
+    let cursor=Math.max(0,Math.min(entries.length-1,index)),generation=0;
+    function message(text){const p=document.createElement("p");p.textContent=text;content.replaceChildren(p);}
+    async function view(){
+      const turn=++generation,entry=entries[cursor];let valid;
+      try{valid=fieldPhotoContext(entry.url,recordId,revision)}catch{message("Avaliação atualizada. Feche a foto e abra novamente.");return;}
+      const active=()=>valid()&&d.isConnected&&generation===turn;
+      d.querySelector("strong").textContent=entry.label;counter.textContent=(cursor+1)+" de "+entries.length;previous.disabled=cursor===0;next.disabled=cursor===entries.length-1;message("Carregando foto…");
+      try{
+        const blob=await fieldPhotoBlob(entry.url,valid,true,recordId,revision);if(!active())return;
+        const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=entry.label;im.decoding="async";
+        content.replaceChildren(im);
+        await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=object;}).finally(()=>URL.revokeObjectURL(object));
+      }catch(e){if(active()){message(e?.message||"Não foi possível exibir esta foto.");if(navigator.onLine&&!offlineMode){const retry=document.createElement("button");retry.type="button";retry.className="vf-pilot-view-retry";retry.textContent="Tentar novamente";retry.onclick=view;content.append(retry);}}}
+    }
+    function move(delta){const candidate=cursor+delta;if(candidate<0||candidate>=entries.length)return;cursor=candidate;void view();}
+    previous.onclick=()=>move(-1);next.onclick=()=>move(1);d.querySelector("[data-photo-close]").onclick=()=>d.close();d.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"){e.preventDefault();move(-1)}else if(e.key==="ArrowRight"){e.preventDefault();move(1)}});
+    d.addEventListener("close",()=>{generation++;d.remove()},{once:true});d.showModal();void view();
   };
 
   // One authenticated cache pipeline for both official views. Fetch only on a new source revision.
