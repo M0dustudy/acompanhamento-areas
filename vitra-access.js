@@ -2052,17 +2052,23 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     if(needCache){const copy=blob;fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const arr=new Uint8Array(await copy.arrayBuffer());let raw="";for(let i=0;i<arr.length;i+=8192)raw+=String.fromCharCode(...arr.subarray(i,i+8192));if(!valid())return;const item={key:cacheKey,url,mime:copy.type,data:btoa(raw)},prev=await fieldPilotRead(fieldPilotPhotosKey)||[];let total=item.data.length;const next=[item];for(const x of prev){if(x.key!==cacheKey&&!(x.url===url&&!x.key)&&total+x.data.length<20*1024*1024){next.push(x);total+=x.data.length}}await fieldPilotWrite(fieldPilotPhotosKey,next,valid)});}
     return blob;
   }
+  async function fieldPhotoDataURL(blob){
+    // Data URLs avoid Blob URL decoding inconsistencies on mobile Safari/WebKit.
+    const bytes=new Uint8Array(await blob.arrayBuffer());let raw="";
+    for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    return "data:"+blob.type+";base64,"+btoa(raw);
+  }
   window.VITRA_FIELD_PILOT_THUMB=async(button,url,label,recordId,revision)=>{
     const valid=fieldPhotoContext(url,recordId,revision);if(!button.isConnected||!valid())return;
     button.textContent="Carregando…";
     try{
       const blob=await fieldPhotoBlob(url,()=>valid()&&button.isConnected,false,recordId,revision);
       if(!valid()||!button.isConnected)return;
-      const object=URL.createObjectURL(blob),im=document.createElement("img");im.alt=label;im.decoding="async";button.dataset.blob=object;
+      const data=await fieldPhotoDataURL(blob),im=document.createElement("img");im.alt=label;if(!valid()||!button.isConnected)return;
       button.replaceChildren(im);
-      try{await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=object;});}catch(e){URL.revokeObjectURL(object);delete button.dataset.blob;throw e;}
-      if(valid()&&button.isConnected)button.dataset.ready="true";else URL.revokeObjectURL(object);
-    }catch(e){if(valid()&&button.isConnected)button.textContent=navigator.onLine?"Toque para abrir":"Disponível online";}
+      await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(Error("Não foi possível decodificar a miniatura."));im.src=data;});
+      if(valid()&&button.isConnected)button.dataset.ready="true";
+    }catch(e){if(valid()&&button.isConnected){button.textContent=navigator.onLine?"Toque para abrir":"Disponível online";button.dataset.photoState=e?.message==="Não foi possível decodificar a miniatura."?"decode":"unavailable";}}
   };
   window.VITRA_FIELD_PILOT_OPEN_PHOTO=(url,label,recordId,revision,collection,index=0)=>{
     try{fieldPhotoContext(url,recordId,revision)}catch{return;}
@@ -2071,24 +2077,23 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const d=document.createElement("dialog");d.className="vf-pilot-zoom";d.setAttribute("aria-label","Foto da avaliação");
     d.innerHTML='<header><div><small>Fotos da avaliação</small><strong></strong></div><button type="button" data-photo-close aria-label="Fechar foto">✕</button></header><div class="vf-pilot-view-body" aria-live="polite"></div><footer><button type="button" data-photo-prev aria-label="Foto anterior">‹ <span>Anterior</span></button><span data-photo-counter></span><button type="button" data-photo-next aria-label="Próxima foto"><span>Próxima</span> ›</button></footer>';
     document.body.append(d);const content=d.querySelector(".vf-pilot-view-body"),previous=d.querySelector("[data-photo-prev]"),next=d.querySelector("[data-photo-next]"),counter=d.querySelector("[data-photo-counter]");
-    let cursor=Math.max(0,Math.min(entries.length-1,index)),generation=0,currentObject=null;
-    const release=()=>{if(currentObject)URL.revokeObjectURL(currentObject);currentObject=null;};
+    let cursor=Math.max(0,Math.min(entries.length-1,index)),generation=0;
     function message(text){const p=document.createElement("p");p.textContent=text;content.replaceChildren(p);}
     async function view(){
-      const turn=++generation,entry=entries[cursor];release();let valid;
+      const turn=++generation,entry=entries[cursor];let valid;
       try{valid=fieldPhotoContext(entry.url,recordId,revision)}catch{message("Avaliação atualizada. Feche a foto e abra novamente.");return;}
       const active=()=>valid()&&d.isConnected&&generation===turn;
       d.querySelector("strong").textContent=entry.label;counter.textContent=(cursor+1)+" de "+entries.length;previous.disabled=cursor===0;next.disabled=cursor===entries.length-1;message("Carregando foto…");
       try{
         const blob=await fieldPhotoBlob(entry.url,valid,true,recordId,revision);if(!active())return;
-        const object=URL.createObjectURL(blob),im=document.createElement("img");currentObject=object;im.alt=entry.label;im.decoding="async";
+        const data=await fieldPhotoDataURL(blob),im=document.createElement("img");im.alt=entry.label;if(!active())return;
         content.replaceChildren(im);
-        await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=object;});
+        await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(Error("Não foi possível decodificar esta foto."));im.src=data;});
       }catch(e){if(active()){message(e?.message||"Não foi possível exibir esta foto.");if(navigator.onLine&&!offlineMode){const retry=document.createElement("button");retry.type="button";retry.className="vf-pilot-view-retry";retry.textContent="Tentar novamente";retry.onclick=view;content.append(retry);}}}
     }
     function move(delta){const candidate=cursor+delta;if(candidate<0||candidate>=entries.length)return;cursor=candidate;void view();}
     previous.onclick=()=>move(-1);next.onclick=()=>move(1);d.querySelector("[data-photo-close]").onclick=()=>d.close();d.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"){e.preventDefault();move(-1)}else if(e.key==="ArrowRight"){e.preventDefault();move(1)}});
-    d.addEventListener("close",()=>{generation++;release();d.remove()},{once:true});d.showModal();void view();
+    d.addEventListener("close",()=>{generation++;d.remove()},{once:true});d.showModal();void view();
   };
 
   // One authenticated cache pipeline for both official views. Fetch only on a new source revision.
