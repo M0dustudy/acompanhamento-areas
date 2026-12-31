@@ -161,18 +161,18 @@ try{
     });
     await page.touchscreen.tap(data.x,data.y);
     const detail=graph.locator('xpath=following-sibling::*[1]');
-    assert(await detail.isVisible(),'Toque não exibiu os valores');
-    assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),data.labels);
-    assert.equal(await graph.locator('[aria-pressed=true]').count(),data.labels.length);
+    assert(!(await detail.isVisible()),'Toque casual não deve exibir valores');
+    assert.equal(await graph.locator('[aria-pressed=true]').count(),0);
     await graph.locator('[data-vtp-point]').first().focus();
-    await page.keyboard.press('Escape');
-    assert(!(await detail.isVisible()),'Escape não fechou a seleção');
     await page.keyboard.press('Enter');
     assert(await detail.isVisible(),'Teclado não ativou a seleção');
+    assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),data.labels);
+    assert.equal(await graph.locator('[aria-pressed=true]').count(),data.labels.length);
     const last=graph.locator('[data-vtp-point]').last();
     await last.hover();
-    const lastData=await last.getAttribute('data-vtp-point');
-    assert((await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel))).includes(lastData),'Mouse não mostrou o último valor');
+    assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),data.labels,'Passar o mouse não deve deslocar a seleção');
+    await page.keyboard.press('Escape');assert(!(await detail.isVisible()),'Escape não fechou a seleção');
+    await last.hover();assert(!(await detail.isVisible()),'Hover casual não deve ativar a seleção');
     await graph.evaluate(async svg=>{svg.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
     const positions=await graph.evaluate(svg=>{
      const all=[...svg.querySelectorAll('[data-vtp-point]')];
@@ -183,8 +183,7 @@ try{
      const first=positions[0],last=positions.at(-1),mid=positions[Math.floor((positions.length-1)/2)];
      const touch=async(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{x:p.x,y:first.y,id:1}]:[]});
      await page.touchscreen.tap(first.x,first.y);
-     await page.waitForFunction(({label})=>[...document.querySelectorAll('.vtp-point-selection:not([hidden]) [data-vtp-selection-label]')].some(el=>el.dataset.vtpSelectionLabel===label),{label:first.labels[0]},{timeout:5000});
-     assert.deepEqual(await detail.locator('[data-vtp-selection-label]').evaluateAll(rows=>rows.map(r=>r.dataset.vtpSelectionLabel)),first.labels,'Posição inicial antes do deslize');
+     assert(!(await detail.isVisible()),'Toque inicial não deve iniciar consulta sem arraste');
      await graph.evaluate(async svg=>{svg.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
      const actual=await graph.evaluate(svg=>{
       const matrix=svg.getScreenCTM(),xs=[...new Set([...svg.querySelectorAll('[data-vtp-point]')].map(p=>Number(p.getAttribute('cx'))))].sort((a,b)=>a-b);
@@ -232,7 +231,7 @@ try{
      await page.setViewportSize({width,height:850});
      const sizes=[];
      for(const value of ['17,2','18']){
-      await graph.evaluate((svg,v)=>[...svg.querySelectorAll('[data-vtp-point]')].find(p=>p.dataset.vtpPoint.startsWith('Madura')&&p.dataset.vtpPoint.endsWith('Brix: '+v+' °Bx')).focus(),value);
+      await graph.evaluate((svg,v)=>[...svg.querySelectorAll('[data-vtp-point]')].find(p=>p.dataset.vtpPoint.startsWith('Madura')&&p.dataset.vtpPoint.endsWith('Brix: '+v+' °Bx')).focus(),value);await page.keyboard.press('Enter');
       const detail=graph.locator('xpath=following-sibling::*[1]');
       const layout=await detail.evaluate(el=>({h:el.getBoundingClientRect().height,overflow:el.scrollWidth>el.clientWidth+1,values:[...el.querySelectorAll('.vtp-point-value')].map(v=>({text:v.textContent,nowrap:getComputedStyle(v).whiteSpace,rects:(()=>{const r=document.createRange();r.selectNodeContents(v);return r.getClientRects().length})(),overflow:v.scrollWidth>v.clientWidth+1}))}));
       assert(!layout.overflow);assert(layout.values.every(v=>v.nowrap==='nowrap'&&v.rects===1&&!v.overflow),'Valor/unidade quebrados '+width);
@@ -243,7 +242,7 @@ try{
     await page.setViewportSize({width:412,height:850});
    }
    await cdp.detach();
-   console.log('PASSOU toque, deslize contínuo, mouse, teclado e histórico: '+fixture.key);
+   console.log('PASSOU toque/hover sem ativação, deslize deliberado contínuo, mouse, teclado e histórico: '+fixture.key);
 
    await panel.locator('[data-vtp-view="readings"]').click();
    for(const tab of await panel.locator('[data-vtp-color]').all()){
