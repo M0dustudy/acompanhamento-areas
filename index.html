@@ -2150,7 +2150,7 @@ showHome();
  window.VITRA_FIELD_PILOT_SHOW=function(data){if(!window.VITRA_FIELD_PILOT_ALLOWED?.()||!Array.isArray(data?.rows))return;pilot=null;oldPs("acomp");pilot={rows:data.rows,selection:{},status:data.status};render()};
  window.VITRA_FIELD_PILOT_UPDATE=function(data){if(!valid()||!Array.isArray(data?.rows)||pilot.status?.fingerprint===data.status?.fingerprint)return;pilot.rows=data.rows;pilot.status=data.status;render()};
  window.VITRA_FIELD_PILOT_ACTIVE=()=>!!valid();
- window.addEventListener("vitra:logout",()=>{pilot=null;});
+ window.addEventListener?.("vitra:logout",()=>{pilot=null;});
 })();
 
 </script></body></html>
