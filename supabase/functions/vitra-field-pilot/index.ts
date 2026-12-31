@@ -29,7 +29,21 @@ Deno.serve(async req=>{
   const u=await db.auth.getUser(token);if(u.error||!u.data?.user?.id)return fail("Sessão inválida.",401);
   const profile=await db.from("vitra_access_users").select("username,role,enabled").eq("id",u.data.user.id).maybeSingle();
   if(profile.error||profile.data?.enabled!==true||profile.data.role!=="master"||profile.data.username!=="carlos.chagas")return fail("Sem autorização.",403);
-  const p=await req.json();if(p.action!=="list")return fail("Operação inválida.");
+  const p=await req.json();
+  if(p.action==="photo"){
+    const url=String(p.url||"");let u;try{u=new URL(url)}catch{return fail("Foto inválida.");}
+    if(u.protocol!=="https:"||u.hostname!=="download.paripassu.com.br"||!u.pathname.startsWith("/public/clicq/")||u.username||u.password||!(/\.(jpg|jpeg|png|webp)$/i.test(u.pathname)))return fail("Foto inválida.");
+    const match=await db.from("vitra_field_pilot_records").select("source_id").contains("payload",{photos:[{url}]}).limit(1);
+    if(match.error||!match.data?.length)return fail("Foto não encontrada.",404);
+    const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(30000)});
+    if(!res.ok||Number(res.headers.get("content-length"))>12*1024*1024)return fail("Foto indisponível.",503);
+    const bytes=new Uint8Array(await res.arrayBuffer());
+    if(!bytes.length||bytes.length>12*1024*1024)return fail("Foto indisponível.",503);
+    const mime=bytes[0]===255&&bytes[1]===216&&bytes[2]===255?"image/jpeg":bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71?"image/png":String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP"?"image/webp":null;
+    if(!mime)return fail("Formato de foto inválido.",415);
+    return new Response(bytes,{headers:{...HEADERS,"Content-Type":mime,"X-Content-Type-Options":"nosniff"}});
+  }
+  if(p.action!=="list")return fail("Operação inválida.");
   const info=await db.from("vitra_field_pilot_sync").select("last_success,source_rows,source_columns,fingerprint,last_error").eq("id",true).single();
   if(info.error||!info.data.last_success)return fail("A primeira sincronização ainda não foi concluída.",503);
   if(p.known===info.data.fingerprint)return resp({ok:true,unchanged:true,status:info.data});

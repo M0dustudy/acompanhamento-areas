@@ -18,7 +18,7 @@ async function setup(p,width,height){
  const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST,OPTIONS'};
  if(u.includes('supabase.co/')){if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
    let a;try{a=req.postDataJSON()?.action}catch{}
-   if(u.includes('/vitra-field-pilot')){fieldCalls++;return route.fulfill({status:p.role==='master'?200:403,headers,contentType:'application/json',body:JSON.stringify(p.role==='master'?fixture:{ok:false})})}
+   if(u.includes('/vitra-field-pilot')){fieldCalls++;if(a==='photo'&&p.role==='master'){photoCalls++;return route.fulfill({status:200,headers,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4ioAAAAASUVORK5CYII=','base64')})}return route.fulfill({status:p.role==='master'?200:403,headers,contentType:'application/json',body:JSON.stringify(p.role==='master'?fixture:{ok:false})})}
    const key=Buffer.alloc(32,3).toString('base64');
    const me={...p},grant={profile:me,stockKey:key,labelKey:key,stockIndexKey:key,issued_at:new Date().toISOString(),expires_at:new Date(Date.now()+864e5).toISOString()};
    const body=a==='login'?{ok:true,profile:me,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600},offline_grant:grant}:a==='me'?{ok:true,profile:me,offline_grant:grant}:{ok:true,events:[],rows:[],status:{source_rows:0,last_success:"2026-12-31T10:00:00Z"}};
@@ -37,6 +37,7 @@ try{
   await page.locator('[data-preview-area="111A"]').click();await page.locator('.vf-pilot-meta').waitFor();
   assert((await page.locator('.vf-pilot-meta').innerText()).includes('5.507.758'));
   assert((await page.locator('.field-column').innerText()).includes('60%'));
+  const initialTabs=await page.locator('.field-column [data-vf-pilot-index]').count();await page.evaluate(data=>{const revised={...data,status:{...data.status,fingerprint:"test-revised"},rows:data.rows.map(r=>r.id==="5507758"?{...r,summary:r.summary.replace("60%","61%"),revision:2}:r)};window.VITRA_FIELD_PILOT_UPDATE(revised)},fixture);assert((await page.locator('.field-column').innerText()).includes('61%'));assert.equal(await page.locator('.field-column [data-vf-pilot-index]').count(),initialTabs);
   assert((await page.locator('.field-column').innerText()).includes('não necessária')||!(await page.locator('.field-column').innerText()).includes('Pré-limpeza necessária'));
   assert.equal(await page.locator('.tit-column').count(),1);assert.equal(await page.locator('.reception-column').count(),1);assert.equal(await page.locator('.va-area-manage').count(),0);
   const before=photoCalls;await page.waitForTimeout(200);assert.equal(before,photoCalls);

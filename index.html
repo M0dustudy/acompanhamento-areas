@@ -770,7 +770,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}body{min-width:0!important
 #panel .field-reevaluation-label{display:block;font-size:10px;font-weight:750;color:#5e7666;letter-spacing:.035em;margin:0 0 5px}
 #panel .field-reevaluation-tabs{display:flex!important;flex-wrap:wrap!important;gap:5px!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;overflow:visible!important;scrollbar-width:none}
 #panel .field-reevaluation-tabs button{flex:0 0 auto!important;max-width:100%;min-width:0!important;min-height:32px!important;white-space:nowrap!important;padding:5px 9px!important;font-size:11px!important;line-height:1.2!important;font-weight:700!important;border-radius:8px!important;font-variant-numeric:tabular-nums}
-</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231piloto1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231piloto1" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
+</style><link rel="stylesheet" href="./vitra-areas.css?v=20261124adm1"><link rel="stylesheet" href="./vitra-access.css?v=20261231piloto1"><link rel="stylesheet" href="./vitra-labels-smart.css?v=20261126documentalV6"><script>document.documentElement.classList.add("va-locked");</script><script src="./vitra-access-config.js?v=20261113r2" defer></script><script src="./vitra-access.js?v=20261231piloto2" defer></script><script src="./vitra-areas.js?v=20261230ciclos1" defer></script><script src="./vitra-labels-smart.js?v=20261228offline1" defer></script><script src="./vitra-auto-update.js?v=20261209snapshot2" defer></script><script src="./vitra-offline.js?v=20261209snapshot1" defer></script>
 <style id="vitra-historico-colheita-20261120">
 .premium-area-card .area-harvest-history{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;width:100%;min-width:0;margin-top:12px}
 .premium-area-card .area-harvest-line{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 11px;border:1px solid #dce9df;border-radius:10px;background:#f8fbf8}
@@ -2075,11 +2075,11 @@ showHome();
   return eligible.length===1?{a:eligible[0],index:null,match:"cycle"}:null;
  }
  function buildProjection(a,code){
-  const rows=(pilot?.rows||[]).filter(x=>x.area===code).map(row=>({row,link:resolveSource(row)})).filter(x=>x.link?.a===a);
+  const rows=(pilot?.rows||[]).filter(x=>x.area===code).map(row=>({row,link:resolveSource(row)})).filter(x=>x.link?.a===a).sort((x,y)=>Number(y.link.match==="id")-Number(x.link.match==="id"));
   const c=(a.c||[]).map(x=>[...x]),history={...(a.fieldReportHistory||{})},mapped=new Map();
   for(const {row,link} of rows){
    let i=link.index;
-   if(i!==null&&mapped.has(i))continue; // never replace a second inspection with the first
+   if(i!==null&&mapped.has(i)){i=null;} // distinct inspection IDs remain distinct even on the same date
    if(i===null){i=c.length;const gap=campoPrazoCalendario(row.date,a.originalHarvestDate||a.f);c.push([(gap?String(gap).padStart(2,"0")+" dias":"Reavaliação")+" · "+row.date,"",""]);}
    const official=c[i]?[...c[i]]:null;
    c[i]=[c[i]?.[0]||"Reavaliação · "+row.date,row.summary,row.damage];
@@ -2105,7 +2105,7 @@ showHome();
   if(!field)return;
   const key=ar+"|"+(a.cycleId||a.f||"legado"),rows=proj.a.c;
   const withSource=[...proj.mapped.entries()].sort((x,y)=>dateKey(y[1].row.date).localeCompare(dateKey(x[1].row.date))||y[1].row.started.localeCompare(x[1].row.started));
-  let selected=pilot.selection[key];if(!Number.isInteger(selected)||!rows[selected]){selected=withSource[0]?.[0]??areaSelection(ar).c;pilot.selection[key]=selected;}
+  let saved=pilot.selection[key],selected=typeof saved==="string"?withSource.find(([,x])=>x.row.id===saved)?.[0]:saved;if(!Number.isInteger(selected)||!rows[selected])selected=withSource[0]?.[0]??areaSelection(ar).c;
   const linked=proj.mapped.get(selected),record=rows[selected];
   const tabs=campoTabs(ar,proj.a,selected).replace(/onclick="areaTab\('[^']*','c',(-?\d+)\)"/g,'data-vf-pilot-index="$1"');
   let body="";
@@ -2124,7 +2124,7 @@ showHome();
      metaHtml(r)+photoHtml(r);
   }
   field.innerHTML='<h3>🌿 CAMPO</h3>'+tabs+'<div class="body">'+body+'</div>';
-  for(const b of field.querySelectorAll("[data-vf-pilot-index]"))b.onclick=()=>{pilot.selection[key]=Number(b.dataset.vfPilotIndex);render()};
+  for(const b of field.querySelectorAll("[data-vf-pilot-index]"))b.onclick=()=>{const i=Number(b.dataset.vfPilotIndex);pilot.selection[key]=proj.mapped.get(i)?.row.id||i;render()};
   if(linked)bindPhotos(field,linked.row);
  }
  function metaHtml(r){return '<div class="vf-pilot-meta"><div><small>Identificação do relatório</small><strong>'+esc(r.inspectionId)+'</strong></div><div><small>Avaliador</small><strong>'+esc(r.evaluator)+'</strong></div></div>'}
@@ -2148,7 +2148,7 @@ showHome();
  const oldPs=ps;ps=function(s){pilot=null;return oldPs(s)};
  const oldMark=markMain;markMain=function(k){if(k!=="acomp")pilot=null;return oldMark(k)};
  window.VITRA_FIELD_PILOT_SHOW=function(data){if(!window.VITRA_FIELD_PILOT_ALLOWED?.()||!Array.isArray(data?.rows))return;pilot=null;oldPs("acomp");pilot={rows:data.rows,selection:{},status:data.status};render()};
- window.VITRA_FIELD_PILOT_UPDATE=function(data){if(!valid()||!Array.isArray(data?.rows)||pilot.status?.fingerprint===data.status?.fingerprint)return;pilot.rows=data.rows;pilot.status=data.status;pilot.selection={};render()};
+ window.VITRA_FIELD_PILOT_UPDATE=function(data){if(!valid()||!Array.isArray(data?.rows)||pilot.status?.fingerprint===data.status?.fingerprint)return;pilot.rows=data.rows;pilot.status=data.status;render()};
  window.VITRA_FIELD_PILOT_ACTIVE=()=>!!valid();
  window.addEventListener("vitra:logout",()=>{pilot=null;});
 })();
