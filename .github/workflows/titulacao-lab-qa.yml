@@ -16,6 +16,7 @@ jobs:
             /vitra-titulacao.js
             /vitra-titulacao.css
             /scripts/testar-layout-laboratorio.mjs
+            /scripts/vitra-titulacao-contraste-A.js
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
