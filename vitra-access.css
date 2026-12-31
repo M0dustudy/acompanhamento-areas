@@ -3554,3 +3554,9 @@ html.va-no-reception .reception-column{display:none!important}
 }
 
 .vf-identity-error{color:#a33d37;font-size:12px;line-height:1.45;margin:8px 0 0;font-weight:650}.vf-identity-error[hidden]{display:none}.vf-area-suggestions{display:grid;gap:6px;margin:5px 0 10px}.vf-area-suggestions:empty{display:none}.vf-area-choice{display:flex;align-items:center;gap:9px;text-align:left;justify-content:space-between;padding:8px 10px;border:1px solid #d5dfd7;border-radius:9px;background:#f4f7f4;color:#234b3c;font:inherit;font-size:13px}.vf-area-choice span{color:#667970;font-size:12px}.vf-field [aria-invalid="true"]{border-color:#ab5149!important}.vf-field input[readonly]{color:#364e42;background:#f4f6f3}
+
+/* Original evaluator in history: quiet metadata, never a competing badge. */
+#va-management-modal.vf-dialog[data-step="4"] .vf-history-meta{display:flex!important;flex-direction:column;gap:3px;min-width:0;line-height:1.4;overflow-wrap:anywhere;align-self:center!important}
+#va-management-modal.vf-dialog[data-step="4"] .vf-history-evaluator{display:block;color:#536c5e;font-size:11px;min-width:0}
+#va-management-modal.vf-dialog[data-step="4"] .vf-history-evaluator b{font-weight:650;color:#345d48}
+@media(min-width:900px){#va-management-modal.vf-dialog[data-step="4"] .vf-history-entry>.vf-history-meta{justify-self:start}}

@@ -21,7 +21,19 @@
   async function tx(mode,run){const d=await db();return new Promise((resolve,reject)=>{const t=d.transaction("reports",mode),req=run(t.objectStore("reports"));t.oncomplete=()=>resolve(req.result);t.onerror=()=>reject(t.error||req.error);t.onabort=()=>reject(t.error||new Error("Histórico indisponível"));});}
   return {all:a=>tx("readonly",s=>s.index("account").getAll(a)),put:v=>tx("readwrite",s=>s.put(v)),remove:k=>tx("readwrite",s=>s.delete(k))};
  }
- function create({account,request,canRead,canWrite,canResults,canRetire=()=>false,onRetired,onChange,storage=persistence(),legacy=()=>[]}){
+ function evaluatorDisplayName(value){
+  if(typeof value!=="string")return null;
+  const name=value.trim().replace(/\s+/g," ");
+  if(!name||name.length>80||/[\u0000-\u001f@]/.test(name)||uuid.test(name))return null;
+  const normalized=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if(normalized==="erica")return "Érica";
+  if(["lili","lidia"].includes(normalized))return "Lídia";
+  if(["wanda","vanda","wanderley"].includes(normalized))return "Wanderley";
+  if(normalized==="carlos")return "Carlos";
+  if(normalized==="geise")return "Geise";
+  return name;
+ }
+ function create({account,request,canRead,canWrite,canResults,canRetire=()=>false,onRetired,onChange,storage=persistence(),legacy=()=>[],localEvaluator=()=>null}){
   if(!account)throw Error("Conta não identificada");
   let active=true,loaded=false,batching=false,running=null,tail=Promise.resolve(),projection=[],publicationEpoch=null,error="",lastSync=null,items=new Map(),retired=new Set();
   const key=id=>account+":"+id;
@@ -59,7 +71,7 @@
    if(current?.conflict)throw Error("Existe uma revisão mais recente na nuvem. Reveja a avaliação antes de continuar.");
    if(expectedRevision!=null&&current&&current.revision!==expectedRevision)throw Error("A avaliação foi atualizada em outro dispositivo.");
    const copy=clone(payload);copy.id=id;
-   const v={id,type,payload:copy,revision:current?.revision||0,created_at:current?.created_at||new Date().toISOString(),updated_at:new Date().toISOString(),pending:true,baseRevision:current?.pending?current.baseRevision:current?.revision||0,legacyHash:current?.legacyHash||null,publicationEpoch:current?.pending?current.publicationEpoch||null:publicationEpoch};
+   const v={id,type,payload:copy,revision:current?.revision||0,evaluator_name:current?current.evaluator_name??null:evaluatorDisplayName(localEvaluator()),created_at:current?.created_at||new Date().toISOString(),updated_at:new Date().toISOString(),pending:true,baseRevision:current?.pending?current.baseRevision:current?.revision||0,legacyHash:current?.legacyHash||null,publicationEpoch:current?.pending?current.publicationEpoch||null:publicationEpoch};
    return put(v);
   }
   async function importLegacy(){
@@ -107,10 +119,12 @@
       if(!allowed(remote.type)||retired.has(remote.id))continue;
       const old=items.get(remote.id);
       if(!old?.pending){
-       if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at)continue;
+       if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at&&old.evaluator_name===remote.evaluator_name)continue;
        await put({...remote,pending:false,baseRevision:remote.revision});
-      }else if(remote.revision!==old.baseRevision){
-       if(stable(remote.payload)===stable(old.payload))await put({...remote,pending:false,baseRevision:remote.revision});
+      }else{
+       if(remote.revision!==old.baseRevision&&stable(remote.payload)===stable(old.payload))await put({...remote,pending:false,baseRevision:remote.revision});
+       else if(Object.prototype.hasOwnProperty.call(remote,"evaluator_name")&&old.evaluator_name!==remote.evaluator_name)
+        await put({...old,evaluator_name:remote.evaluator_name});
        // Local payload may differ only in normalized formatting. Server resolves retries and conflicts atomically.
       }
      }
@@ -175,5 +189,5 @@
    const archive={...old,id:crypto.randomUUID(),type:old.type,pending:false,conflict:true,remote:null,localArchive:true};await put(archive);return put({...old.remote,baseRevision:old.remote.revision,pending:false});});}
   return {load:()=>serial(load),sync,save,list,useRemote,retireReport,isRetired:id=>retired.has(String(id).toLowerCase()),projected:()=>active&&canResults()?clone(projection):[],status:()=>({loaded,error,lastSync,pending:[...items.values()].filter(v=>allowed(v.type)&&v.pending).length,conflicts:[...items.values()].filter(v=>allowed(v.type)&&v.conflict).length}),dispose(){active=false;items.clear();projection=[];publicationEpoch=null;}};
  }
- globalThis.VitraReportSync=Object.freeze({create,idFor});
+ globalThis.VitraReportSync=Object.freeze({create,idFor,evaluatorDisplayName});
 })();

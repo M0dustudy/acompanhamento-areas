@@ -226,7 +226,19 @@
   async function tx(mode,run){const d=await db();return new Promise((resolve,reject)=>{const t=d.transaction("reports",mode),req=run(t.objectStore("reports"));t.oncomplete=()=>resolve(req.result);t.onerror=()=>reject(t.error||req.error);t.onabort=()=>reject(t.error||new Error("Histórico indisponível"));});}
   return {all:a=>tx("readonly",s=>s.index("account").getAll(a)),put:v=>tx("readwrite",s=>s.put(v)),remove:k=>tx("readwrite",s=>s.delete(k))};
  }
- function create({account,request,canRead,canWrite,canResults,canRetire=()=>false,onRetired,onChange,storage=persistence(),legacy=()=>[]}){
+ function evaluatorDisplayName(value){
+  if(typeof value!=="string")return null;
+  const name=value.trim().replace(/\s+/g," ");
+  if(!name||name.length>80||/[\u0000-\u001f@]/.test(name)||uuid.test(name))return null;
+  const normalized=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if(normalized==="erica")return "Érica";
+  if(["lili","lidia"].includes(normalized))return "Lídia";
+  if(["wanda","vanda","wanderley"].includes(normalized))return "Wanderley";
+  if(normalized==="carlos")return "Carlos";
+  if(normalized==="geise")return "Geise";
+  return name;
+ }
+ function create({account,request,canRead,canWrite,canResults,canRetire=()=>false,onRetired,onChange,storage=persistence(),legacy=()=>[],localEvaluator=()=>null}){
   if(!account)throw Error("Conta não identificada");
   let active=true,loaded=false,batching=false,running=null,tail=Promise.resolve(),projection=[],publicationEpoch=null,error="",lastSync=null,items=new Map(),retired=new Set();
   const key=id=>account+":"+id;
@@ -264,7 +276,7 @@
    if(current?.conflict)throw Error("Existe uma revisão mais recente na nuvem. Reveja a avaliação antes de continuar.");
    if(expectedRevision!=null&&current&&current.revision!==expectedRevision)throw Error("A avaliação foi atualizada em outro dispositivo.");
    const copy=clone(payload);copy.id=id;
-   const v={id,type,payload:copy,revision:current?.revision||0,created_at:current?.created_at||new Date().toISOString(),updated_at:new Date().toISOString(),pending:true,baseRevision:current?.pending?current.baseRevision:current?.revision||0,legacyHash:current?.legacyHash||null,publicationEpoch:current?.pending?current.publicationEpoch||null:publicationEpoch};
+   const v={id,type,payload:copy,revision:current?.revision||0,evaluator_name:current?current.evaluator_name??null:evaluatorDisplayName(localEvaluator()),created_at:current?.created_at||new Date().toISOString(),updated_at:new Date().toISOString(),pending:true,baseRevision:current?.pending?current.baseRevision:current?.revision||0,legacyHash:current?.legacyHash||null,publicationEpoch:current?.pending?current.publicationEpoch||null:publicationEpoch};
    return put(v);
   }
   async function importLegacy(){
@@ -312,10 +324,12 @@
       if(!allowed(remote.type)||retired.has(remote.id))continue;
       const old=items.get(remote.id);
       if(!old?.pending){
-       if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at)continue;
+       if(old&&old.revision===remote.revision&&old.updated_at===remote.updated_at&&old.evaluator_name===remote.evaluator_name)continue;
        await put({...remote,pending:false,baseRevision:remote.revision});
-      }else if(remote.revision!==old.baseRevision){
-       if(stable(remote.payload)===stable(old.payload))await put({...remote,pending:false,baseRevision:remote.revision});
+      }else{
+       if(remote.revision!==old.baseRevision&&stable(remote.payload)===stable(old.payload))await put({...remote,pending:false,baseRevision:remote.revision});
+       else if(Object.prototype.hasOwnProperty.call(remote,"evaluator_name")&&old.evaluator_name!==remote.evaluator_name)
+        await put({...old,evaluator_name:remote.evaluator_name});
        // Local payload may differ only in normalized formatting. Server resolves retries and conflicts atomically.
       }
      }
@@ -380,7 +394,7 @@
    const archive={...old,id:crypto.randomUUID(),type:old.type,pending:false,conflict:true,remote:null,localArchive:true};await put(archive);return put({...old.remote,baseRevision:old.remote.revision,pending:false});});}
   return {load:()=>serial(load),sync,save,list,useRemote,retireReport,isRetired:id=>retired.has(String(id).toLowerCase()),projected:()=>active&&canResults()?clone(projection):[],status:()=>({loaded,error,lastSync,pending:[...items.values()].filter(v=>allowed(v.type)&&v.pending).length,conflicts:[...items.values()].filter(v=>allowed(v.type)&&v.conflict).length}),dispose(){active=false;items.clear();projection=[];publicationEpoch=null;}};
  }
- globalThis.VitraReportSync=Object.freeze({create,idFor});
+ globalThis.VitraReportSync=Object.freeze({create,idFor,evaluatorDisplayName});
 })();
 
 /* Resultados laboratoriais confirmados na nuvem são uma camada sobre dados oficiais.
@@ -1604,7 +1618,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
     const owner=me,account=JSON.stringify([owner.username,owner.id]);
     if(vfCloud&&vfCloudAccount===account)return vfCloud;
     vfCloudReset();vfCloudAccount=account;
-    vfCloud=window.VitraReportSync.create({account,request:p=>vfCloudRequest(owner,p),
+    vfCloud=window.VitraReportSync.create({account,request:p=>vfCloudRequest(owner,p),localEvaluator:()=>sameAccount(owner,me)?me?.display_name:null,
       canRetire:()=>sameAccount(owner,me)&&vfOwner(me)&&vfAllowed()&&!offlineMode,
       onRetired:async ids=>{
         if(!sameAccount(owner,me))return;
@@ -1716,13 +1730,15 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       const dateBr=v=>{const iso=dateIso(v);return /^\d{4}-\d\d-\d\d$/.test(iso)?iso.split("-").reverse().join("/"):String(v||"")};
       const allTit=actionAllowed("reports_titulation")?(vfCloud?.list("titulacao")||[]):[];
       const varieties=[...new Map([...list.map(h=>h.d.variety),...allTit.map(h=>h.payload.variety)].filter(Boolean).map(v=>[nrm(v),v])).values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
-      const f=historyFilters,match=(d,type)=> (f.type==="all"||f.type===type)&&(!f.date||dateIso(d.date)===f.date)&&(!f.variety||nrm(d.variety)===nrm(f.variety))&&(!f.query||nrm(f.query).split(/\s+/).every(term=>nrm([d.area,d.variety,d.producer,dateBr(d.date),dateIso(d.date),type==="titulacao"?"Brix Acidez Titulação":type==="caixas"?"Degrana caixa":"Degrana contentor"].filter(Boolean).join(" ")).includes(term)));
-      const tit=allTit.filter(h=>match(h.payload,"titulacao")).sort((a,b)=>dateIso(b.payload.date).localeCompare(dateIso(a.payload.date))||String(b.updated_at).localeCompare(String(a.updated_at)));
-      list=list.filter(h=>match(h.d,h.report.contentor?"contentores":"caixas")).sort((a,b)=>dateIso(b.d.date).localeCompare(dateIso(a.d.date))||b.at-a.at);
+      const evaluatorOf=h=>window.VitraReportSync.evaluatorDisplayName(h?._cloud?.evaluator_name??h?.evaluator_name);
+      const metadata=(summary,h)=>'<small class="vf-history-meta"><span>'+summary+'</span>'+(evaluatorOf(h)?'<span class="vf-history-evaluator">Avaliador: <b>'+safe(evaluatorOf(h))+'</b></span>':'')+'</small>';
+      const f=historyFilters,match=(d,type,h)=> (f.type==="all"||f.type===type)&&(!f.date||dateIso(d.date)===f.date)&&(!f.variety||nrm(d.variety)===nrm(f.variety))&&(!f.query||nrm(f.query).split(/\s+/).every(term=>nrm([d.area,d.variety,d.producer,evaluatorOf(h),dateBr(d.date),dateIso(d.date),type==="titulacao"?"Brix Acidez Titulação":type==="caixas"?"Degrana caixa":"Degrana contentor"].filter(Boolean).join(" ")).includes(term)));
+      const tit=allTit.filter(h=>match(h.payload,"titulacao",h)).sort((a,b)=>dateIso(b.payload.date).localeCompare(dateIso(a.payload.date))||String(b.updated_at).localeCompare(String(a.updated_at)));
+      list=list.filter(h=>match(h.d,h.report.contentor?"contentores":"caixas",h)).sort((a,b)=>dateIso(b.d.date).localeCompare(dateIso(a.d.date))||b.at-a.at);
       const total=list.length+tit.length;
       const options=[["all","Todos os relatórios"],["caixas","Degrana por caixa"],["contentores","Degrana por contentor"],...(actionAllowed("reports_titulation")?[["titulacao","Brix e Acidez"]]:[])];
       const activeFilters=!!(f.query||f.type!=="all"||f.variety||f.date);
-      const filterPanel='<section class="vf-history-filters" aria-label="Pesquisar histórico"><label class="vf-history-search"><span class="vf-history-label">Buscar avaliação</span><div class="vf-history-searchbox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-history-filter="query" placeholder="Área, variedade ou data" value="'+safe(f.query)+'" autocomplete="off"></div></label><div class="vf-history-tabs" role="group" aria-label="Tipo de relatório">'+options.map(([key,title])=>'<button type="button" data-history-type="'+safe(key)+'" aria-pressed="'+(f.type===key)+'">'+safe(key==="all"?"Todos":key==="caixas"?"Caixas":key==="contentores"?"Contentores":"Brix e Acidez")+'</button>').join("")+'</div><div class="vf-history-filter-grid"><label><span>Variedade</span><select data-history-filter="variety"><option value="">Todas</option>'+varieties.map(v=>'<option value="'+safe(v)+'" '+(nrm(v)===nrm(f.variety)?"selected":"")+'>'+safe(v)+'</option>').join("")+'</select></label><label><span>Data</span><input type="date" lang="pt-BR" data-history-filter="date" value="'+safe(f.date)+'"></label></div><div class="vf-history-filter-foot"><strong>'+total+' '+(total===1?"avaliação":"avaliações")+'</strong>'+(activeFilters?'<button type="button" class="vf-history-clear" data-act="history-clear">Limpar filtros</button>':"")+'</div></section>';
+      const filterPanel='<section class="vf-history-filters" aria-label="Pesquisar histórico"><label class="vf-history-search"><span class="vf-history-label">Buscar avaliação</span><div class="vf-history-searchbox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-history-filter="query" placeholder="Área, variedade ou nome" value="'+safe(f.query)+'" autocomplete="off"></div></label><div class="vf-history-tabs" role="group" aria-label="Tipo de relatório">'+options.map(([key,title])=>'<button type="button" data-history-type="'+safe(key)+'" aria-pressed="'+(f.type===key)+'">'+safe(key==="all"?"Todos":key==="caixas"?"Caixas":key==="contentores"?"Contentores":"Brix e Acidez")+'</button>').join("")+'</div><div class="vf-history-filter-grid"><label><span>Variedade</span><select data-history-filter="variety"><option value="">Todas</option>'+varieties.map(v=>'<option value="'+safe(v)+'" '+(nrm(v)===nrm(f.variety)?"selected":"")+'>'+safe(v)+'</option>').join("")+'</select></label><label><span>Data</span><input type="date" lang="pt-BR" data-history-filter="date" value="'+safe(f.date)+'"></label></div><div class="vf-history-filter-foot"><strong>'+total+' '+(total===1?"avaliação":"avaliações")+'</strong>'+(activeFilters?'<button type="button" class="vf-history-clear" data-act="history-clear">Limpar filtros</button>':"")+'</div></section>';
 
       let comparison="";
       if(selected.length===2){const [a,b]=selected,compatible=a.report.contentor===b.report.contentor&&!!nrm(a.d.area)&&!!nrm(a.d.variety)&&nrm(a.d.area)===nrm(b.d.area)&&nrm(a.d.variety)===nrm(b.d.variety);
@@ -1737,9 +1753,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
           const state=h.conflict?"Conflito":h.pending?"Pendente":"Sincronizada";
           const sampleCount=(h.payload.groups||[]).reduce((n,g)=>n+(g.rows?.length||0),0);
           const external=h.payload.origin==='external'||(h.payload.producer&&String(h.payload.producer).trim().toUpperCase()!=='EXPOFRUT');
-          return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>BRIX E ACIDEZ</span><strong>'+safe((external?'Válvula ':'')+h.payload.area)+' <small>'+safe(h.payload.variety)+'</small></strong></div><span class="vf-history-state '+(h.pending||h.conflict?"is-pending":"")+'">'+safe(state)+'</span></div><small>'+plural(sampleCount,"amostra","amostras")+(external?' · '+safe(h.payload.producer||'Produtor externo'):'')+'</small><div class="vf-actions"><button type="button" class="vf-primary" data-tit-open="'+safe(h.id)+'">Abrir</button>'+(h.conflict&&h.remote?'<button type="button" class="vf-secondary" data-tit-remote="'+safe(h.id)+'">Nuvem</button>':"")+deleteButton(h.id)+'</div></article>';
+          return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>BRIX E ACIDEZ</span><strong>'+safe((external?'Válvula ':'')+h.payload.area)+' <small>'+safe(h.payload.variety)+'</small></strong></div><span class="vf-history-state '+(h.pending||h.conflict?"is-pending":"")+'">'+safe(state)+'</span></div>'+metadata(plural(sampleCount,"amostra","amostras")+(external?' · '+safe(h.payload.producer||'Produtor externo'):''),h)+'<div class="vf-actions"><button type="button" class="vf-primary" data-tit-open="'+safe(h.id)+'">Abrir</button>'+(h.conflict&&h.remote?'<button type="button" class="vf-secondary" data-tit-remote="'+safe(h.id)+'">Nuvem</button>':"")+deleteButton(h.id)+'</div></article>';
         }
-        return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>'+safe(kind==="contentores"?"DEGRANA · CONTENTOR":"DEGRANA · CAIXA")+'</span><strong>'+safe(h.d.area||"Sem área")+' <small>'+safe(h.d.variety||"")+'</small></strong></div><b>'+vfPct(h.report.mean)+'</b></div><small>'+plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+' · '+safe(vfHistoryTime(h))+'</small><div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button>'+deleteButton(h.id)+'</div></article>';
+        return day+'<article class="vf-history-row vf-history-entry"><div class="vf-history-top"><div><span>'+safe(kind==="contentores"?"DEGRANA · CONTENTOR":"DEGRANA · CAIXA")+'</span><strong>'+safe(h.d.area||"Sem área")+' <small>'+safe(h.d.variety||"")+'</small></strong></div><b>'+vfPct(h.report.mean)+'</b></div>'+metadata(plural(h.report.rows.length,h.report.contentor?"contentor":"caixa",h.report.contentor?"contentores":"caixas")+' · '+safe(vfHistoryTime(h)),h)+'<div class="vf-actions"><button type="button" class="vf-secondary" data-hist-toggle="'+safe(h.id)+'" aria-pressed="'+historySelected.includes(h.id)+'">'+(historySelected.includes(h.id)?"✓ Marcada":"Comparar")+'</button><button type="button" class="vf-primary" data-hist-open="'+safe(h.id)+'">Abrir</button>'+deleteButton(h.id)+'</div></article>';
       }).join("");
       return '<div class="vf-history-heading"><h3>Avaliações salvas</h3><p>'+safe(vfHistoryState())+'</p></div>'+filterPanel+comparison+'<div class="vf-history-list">'+(cards||'<div class="vf-history-empty"><strong>Nenhuma avaliação encontrada</strong><span>'+(activeFilters?"Tente outro termo ou limpe os filtros.":"Os relatórios salvos aparecem aqui.")+'</span></div>')+'</div>'+(records.length>historyLimit?'<button type="button" class="vf-secondary vf-history-more" data-act="history-more">Mostrar mais avaliações</button>':"");
     }

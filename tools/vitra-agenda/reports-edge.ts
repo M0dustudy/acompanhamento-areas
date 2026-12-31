@@ -10,6 +10,36 @@ const response=(body,status=200)=>new Response(JSON.stringify(body),{status,head
 const fail=(message,status=400)=>response({ok:false,message},status);
 const TYPE=/^[a-z][a-z0-9_-]{0,63}$/;
 const FIELDS="id,type,payload,revision,created_at,updated_at,created_by,updated_by";
+// History attribution comes exclusively from the original authenticated creator.
+// Never send account identifiers, login names or email addresses to report readers.
+function evaluatorDisplayName(value){
+  if(typeof value!=='string')return null;
+  const name=value.trim().replace(/\s+/g,' ');
+  if(!name||name.length>80||/[\u0000-\u001f@]/.test(name)||UUID.test(name))return null;
+  const normalized=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(normalized==='erica')return 'Érica';
+  if(['lili','lidia'].includes(normalized))return 'Lídia';
+  if(['wanda','vanda','wanderley'].includes(normalized))return 'Wanderley';
+  if(normalized==='carlos')return 'Carlos';
+  if(normalized==='geise')return 'Geise';
+  return name;
+}
+async function historyRecords(records){
+  const ids=[...new Set(records.map(r=>r?.created_by).filter(x=>typeof x==='string'&&UUID.test(x)))];
+  const names=new Map();
+  if(ids.length){
+    const lookup=await db.from('vitra_access_users').select('id,display_name').in('id',ids);
+    if(lookup.error)throw Error('Identificação do avaliador indisponível');
+    for(const u of lookup.data||[])names.set(u.id,evaluatorDisplayName(u.display_name));
+  }
+  return records.map(r=>{
+    if(!r)return r;
+    const {id,type,payload,revision,created_at,updated_at}=r;
+    return {id,type,payload,revision,created_at,updated_at,evaluator_name:names.get(r.created_by)||null};
+  });
+}
+async function historyRecord(r){return (await historyRecords([r]))[0];}
+
 Deno.serve(async(req)=>{
  try{
   if(req.method==='OPTIONS')return new Response(null,{headers:HEADERS,status:204});
@@ -82,10 +112,10 @@ Deno.serve(async(req)=>{
     const result=type==='titulacao'?await db.rpc("vitra_save_report_publication",{...params,p_epoch:epoch}):await db.rpc("vitra_save_report",params);
     if(result.error)throw Error("Falha ao salvar");
     const out=result.data;
-    if(out.status==='ok')return response({ok:true,report:out.report,publication_status:out.publication_status,published:out.published===true});
+    if(out.status==='ok')return response({ok:true,report:await historyRecord(out.report),publication_status:out.publication_status,published:out.published===true});
     if(out.status==='retired')return response({ok:false,message:'Avaliação retirada do histórico ativo.',retired_id:id},410);
     if(out.status==='immutable_identity')return fail('Uma avaliação publicada não pode mudar de área, ciclo, produtor, variedade ou data. Crie uma nova avaliação.',422);
-    if(out.status==='conflict')return response({ok:false,message:"Relatório alterado em outro dispositivo. Atualize a revisão antes de editar.",current:out.current},409);
+    if(out.status==='conflict')return response({ok:false,message:"Relatório alterado em outro dispositivo. Atualize a revisão antes de editar.",current:await historyRecord(out.current)},409);
     return fail("Não foi possível salvar.",out.status==='forbidden'?403:out.status==='missing'?404:400);
   }
   const type=action==='titulation_results'?'titulacao':canonicalType(p.type);
@@ -140,7 +170,7 @@ Deno.serve(async(req)=>{
       if(items.length<200)break;
     }
   }
-  return response({ok:true,reports:records.slice(0,requested).map(r=>action==='titulation_results'?titulationProjection(r):r),next_offset:records.length>requested?offset+requested:null,retired_ids});
+  return response({ok:true,reports:await historyRecords(records.slice(0,requested)),next_offset:records.length>requested?offset+requested:null,retired_ids});
  }catch(e){console.error("VITRA reports:",String(e?.message||e));return fail("Não foi possível concluir a operação.",503);}
 });
 
