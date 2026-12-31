@@ -1561,7 +1561,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       newTable();for(const row of r.rows){if(!fits(31)){flush();newTable();}add({kind:"contentor",row,height:31});}
     }else{
       const means=vfClassMeans(r);
-      if(means.length>1)add({kind:"classSummary",means,height:25+Math.ceil(means.length/2)*36+10});
+      if(means.length>1&&means.some(m=>r.groups.filter(g=>g.rows.some(b=>b.cls===m.cls)).length>1))add({kind:"classSummary",means,height:25+Math.ceil(means.length/2)*36+10});
       for(const g of r.groups){
         let started=false,continuation=false;
         for(const row of g.rows){
@@ -1598,9 +1598,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       const right=W-margin,mid=margin+inner/2;
       rect(0,0,W,H,C.paper);
       // Quiet, consistent brand and a single technical title.
-      rect(margin,26,inner,3,C.gold);text("VITRA",margin,45,18,C.dark,750);
+      rect(margin,26,inner,3,C.gold);text("VITRA",margin,45,18,C.ink,750);
       text("CONTROLE DE QUALIDADE",right,46,11,C.muted,650,"right");
-      text(r.contentor?"Degrana por contentor":"Degrana por caixa",margin,71,26,C.dark,750);
+      text(r.contentor?"Degrana por contentor":"Degrana por caixa",margin,71,26,C.ink,750);
       rect(margin,metaTop,inner,metaH,C.tint,7);
       fields.forEach(field=>{
         text(field.label,field.center,metaTop+12,10,C.muted,700,"center",field.width-16);
@@ -1614,11 +1614,11 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
       text(vfPct(r.mean),margin+heroW/2,heroTop+46,28,"#ffffff",750,"center",heroW-20);
       const metrics=r.contentor?[["AMOSTRA",units(r.rows.length,true),C.tint],["PESO DA UVA",vfKg(r.net),C.blue],["DEGRANA",vfKg(r.loose),C.warm]]:[["AMOSTRA",units(r.rows.length,false),C.tint],["MENOR",vfPct(r.min),C.blue],["MAIOR",vfPct(r.max),C.warm]];
       metrics.forEach(([label,value,tint],i)=>{const left=margin+heroW+gap+i*(otherW+gap);rect(left,heroTop,otherW,heroH,tint,7);text(label,left+otherW/2,heroTop+18,11,C.muted,700,"center",otherW-12);text(value,left+otherW/2,heroTop+46,17,C.ink,700,"center",otherW-12);});
-      const contentCols=[margin+43,margin+139,margin+245,margin+351,margin+457,margin+569],boxCols=[margin+43,margin+310,right-59];
+      const contentCols=[margin+43,margin+139,margin+245,margin+351,margin+457,margin+569];let boxCols=[margin+inner*.25,mid,margin+inner*.75];
       let y=bodyTop,rowNo=0;
       for(const item of page){
         if(item.kind==="classSummary"){
-          text("MÉDIAS POR CLASSIFICAÇÃO",margin,y+9,12,C.dark,750);
+          text("MÉDIAS POR CLASSIFICAÇÃO",margin,y+9,12,C.ink,750);
           const cellW=(inner-8)/2;
           item.means.forEach((m,i)=>{const l=margin+(i%2)*(cellW+8),t=y+25+Math.floor(i/2)*36,[tint,accent]=groupPalette(m.cls);
             rect(l,t,cellW,31,tint,5);rect(l+5,t+7,2.5,17,accent,1);
@@ -1627,7 +1627,7 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
           });y+=item.height;continue;
         }
         if(item.kind==="contentorHead"){
-          text("RESULTADOS POR CONTENTOR",margin,y+9,12,C.dark,750);rect(margin,y+19,inner,23,C.tint,4);
+          text("RESULTADOS POR CONTENTOR",margin,y+9,12,C.ink,750);rect(margin,y+19,inner,23,C.tint,4);
           const headers=["Contentor","Cheio (kg)","Vazio (kg)","Uva (kg)","Degrana (kg)","Degrana (%)"];
           headers.forEach((v,i)=>text(v,contentCols[i],y+30.5,11,C.muted,700,"center",i===0?78:100));rowNo=0;y+=item.height;continue;
         }
@@ -1637,8 +1637,9 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
           text(g.label+(item.continuation?" (continuação)":""),margin+15,y0+14,14,C.ink,700,"left",inner-228);
           text(units(g.rows.length,false),right-120,y0+14,11,C.muted,500,"right",92);
           text("Média "+vfPct(vfAvg(g.rows)),right-12,y0+14,14,C.ink,750,"right",106);
+          const detailed=g.rows.some(b=>vfSpecific(b,shared));boxCols=detailed?[margin+43,mid,right-59]:[margin+inner*.25,mid,margin+inner*.75];
           text("Caixa",boxCols[0],y0+40,11,C.muted,700,"center",78);
-          if(g.rows.some(b=>vfSpecific(b,shared)))text("Identificação complementar",boxCols[1],y0+40,11,C.muted,700,"center",inner-200);
+          if(detailed)text("Identificação complementar",boxCols[1],y0+40,11,C.muted,700,"center",inner-200);
           text("Degrana (%)",boxCols[2],y0+40,11,C.muted,700,"center",108);
           rule(margin,y0+50,inner);rowNo=0;y+=item.height;continue;
         }
