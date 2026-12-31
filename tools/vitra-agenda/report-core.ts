@@ -11,6 +11,7 @@ function num(v,min,max,places=3){
   if(!Number.isFinite(n)||n<min||n>max||Math.abs(n*10**places-Math.round(n*10**places))>1e-7)throw Error('Leitura fora da faixa ou precisão inválida.');
   return n;
 }
+const ownProducer=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/gi,'').toUpperCase()==='EXPOFRUT';
 export function normalizeTitulacao(p,id){
   if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Relatório inválido.');
   const isExternal=p.origin==='external';
@@ -30,6 +31,8 @@ export function normalizeTitulacao(p,id){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw Error('Data inválida.');
   if(p.factorConfirmed!==true)throw Error('Confirme o fator do método de titulação.');
   const factor=num(p.factor,0.15,0.15,2), variety=string(p.variety,100),producer=string(p.producer,100),observation=string(String(p.observation??'').replace(/[\r\n\t]+/g,' '),2000,false);
+  if(isExternal&&ownProducer(producer))throw Error('EXPOFRUT é produtor próprio. Selecione a válvula completa da fazenda.');
+  if(!isExternal&&!ownProducer(producer))throw Error('Área própria exige produtor EXPOFRUT.');
   if(!Array.isArray(p.groups)||!p.groups.length||p.groups.length>50)throw Error('Informe as condições da fruta.');
   let count=0,priorVf=0; const seen=new Set();
   const groups=p.groups.map(g=>{
@@ -88,7 +91,9 @@ export function normalizeDegrana(p,id,type){
     return {line,...(lineNo===undefined?{}:{lineNo}),...(cls===undefined?{}:{cls}),count:n,boxes};
   });
   if(!count)throw Error('Avaliação incompleta.');
-  const safeD={date,mode,area:field(d.area),variety:field(d.variety),pack:field(d.pack),cls:field(d.cls),selectedClasses:Array.isArray(d.selectedClasses)?d.selectedClasses.map(field):[],selectedLines:Array.isArray(d.selectedLines)?d.selectedLines.map(x=>num(x,1,999,0)):[],lines};
+  const identity=d.identityVersion===1?{identityVersion:1,origin:d.origin,producer:field(d.producer)}:{};
+  if(d.identityVersion===1&&(!['internal','external'].includes(identity.origin)||!field(d.area)||!field(d.variety)||!identity.producer||(identity.origin==='internal'&&(!/^\d{2,4}[A-Z]$/.test(field(d.area))||!ownProducer(identity.producer)))||(identity.origin==='external'&&ownProducer(identity.producer))))throw Error('Identificação da área, variedade ou produtor inválida.');
+  const safeD={...identity,date,mode,area:field(d.area),variety:field(d.variety),pack:field(d.pack),cls:field(d.cls),selectedClasses:Array.isArray(d.selectedClasses)?d.selectedClasses.map(field):[],selectedLines:Array.isArray(d.selectedLines)?d.selectedLines.map(x=>num(x,1,999,0)):[],lines};
   const groupLabel=l=>contentor?'Contentores':mode==='box'?'Linha '+l.lineNo+' · '+l.cls:mode==='class'?classes[l.line-1]:'Linha '+l.line;
   const active=lines.filter(l=>l.count>0);
   // num() já validou faixa e precisão. Calcular com inteiros evita rejeitar

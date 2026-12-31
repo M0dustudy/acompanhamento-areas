@@ -33,7 +33,7 @@ function validatePdfText(bytes,expected){
  assert.doesNotMatch(raw,/<\/?(?:body|html|script|style)\b/i,'Marcação HTML indevida no PDF');
  assert(raw.includes('Degrana \\('+expected+'\\)'), 'Cabeçalho Degrana precisa preservar os parênteses');
 }
-async function identify(d){await d.locator('[data-meta=variety]').selectOption('BRS Vitória');await d.locator('[data-meta=area]').fill('TESTE');}
+async function identify(d){await d.locator('[data-meta=area]').fill('104');assert.equal(await d.locator('[data-meta=area]').getAttribute('aria-invalid'),'true');assert.match(await d.locator('[data-field-issue]').textContent(),/Código incompleto/);assert.equal(await d.locator('[data-act=next]').isDisabled(),true);await d.locator('[data-meta=origin]').selectOption('external');await d.locator('[data-meta=area]').fill('TESTE');await d.locator('[data-meta=producer]').fill('EXPOFRUT');assert.match(await d.locator('[data-field-issue]').textContent(),/produtor próprio/);await d.locator('[data-meta=producer]').fill('PRODUTOR TESTE');await d.locator('[data-meta=variety]').selectOption('BRS Vitória');assert.equal(await d.locator('[data-field-issue]').isHidden(),true);}
 
 try{
  const m=await setup({...profile,id:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'});

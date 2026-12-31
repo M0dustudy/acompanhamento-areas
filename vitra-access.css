@@ -3256,6 +3256,8 @@ html.va-no-reception .reception-column{display:none!important}
 .vt .vt-external-option span{white-space:normal}
 @media(max-width:760px){.vt .vt-meta.vt-own-meta,.vt .vt-own-meta:has(>span:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}.vt .vt-own-meta>span:nth-child(5){grid-column:1/-1}}
 
+.vt-identity-error{display:block;color:#a33d37;font-size:12px;line-height:1.45;margin:6px 0;font-weight:650}.vt-identity-error[hidden]{display:none}.vt-external-separate{border-top:1px solid var(--vt-border);padding-top:5px;margin-top:5px}.vt [aria-invalid="true"]{border-color:#ab5149!important;box-shadow:0 0 0 1px #ab514922}.vt-external-fields [data-producer-issue]{font-weight:600}
+
 /* END VITRA REPORTS CSS BUNDLE */
 
 /* Histórico VITRA — controles independentes do CSS de titulação e do tema nativo. */
@@ -3550,3 +3552,5 @@ html.va-no-reception .reception-column{display:none!important}
  #panel:has(>.vf-pilot-banner) .vf-pilot-meta{padding:9px;gap:7px}
  #panel:has(>.vf-pilot-banner) .vtp .vtp-navigation button{font-size:11px!important}
 }
+
+.vf-identity-error{color:#a33d37;font-size:12px;line-height:1.45;margin:8px 0 0;font-weight:650}.vf-identity-error[hidden]{display:none}.vf-area-suggestions{display:grid;gap:6px;margin:5px 0 10px}.vf-area-suggestions:empty{display:none}.vf-area-choice{display:flex;align-items:center;gap:9px;text-align:left;justify-content:space-between;padding:8px 10px;border:1px solid #d5dfd7;border-radius:9px;background:#f4f7f4;color:#234b3c;font:inherit;font-size:13px}.vf-area-choice span{color:#667970;font-size:12px}.vf-field [aria-invalid="true"]{border-color:#ab5149!important}.vf-field input[readonly]{color:#364e42;background:#f4f6f3}

@@ -19,6 +19,13 @@ begin
  if p_type not in ('caixas','contentores','titulacao') and not public.vitra_report_permitted(p_actor,'owner') then return jsonb_build_object('status','forbidden'); end if;
  if p_type='titulacao' then
    if not public.vitra_report_permitted(p_actor,'titulation_raw') then return jsonb_build_object('status','forbidden'); end if;
+   -- Prevent a farm report from being mislabelled external or saved with an invalid cycle.
+   if p_payload->>'origin'='external' and upper(regexp_replace(coalesce(p_payload->>'producer',''),'[^A-Za-z0-9]','','g'))='EXPOFRUT' then
+     return jsonb_build_object('status','invalid');
+   end if;
+   if coalesce(p_payload->>'origin','internal')<>'external' and not public.vitra_titulation_identity_valid(p_payload) then
+     return jsonb_build_object('status','invalid');
+   end if;
    -- Each fresh report ID is a separate lab visit; edits require the same ID and revision.
    if nullif(p_payload->>'area','') is null or nullif(p_payload->>'date','') is null
      or (coalesce(p_payload->>'origin','internal')<>'external' and nullif(p_payload->>'cycleId','') is null)
@@ -33,6 +40,17 @@ begin
    return jsonb_build_object('status','retired','retired_id',p_id);
  end if;
  select * into r from public.vitra_reports where id=p_id for update;
+ -- New degrana reports require a real valve/variety (internal) or named external producer.
+ -- Existing/legacy history is preserved; a current identity-marked edit is validated too.
+ if p_type in ('caixas','contentores') and (p_payload->'d'->>'identityVersion'='1' or (r.id is null and nullif(p_payload->>'legacyId','') is null)) then
+   if nullif(trim(p_payload->'d'->>'area'),'') is null or nullif(trim(p_payload->'d'->>'variety'),'') is null then return jsonb_build_object('status','invalid'); end if;
+   if p_payload->'d'->>'origin'='external' then
+     if nullif(trim(p_payload->'d'->>'producer'),'') is null or upper(regexp_replace(coalesce(p_payload->'d'->>'producer',''),'[^A-Za-z0-9]','','g'))='EXPOFRUT' then return jsonb_build_object('status','invalid'); end if;
+   else
+     if p_payload->'d'->>'identityVersion'='1' and upper(regexp_replace(coalesce(p_payload->'d'->>'producer',''),'[^A-Za-z0-9]','','g'))<>'EXPOFRUT' then return jsonb_build_object('status','invalid'); end if;
+     if not (exists(select 1 from public.vitra_titulation_cycle_catalog c where c.area=upper(trim(p_payload->'d'->>'area')) and lower(c.variety)=lower(trim(p_payload->'d'->>'variety'))) or exists(select 1 from public.vitra_agenda_cycles c where c.area=upper(trim(p_payload->'d'->>'area')) and lower(c.variety)=lower(trim(p_payload->'d'->>'variety')))) then return jsonb_build_object('status','invalid'); end if;
+   end if;
+ end if;
  if not found then
    if p_expected_revision<>0 then return jsonb_build_object('status','missing'); end if;
    insert into public.vitra_reports(id,type,payload,created_by,updated_by)

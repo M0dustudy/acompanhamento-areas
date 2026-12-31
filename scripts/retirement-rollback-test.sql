@@ -1,7 +1,7 @@
 -- Rollback-only synthetic post-deploy test. This file has NOT been run against production.
 do $$
 declare master_id uuid; member_id uuid; saved_id uuid:=gen_random_uuid(); pending_id uuid:=gen_random_uuid();
- p jsonb:='{"test":"retirement_rollback_only"}'; r jsonb; rev integer; n integer;
+ p jsonb:='{"test":"retirement_rollback_only","d":{"identityVersion":1,"origin":"external","producer":"PRODUTOR SINTETICO","area":"VTESTE","variety":"Arra 15"}}'; r jsonb; rev integer; n integer;
 begin
  select id into master_id from public.vitra_access_users where role='master' and enabled and username='carlos.chagas';
  select id into member_id from public.vitra_access_users where role='member' and enabled limit 1;
