@@ -3565,3 +3565,9 @@ html.va-no-reception .reception-column{display:none!important}
 #panel .vf-pilot-gallery>.vf-pilot-photo-hint{font-size:10px!important;font-weight:500!important;line-height:1.3!important;color:#627266!important;margin:0 0 8px!important;padding:0!important;letter-spacing:0!important}
 dialog.vf-pilot-zoom[open]>header strong[data-photo-group]{color:#234433!important;opacity:1!important;font-size:14px!important;line-height:1.25!important;font-weight:720;overflow-wrap:anywhere}
 @media(max-width:370px){dialog.vf-pilot-zoom[open]>header strong[data-photo-group]{font-size:13px!important}}
+
+/* Centralização geométrica do título, com reserva simétrica para o fechar. */
+dialog.vf-pilot-zoom[open]>header{display:grid!important;grid-template-columns:38px minmax(0,1fr) 38px;column-gap:10px;align-items:center;min-height:38px;width:100%;box-sizing:border-box}
+dialog.vf-pilot-zoom[open]>header>div{grid-column:2;min-width:0;width:100%;text-align:center}
+dialog.vf-pilot-zoom[open]>header strong[data-photo-group]{text-align:center!important;justify-self:stretch;white-space:normal!important}
+dialog.vf-pilot-zoom[open]>header>[data-photo-close]{grid-column:3;justify-self:end;width:38px}
