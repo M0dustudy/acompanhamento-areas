@@ -113,6 +113,7 @@ try {
   const recepcoes = [];
   const fieldRefs = new Set();
   const fieldAssignment = new Map();
+  const fieldRetiredAssignment = new Map(), fieldRetiredSourceIds = new Set();
   for (const {code,id:cycleId,data:area} of cycles) {
     for (const [i, rec] of (area.r || []).entries()) {
       assert(Array.isArray(rec) && rec.length >= 4, 'Recepção incompleta: ' + code + ' #' + i);
@@ -146,6 +147,17 @@ try {
       assert(!fieldAssignment.has(file),owner+" PDF já vinculado a "+fieldAssignment.get(file));
       fieldAssignment.set(file,owner);
     }
+    for(const [k,records] of Object.entries(area.fieldRetiredPdfs||{})){
+      const row=area.c?.[Number(k)],meta=area.fieldReportHistory?.[k],owner=cycleId+" #"+k;
+      assert(Boolean(row)&&Boolean(meta)&&Array.isArray(records)&&records.length>0,owner+" retirada sem avaliação e metadados correspondentes");
+      for(const r of records){
+        assert(typeof r.file==="string"&&/^[a-z0-9_.-]+[.]pdf$/i.test(r.file)&&!r.file.includes(".."),owner+" nome de PDF retirado inválido");
+        assert(/^\d+$/.test(String(r.sourceId))&&String(r.reportId)===String(meta.id)&&/^[a-f0-9]{40}$/.test(r.blobSha),owner+" identificação de origem retirada inválida");
+        if(meta.githubBlobSha)assert(meta.githubBlobSha===r.blobSha,owner+" SHA não corresponde ao histórico");
+        assert(!fieldRetiredAssignment.has(r.file)&&!fieldRetiredSourceIds.has(String(r.sourceId)),owner+" retirada duplicada");
+        fieldRetiredAssignment.set(r.file,owner);fieldRetiredSourceIds.add(String(r.sourceId));
+      }
+    }
     if(area.fieldPdfSource)assert(Object.values(fieldMap).includes(area.fieldPdfSource),cycleId+" fonte sem avaliação vinculada");
     for (const file of [area.fieldPdf, area.fieldPdfSource,
       ...Object.values(area.fieldPdfHistory || {})].filter(Boolean)) {
@@ -155,6 +167,10 @@ try {
   unique(recepcoes, 'Recepção');
   assert(fieldAssignment.size===fieldRefs.size,'Cada PDF de campo deve ter exatamente uma avaliação vinculada');
   for (const path of fieldRefs) assert(tracked.has(path), 'PDF de campo não encontrado: ' + path);
+  for(const [file,owner] of fieldRetiredAssignment){
+    assert(!fieldAssignment.has(file)&&!fieldRefs.has('relatorios/acompanhamento de área/'+file)&&!tracked.has('relatorios/acompanhamento de área/'+file),owner+" PDF retirado ainda ativo");
+  }
+  console.log('PDFs de campo retirados com identidade preservada:',fieldRetiredAssignment.size);
 
   for (const [key, item] of Object.entries(titulacoes)) {
     assert(Array.isArray(item.rows) && item.rows.length > 0,
