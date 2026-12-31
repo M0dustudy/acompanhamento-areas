@@ -33,7 +33,7 @@ async function setup(p,w=390){
   }
   if(a==='login')return finish({ok:true,profile:p,session:{access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+3600}});
   if(a==='me')return finish({ok:true,profile:p});
-  if(a==='reports_permission'){if(!canView||pl.operation!=='view'&&!isOwner&&!p.action_access[pl.operation])return finish({ok:false},403);return finish({ok:true,profile:p})}
+  if(a==='reports_permission'){const op=pl.operation,type=pl.report_type,legacy=type?(type!=='titulacao'||canLab)&&(op==='view'||op==='download'||(['create','edit'].includes(op)&&canWrite)||(op==='share'&&p.action_access.reports_export)):op==='view'||p.action_access[op];if(!canView||!isOwner&&!legacy)return finish({ok:false},403);return finish({ok:true,profile:p})}
   return finish({ok:true,events:[]});
  });
  const page=await c.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);await page.locator('#va-user').fill(p.username);await page.locator('#va-password').fill('teste');await page.locator('#va-submit').click();await page.waitForFunction(()=>!document.documentElement.classList.contains('va-locked'));return {c,page};
