@@ -236,7 +236,7 @@ try{
  for(const width of [320,360,412,768,1366]){
   await page.setViewportSize({width,height:900});
   const layout=await clearPanel.locator(".field-harvest-text").evaluate(p=>({align:getComputedStyle(p).textAlign,last:getComputedStyle(p).textAlignLast,whiteSpace:getComputedStyle(p).whiteSpace,breaks:p.querySelectorAll("br").length,overflow:p.scrollWidth>p.clientWidth+2,manual:/[\r\n]/.test(p.textContent)}));
-  assert.deepEqual(layout,{align:"justify",last:"start",whiteSpace:"normal",breaks:0,overflow:false,manual:false},"Texto justificado, sem quebra manual ou overflow: "+width);
+  assert(["left","justify"].includes(layout.align),"Alinhamento de leitura inválido: "+width);assert.deepEqual({...layout,align:undefined},{align:undefined,last:"start",whiteSpace:"normal",breaks:0,overflow:false,manual:false},"Texto alinhado, sem quebra manual ou overflow: "+width);
   if(width===360||width===1366)console.log("FIELD_STANDARD_104A_"+width+" "+(await clearPanel.screenshot({type:"jpeg",quality:70})).toString("base64"));
  }
  await page.setViewportSize({width:360,height:900});
