@@ -2179,7 +2179,11 @@ Object.assign(api,{mount,labelsFor,rangesFromRows,normalizeRanges,calculate,vali
         if(data.unchanged&&prior){const next={...prior,status:data.status,scope,complete,offline:false};if(prior.cacheSaved===false||cached&&!cached.scope||prior.status?.last_success!==data.status?.last_success)next.cacheSaved=await fieldPilotWrite(fieldPilotKey,{ok:true,status:next.status,rows:next.rows,scope,complete},valid);if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,scope,data:next};return next;}
         if(!Array.isArray(data.rows))throw Error("Histórico incompleto.");
         const ids=new Set(data.rows.map(r=>r.id));if(ids.size!==data.rows.length||data.rows.length!==data.status.source_rows||complete&&prior?.rows?.some(r=>!ids.has(r.id)))throw Error("Histórico incompleto.");
-        const next={...data,offline:false,cacheSaved:await fieldPilotWrite(fieldPilotKey,data,valid)};if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,scope,data:next};return next;
+        const next={...data,offline:false,cacheSaved:await fieldPilotWrite(fieldPilotKey,data,valid)};if(!valid())throw Error("Sessão alterada.");fieldPilotMem={owner,scope,data:next};
+        // Data may leave a partial module after a harvest movement. Never keep
+        // an opened photo accessible in the local cache after its read scope ends.
+        fieldPhotoQueue=fieldPhotoQueue.catch(()=>{}).then(async()=>{if(!valid())return;const old=await fieldPilotRead(fieldPilotPhotosKey);if(!Array.isArray(old)||!valid())return;const authorized=new Set(data.rows.flatMap(r=>(r.photos||[]).map(p=>r.id+"|"+r.revision+"|"+p.url))),legacy=new Set(data.rows.filter(r=>Number(r.revision)===1).flatMap(r=>(r.photos||[]).map(p=>p.url)));const keep=old.filter(x=>x.key?authorized.has(x.key):legacy.has(x.url));if(keep.length!==old.length)await fieldPilotWrite(fieldPilotPhotosKey,keep,valid);}).catch(()=>{});
+        return next;
       }catch(e){if(!valid()||e.denied)throw e;if(prior){const next={...prior,offline:true};fieldPilotMem={owner,scope,data:next};return next;}throw e;}
     })().finally(()=>{if(fieldPilotPending===pending)fieldPilotPending=null});fieldPilotPending=pending;return pending.promise;
   }

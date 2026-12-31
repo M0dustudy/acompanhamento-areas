@@ -46,3 +46,11 @@ export function permittedRows(rows,keys,catalog,events){
  if(!keys.length||!catalog||!Array.isArray(events))return [];
  return rows.filter(r=>keys.includes(rowModule(r,catalog,events)));
 }
+
+// Compare evaluation content, excluding photo arrays and acquisition metadata.
+const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+const comments=p=>Object.entries(p.answers||{}).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,v?.answer||"",v?.comment||""]);
+export function contentFlags(current,baseline){
+ if(!baseline)throw Error("Revisão original indisponível.");
+ return {summary:!equal([current.summary,current.classes,current.total,current.potential],[baseline.summary,baseline.classes,baseline.total,baseline.potential]),damage:!equal([current.damage,current.unquantified],[baseline.damage,baseline.unquantified]),comments:!equal(comments(current),comments(baseline))};
+}

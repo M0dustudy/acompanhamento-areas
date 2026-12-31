@@ -2083,51 +2083,40 @@ showHome();
   return eligible.length===1?{a:eligible[0],index:null,match:"cycle"}:null;
  }
  function preservedField(row,official,meta){
-  const warnings=[...(row.warnings||[])],issues=[...warnings];
-  const previousSummary=String(official?.[1]||""),previousDamage=String(official?.[2]||"");
-  let summary=String(row.summary||""),damage=String(row.damage||""),holdSummary=false,holdDamage=false,merged=false;
-  // Do not recalculate or normalize a disputed percentage. A recorded official
-  // correction remains in force until the exact source value agrees.
+  const warnings=[...(row.warnings||[])],issues=[...warnings],previousSummary=String(official?.[1]||""),previousDamage=String(official?.[2]||"");
+  let summary=String(row.summary||""),damage=String(row.damage||"");
+  // Photo migrations increment revision without changing a measurement.
+  const revision=row.contentChanged||{summary:Number(row.revision)>1,damage:Number(row.revision)>1,comments:false};
+  let holdSummary=!!previousSummary&&!revision.summary,holdDamage=!!previousDamage&&!revision.damage;
   const summaryWarning=warnings.some(v=>/classifica|fechamento|percentua|potencial/i.test(v));
   const damageWarning=warnings.some(v=>/quantidad|pré.?limpeza|comentário|ambigu/i.test(v));
-  const corrected=meta?.correction;
-  const confirmedConflict=meta?.sourceQuantityConflict;
+  const numbers=s=>norm(s).split("·").map(x=>x.trim().match(/^(campesita|exportacao|extra a|extra|potencial geral de exportacao)\s+(\d+(?:[,.]\d+)?)%/)).filter(Boolean).map(x=>x[1]+"="+x[2].replace(",",".")).sort().join("|");
+  const unresolvedIdentity=(row.area==="304A"&&row.date==="05/11/2026")||(row.area==="306B"&&row.date==="19/11/2026");
+  const numericConflict=!!previousSummary&&numbers(summary)!==numbers(previousSummary);
+  if(numericConflict&&(!revision.summary||unresolvedIdentity)){holdSummary=true;issues.push("Valores anteriores preservados: divergência numérica ainda não confirmada.");}
+  const corrected=meta?.correction,confirmedConflict=meta?.sourceQuantityConflict;
   if(corrected&&previousSummary){
     const exact=norm(corrected.field),entries=summary.split("·").map(v=>norm(v).trim()),wanted=norm(corrected.corrected);
     if(!entries.some(v=>v===exact+" "+wanted)){holdSummary=true;issues.push("Correção anterior confirmada pelo responsável preservada.");}
   }
   if(previousSummary&&(summaryWarning||!summary)){holdSummary=true;if(!summary)issues.push("Classificações anteriores preservadas: origem sem resultado.");}
-  // When the same percentage is supplied without its previous verified
-  // composition, preserve only that verified detail, not a new calculation.
-  const numbers=s=>norm(s).split("·").map(x=>x.trim().match(/^(campesita|exportacao|extra a|extra|potencial geral de exportacao)\s+(\d+(?:[,.]\d+)?)%/)).filter(Boolean).map(x=>x[1]+"="+x[2].replace(",",".")).sort().join("|");
-  const unresolvedIdentity=(row.area==="304A"&&row.date==="05/11/2026")||(row.area==="306B"&&row.date==="19/11/2026");
-  if(previousSummary&&(Number(row.revision)<=1||unresolvedIdentity)&&numbers(summary)!==numbers(previousSummary)){holdSummary=true;issues.push("Valores do registro anterior preservados: divergência numérica ainda não confirmada. A nova leitura da origem permanece disponível para conferência.");}
-  if(!holdSummary&&previousSummary&&numbers(summary)===numbers(previousSummary)&&/\([^)]*%[^)]*\+[^)]*\)/.test(previousSummary)&&!/\([^)]*%[^)]*\+[^)]*\)/.test(summary)){holdSummary=true;issues.push("Composição do potencial anteriormente conferida preservada.");}
-  if(holdSummary)summary=previousSummary;
   if(confirmedConflict&&previousDamage){
    const level=norm(confirmedConflict.displayed).includes("grande")?"grande":norm(confirmedConflict.displayed).includes("moderada")?"moderada":"";
-   const sourceGroups=vitraClassificarOcorrencias(damage).groups;
-   const key=norm(confirmedConflict.damage).replace(/[^a-z]/g,"");
+   const sourceGroups=vitraClassificarOcorrencias(damage).groups,key=norm(confirmedConflict.damage).replace(/[^a-z]/g,"");
    if(!level||!(sourceGroups[level]||[]).some(x=>norm(x).replace(/[^a-z]/g,"").includes(key))){holdDamage=true;issues.push("Quantidade confirmada pelo responsável preservada: "+confirmedConflict.displayed+".");}
   }
   if(previousDamage&&(damageWarning||!damage)){holdDamage=true;if(!damage)issues.push("Descrição anterior preservada: origem sem descrição inequívoca.");}
+  // The verified original description includes details absent from the
+  // modelled source; keep it intact until an actual source edit is received.
+  const supplemental=new Set(["104A|24/11/2026","104B|14/12/2026","304B|04/12/2026","304B|16/12/2026","309A|21/12/2026","209B|21/12/2026"]).has(row.area+"|"+row.date);
+  if(supplemental&&holdDamage)issues.push("Descrição anteriormente conferida preservada, inclusive observações não materializadas no resumo da origem.");
+  if(revision.comments&&!revision.summary&&!revision.damage)issues.push("Comentário da origem revisado sem alteração inequívoca dos dados extraídos; registro anterior preservado.");
+  if(holdSummary)summary=previousSummary;
   if(holdDamage)damage=previousDamage;
-  else if(previousDamage){
-    const old=vitraClassificarOcorrencias(previousDamage),fresh=vitraClassificarOcorrencias(damage);
-    const canonical=v=>norm(vitraDescricaoDanosCampo(v)).replace(/[^a-z0-9]/g,"");
-    const sourceKeys=new Set(Object.values(fresh.groups).flat().map(canonical)),extra=[];
-    // Missing verified occurrences are retained with their *original* stated
-    // quantity; no unquantified comment is converted into a severity.
-    for(const [key,label] of vitraQuantidadeCampo){
-      const missing=old.groups[key].filter(v=>{const k=canonical(v);return k&&!sourceKeys.has(k)});
-      if(missing.length){extra.push(missing.join(", ")+" em "+label.toLocaleLowerCase("pt-BR"));merged=true;}
-    }
-    for(const v of [...old.other,...old.impacts,...old.orientations])if(v&&!norm(damage).includes(norm(v))){extra.push(v);merged=true;}
-    if(extra.length)damage=[damage,...extra].filter(Boolean).join("; ");
-    if(merged)issues.push("Informações anteriores não presentes na descrição extraída foram preservadas.");
-  }
-  if(meta?.attention&&(holdSummary||holdDamage||merged||warnings.length))issues.push(meta.attention);
-  return {summary,damage,issues:[...new Set(issues)],held:holdSummary||holdDamage||merged,sourceDiff:summary!==row.summary||damage!==row.damage};
+  const priorEvidence=!!(previousSummary&&summary!==previousSummary||previousDamage&&damage!==previousDamage);
+  if(priorEvidence&&(revision.summary||revision.damage)&&!warnings.length)issues.push("Avaliação atualizada na origem; registro anterior preservado para rastreabilidade.");
+  if(meta?.attention&&(issues.length||summaryWarning||damageWarning))issues.push(meta.attention);
+  return {summary,damage,issues:[...new Set(issues)],held:holdSummary||holdDamage,sourceDiff:summary!==row.summary||damage!==row.damage,priorEvidence};
  }
  function buildProjection(a,code){
   const rows=(pilot?.rows||[]).filter(x=>x.area===code).map(row=>({row,link:resolveSource(row)})).filter(x=>x.link?.a===a).sort((x,y)=>Number(y.link.match==="id")-Number(x.link.match==="id"));
@@ -2184,7 +2173,7 @@ showHome();
    if(r.forecast&&a.f&&r.forecast!==a.f&&r.forecast!==a.originalHarvestDate)issues.push("Previsão informada na avaliação: "+r.forecast+". Previsão vigente do Vitra preservada.");
    body=campoFmt(chosen.summary)+renderDanosCampo(chosen.damage||"",null,ar,selected)+
      (r.unquantified?.length?'<p class="vf-pilot-note">Sem quantidade informada na origem: '+esc(r.unquantified.join(", "))+'.</p>':"")+
-     (issues.length?'<details class="vf-pilot-warning"><summary>Conferir avaliação</summary><ul>'+[...new Set(issues)].map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>'+(chosen.sourceDiff?'<p><b>Classificação na origem:</b> '+esc(r.summary||"Não informada")+'</p><p><b>Descrição na origem:</b> '+esc(r.damage||"Não informada")+'</p>':"")+'</details>':"")+
+     (issues.length?'<details class="vf-pilot-warning"><summary>Conferir avaliação</summary><ul>'+[...new Set(issues)].map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>'+(chosen.sourceDiff?'<p><b>Classificação na origem:</b> '+esc(r.summary||"Não informada")+'</p><p><b>Descrição na origem:</b> '+esc(r.damage||"Não informada")+'</p>':"")+(chosen.priorEvidence&&linked.official?'<p><b>Classificação anterior:</b> '+esc(linked.official[1]||"Não informada")+'</p><p><b>Descrição anterior:</b> '+esc(linked.official[2]||"Não informada")+'</p>':"")+'</details>':"")+
      metaHtml(r)+photoHtml(r)+fieldHistoryPdf(a,selected);
   }
   field.innerHTML='<h3>🌿 CAMPO</h3>'+tabs+'<div class="body">'+body+'</div>';

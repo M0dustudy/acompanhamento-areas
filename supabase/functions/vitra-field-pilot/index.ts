@@ -1,6 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.119.0";
 import {parseField,allowedImage} from "./core.mjs";
-import {allowedModules,scopeKey,fullScope,parseOfficial,permittedRows} from "./scope.mjs";
+import {allowedModules,scopeKey,fullScope,parseOfficial,permittedRows,contentFlags} from "./scope.mjs";
 const URL=Deno.env.get("SUPABASE_URL")||"";
 const SECRET=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}").default||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
 const db=createClient(URL,SECRET,{auth:{autoRefreshToken:false,persistSession:false}});
@@ -67,14 +67,17 @@ Deno.serve(async req=>{
   const rows=[];for(let offset=0;;offset+=100){
    const q=await db.from("vitra_field_pilot_records").select("payload,revision").order("source_id").range(offset,offset+99);
    if(q.error)throw Error("Histórico indisponível");
-   rows.push(...q.data.map(({payload,revision})=>{const {answers,...summary}=payload;return {...summary,revision}}));
+   rows.push(...q.data.map(({payload,revision})=>({...payload,revision})));
    if(q.data.length<100)break;
   }
   const after=await db.from("vitra_field_pilot_sync").select("fingerprint").eq("id",true).single();
   if(after.error||after.data.fingerprint!==info.data.fingerprint||rows.length!==info.data.source_rows)return fail("Histórico em atualização; tente novamente.",503);
-  const visible=permittedRows(rows,modules,scoped?.catalog,scoped?.events);
-  const status=complete?info.data:{...info.data,source_rows:visible.length,fingerprint:await hash([scope,info.data.fingerprint,visible.map(r=>[r.id,r.revision])])};
+  const visibleRaw=permittedRows(rows,modules,scoped?.catalog,scoped?.events);
+  const status=complete?info.data:{...info.data,source_rows:visibleRaw.length,fingerprint:await hash([scope,info.data.fingerprint,visibleRaw.map(r=>[r.id,r.revision])])};
   if(p.known===status.fingerprint)return resp({ok:true,unchanged:true,status,scope,complete});
+  const changed=visibleRaw.filter(r=>Number(r.revision)>1),baselines=new Map();
+  for(let i=0;i<changed.length;i+=100){const part=changed.slice(i,i+100).map(r=>r.id);const q=await db.from("vitra_field_pilot_revisions").select("source_id,payload").eq("revision",1).in("source_id",part);if(q.error||q.data.length!==part.length)throw Error("Revisão original indisponível.");for(const v of q.data)baselines.set(v.source_id,v.payload);}
+  const visible=visibleRaw.map(r=>{const {answers,...summary}=r;return {...summary,contentChanged:Number(r.revision)>1?contentFlags(r,baselines.get(r.id)):{summary:false,damage:false,comments:false}}});
   return resp({ok:true,rows:visible,status,scope,complete});
  }catch(e){console.error("Field pilot:",String(e?.message||e));return fail("Consulta indisponível. Dados anteriores preservados.",503)}
 });
