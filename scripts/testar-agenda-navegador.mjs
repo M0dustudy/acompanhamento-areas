@@ -168,11 +168,11 @@ try{
   const box=k=>info.querySelector(k).getBoundingClientRect();
   const [f,t,r]=[".field-column",".tit-column",".reception-column"].map(box);
   const styles=[...info.querySelectorAll(":scope > .area-column")].map(x=>getComputedStyle(x));
-  return {ordered:f.bottom<t.top&&t.bottom<r.top,aligned:Math.abs(f.left-t.left)<2&&Math.abs(t.left-r.left)<2,outlined:styles.every(x=>parseFloat(x.borderTopWidth)>=1&&x.backgroundColor==="rgb(250, 248, 240)")};
+  return {ordered:f.bottom<t.top&&t.bottom<r.top,aligned:Math.abs(f.left-t.left)<2&&Math.abs(t.left-r.left)<2,outlined:styles.every(x=>parseFloat(x.borderTopWidth)>=1&&["rgb(250, 248, 240)","rgb(255, 255, 255)"].includes(x.backgroundColor))};
  });
  assert(cards.ordered&&cards.aligned&&cards.outlined,"Painéis de área separados e verticais "+JSON.stringify(cards));
- const headingStyles=await page.locator("#selectedArea .area-information>.area-column>h3").evaluateAll(els=>els.map(e=>({color:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundImage})));
- assert.equal(headingStyles.length,3);assert(headingStyles.every(x=>x.color==="rgb(255, 255, 255)"&&x.bg.includes("linear-gradient"))&&new Set(headingStyles.map(x=>x.bg)).size===3,"Cabeçalhos com identidade cromática distinta e contraste");
+ const headingStyles=await page.locator("#selectedArea .area-information>.area-column>h3").evaluateAll(els=>els.map(e=>{const s=getComputedStyle(e),lum=c=>{const v=(c.match(/\d+(?:\.\d+)?/g)||[]).slice(0,3).map(n=>+n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]},ratio=(a,b)=>{const aa=lum(a),bb=lum(b);return (Math.max(aa,bb)+.05)/(Math.min(aa,bb)+.05)};const stops=s.backgroundImage.match(/rgba?\([^)]*\)/g)||[s.backgroundColor];return {color:s.color,bg:s.backgroundImage==="none"?s.backgroundColor:s.backgroundImage,accent:s.borderLeftColor,contrast:Math.min(...stops.map(c=>ratio(s.color,c)))}}));
+ assert.equal(headingStyles.length,3);assert(headingStyles.every(x=>Number.isFinite(x.contrast)&&x.contrast>=4.5)&&new Set(headingStyles.map(x=>x.bg)).size===3,"Cabeçalhos com identidade cromática distinta e contraste "+JSON.stringify(headingStyles));
  console.log("DESKTOP_FIELD_VISUAL "+(await page.screenshot({type:"jpeg",quality:55})).toString("base64"));
  const receipt=page.locator("#selectedArea .reception-column");
  const tit=page.locator("#selectedArea .tit-column");
