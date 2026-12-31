@@ -1,0 +1,25 @@
+name: VITRA - teste de exportação laboratorial
+on:
+  push:
+    branches: ['qa/titulacao-lab-20261231']
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /vitra-titulacao.js
+            /vitra-titulacao.css
+            /scripts/testar-layout-laboratorio.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: npx playwright-core install --with-deps webkit
+      - run: node scripts/testar-layout-laboratorio.mjs
