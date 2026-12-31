@@ -1,9 +1,13 @@
 name: VITRA - teste de consulta offline
 on:
   push:
-    branches: [main, vitra-offline-20261203, vitra-sync-20261203, pilot/campo-limpeza-20261231]
+    branches: [main, vitra-offline-20261203, vitra-sync-20261203, pilot/campo-limpeza-20261231, feature/gestao-acessos-matriz]
     paths:
       - "vitra-access.js"
+      - "vitra-report-sync.js"
+      - "tools/vitra-agenda/access-matrix-migration.sql"
+      - "tools/vitra-agenda/reports-edge.ts"
+      - "tools/vitra-agenda/areas-edge.ts"
       - "vitra-titulacao.js"
       - "vitra-titulacao.css"
       - "tools/vitra-agenda/report-core.ts"
