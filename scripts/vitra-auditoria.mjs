@@ -186,7 +186,8 @@ function audit(){
    assert(markup.includes("vitra-formation-card")&&markup.includes("Sem previsão")&&markup.includes("Poda de formação"),code+" cartão de formação incompleto");
    assert(!markup.includes("area-information")&&!markup.includes("data-field-stage")&&!markup.includes("Potencial Geral")&&!markup.includes("overdue-forecast"),code+" formação não pode simular produção");
    assert((record.c||[]).every(c=>!c[1])&&!record.t?.length&&!record.r?.length&&!record.f,code+" dados produtivos indevidos na formação");
-   assert(record.fieldPdf&&markup.includes(encodeURIComponent(record.fieldPdf)),code+" fonte de formação ausente");
+   const retired=Object.values(record.fieldRetiredPdfs||{}).flat();
+   assert((record.fieldPdf&&markup.includes(encodeURIComponent(record.fieldPdf)))||(!record.fieldPdf&&retired.length>0&&retired.every(r=>r.file&&r.sourceId&&r.reportId&&/^[a-f0-9]{40}$/.test(r.blobSha))),code+" fonte de formação ausente");
    return markup;
   }
   assert(markup.includes('class="area-identity')&&markup.includes('class="area-information"'),code+" sem estrutura de cartão");
