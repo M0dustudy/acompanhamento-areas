@@ -61,11 +61,12 @@ function wrapText(value,limit,size,bold,ctx){
  });
 }
 function reportMetadata(d,ctx){
- const own=!external(d),M=38,inner=519,columns=own?[['ÁREA',d.area],['VARIEDADE',d.variety],['PODA',date(d.poda)],['IDADE',d.age+' dias']]:[['VÁLVULA',d.area],['VARIEDADE',d.variety]];
- const col=inner/columns.length,fields=columns.map(([label,value],i)=>({label,x:M+col*(i+.5),lines:wrapText(value,col-22,12,true,ctx)}));
- const n=Math.max(...fields.map(f=>f.lines.length)),producerY=165+14*(n-1),producer=wrapText('Produtor: '+d.producer,inner-32,9,false,ctx);
- const cardHeight=producerY+9+12*(producer.length-1)-116;
- return {fields,producer,producerY,cardHeight,sectionY:116+cardHeight+14};
+ const own=!external(d),M=38,inner=519,top=97;
+ // Keep every label centered exactly above its value, with wider columns for names.
+ const columns=own?[['ÁREA',d.area,80],['VARIEDADE',d.variety,122],['PODA',date(d.poda),104],['IDADE',d.age+' dias',87],['PRODUTOR',d.producer,126]]:[['VÁLVULA',d.area,106],['VARIEDADE',d.variety,177],['PRODUTOR',d.producer,236]];
+ let left=M;const fields=columns.map(([label,value,width])=>{const field={label,x:left+width/2,limit:width-20,lines:wrapText(value,width-22,11.5,true,ctx)};left+=width;return field;});
+ const n=Math.max(...fields.map(f=>f.lines.length)),cardHeight=43+13*(n-1);
+ return {fields,top,cardHeight,sectionY:top+cardHeight+13};
 }
 const SHOW_BRIX_CHART=true;
 const CHART_STYLES=[{color:'#87623C',dash:[],mark:'circle'},{color:'#35665C',dash:[4,3],mark:'square'},{color:'#455A72',dash:[2,3],mark:'diamond'}];
@@ -81,7 +82,7 @@ function brixCharts(d){
   let ordered=[...bins.values()];if(ordered.every(b=>b.parts))ordered.sort((a,b)=>a.parts.start-b.parts.start||a.parts.end-b.parts.end||(a.parts.point??0)-(b.parts.point??0));if(ordered.length<2)continue;
   const series=groups.map((g,i)=>({label:g.condition,...CHART_STYLES[i],values:new Map(g.rows.map(r=>[streetKey(r.street),r.brix]))}));
   const batches=Math.ceil(ordered.length/7);
-  for(let j=0;j<batches;j++){let keys=ordered.slice(j*7,(j+1)*7);items.push({kind:'chart',keys,series,min,max,step,h:128,part:batches>1?j+1:null,total:batches});}
+  for(let j=0;j<batches;j++){let keys=ordered.slice(j*7,(j+1)*7);items.push({kind:'chart',keys,series,min,max,step,h:142,part:batches>1?j+1:null,total:batches});}
  }return items;
 }
 function chartLabel(b){if(!b.parts)return b.label;const p=b.parts,z=n=>String(n).padStart(2,'0');return z(p.start)+(p.start===p.end?'':'-'+z(p.end))+(p.point?' P'+p.point:'');}
@@ -107,22 +108,22 @@ function page(d,sections,pageNum,nPages,raw=true,height=842,meta){
  }
  function drawChart(item,y){
   rect(M,y,inner,item.h,'#F4F5F2',7);
-  txt('EVOLUÇÃO DO BRIX (°Bx)',M+12,y+16,9,C.green,true);
+  txt('Brix por intervalo (°Bx)',M+12,y+17,10.5,C.green,true);
   if(item.part)txt(item.part+'/'+item.total,X-12,y+16,8,C.muted,false,'right');
   const legendWidth=Math.min(100,(inner-24)/item.series.length),legendX=X-12-item.series.length*legendWidth-(item.part?33:0);
   item.series.forEach((ser,i)=>{let sx=legendX+i*legendWidth;path([[sx,y+13],[sx+20,y+13]],ser.color,1.5,ser.dash);mark(sx+10,y+13,ser);txt(ser.label,sx+25,y+16,8.5,C.ink,false,'left',legendWidth-27);});
-  const left=M+55,right=X-47,top=y+31,bottom=y+97,axisW=right-left,axisH=bottom-top;
-  const xpos=i=>left+(item.keys.length===1?.5:i/(item.keys.length-1))*axisW;
+  const left=M+55,right=X-47,top=y+34,bottom=y+108,axisW=right-left,axisH=bottom-top;
+  const xpos=i=>left+12+(item.keys.length===1?.5:i/(item.keys.length-1))*(axisW-24);
   const ypos=v=>bottom-(v-item.min)/(item.max-item.min)*axisH;
-  for(let v=item.min;v<=item.max+.00001;v+=item.step){const py=ypos(v);path([[left,py],[right,py]],'#D7DDD6',.6);txt(fmtBrix(v),left-7,py+3,8,C.muted,false,'right',29);}
-  item.keys.forEach((key,i)=>{const px=xpos(i),label=chartLabel(key),usable=axisW/Math.max(1,item.keys.length-1)-5;txt(label,px,bottom+14,8,C.ink,false,'center',Math.min(78,usable));});
+  for(let v=item.min;v<=item.max+.00001;v+=item.step){const py=ypos(v);path([[left,py],[right,py]],'#C9D3CB',.7);txt(fmtBrix(v),left-8,py+3,8.5,'#52635B',false,'right',29);}
+  item.keys.forEach((key,i)=>{const px=xpos(i),label=chartLabel(key),usable=axisW/Math.max(1,item.keys.length-1)-5;txt(label,px,bottom+19,8.5,C.ink,false,'center',Math.min(78,usable));});
   for(const ser of item.series){let points=[];const flush=()=>{path(points,ser.color,1.65,ser.dash);points.forEach(([px,py])=>mark(px,py,ser));points=[];};
    item.keys.forEach((key,i)=>{const value=ser.values.get(key.key);if(Number.isFinite(value))points.push([xpos(i),ypos(value)]);else flush();});flush();}
+  if(item.keys.length<=6&&item.series.length<=2){item.keys.forEach((key,i)=>{const points=item.series.map(ser=>({ser,value:ser.values.get(key.key)})).filter(p=>Number.isFinite(p.value)).sort((a,b)=>b.value-a.value);points.forEach((p,j)=>{const py=ypos(p.value),above=points.length===2?j===0:py>top+10;const labelY=above?py-6:Math.min(bottom+10,py+12);txt(fmtBrix(p.value),xpos(i),labelY,8.2,p.ser.color,true,'center',44);});});}
  }
- rect(0,0,W,H,raw?C.white:C.paper);rect(0,0,W,5,C.gold);txt('VITRA',M,33,18,C.green,true);txt('EXPOFRUT BRASIL',X,31,9,C.muted,true,'right');txt('CONTROLE DE QUALIDADE · LABORATÓRIO',M,55,9,C.gold,true);txt('Análise de Brix e Acidez',M,82,24,C.green,true);
- const count=d.groups.reduce((n,g)=>n+g.rows.length,0);txt(date(d.date)+'  ·  '+count+' amostras',M,103,10,C.muted);rect(M,116,inner,meta.cardHeight,'#EEF2EC',7);
- meta.fields.forEach(field=>{txt(field.label,field.x,132,8,C.muted,true,'center');field.lines.forEach((line,i)=>txt(line,field.x,151+i*14,12,C.green,true,'center',inner/meta.fields.length-12));});
- meta.producer.forEach((line,i)=>txt(line,W/2,meta.producerY+i*12,9,C.muted,false,'center',inner-24));
+ rect(0,0,W,H,raw?C.white:C.paper);rect(0,0,W,5,C.gold);txt('VITRA',M,28,15,C.green,true);txt('EXPOFRUT BRASIL',X,27,8.5,C.muted,true,'right');txt('CONTROLE DE QUALIDADE · LABORATÓRIO',M,46,8.5,C.gold,true);txt('Análise de Brix e Acidez',M,68,18,C.green,true);
+ const count=d.groups.reduce((n,g)=>n+g.rows.length,0);txt(date(d.date)+'  ·  '+count+' amostras',M,84,9.5,C.muted);rect(M,meta.top,inner,meta.cardHeight,'#EEF2EC',7);
+ meta.fields.forEach(field=>{txt(field.label,field.x,meta.top+14,8,C.muted,true,'center');field.lines.forEach((line,i)=>txt(line,field.x,meta.top+31+i*13,11.5,C.green,true,'center',field.limit));});
  let y=meta.sectionY;for(const item of sections){
   if(item.kind==='chart'){drawChart(item,y);y+=item.h+10;continue;}
   if(item.kind==='obs'){rect(M,y,inner,item.h,'#F3EEE7',7);rect(M+7,y+10,2,item.h-20,'#B18D55',1);txt('OBSERVAÇÃO DE CAMPO',M+16,y+17,9,'#77533A',true);item.lines.forEach((l,i)=>txt(l,M+16,y+33+i*14,10.5,'#373431',true,'left',inner-32));y+=item.h+10;continue;}

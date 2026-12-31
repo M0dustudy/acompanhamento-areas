@@ -15,8 +15,8 @@ try{
  assert.equal(await page.locator('[data-preview] canvas').count(),1);
  const bytes=await page.evaluate(async r=>[...new Uint8Array(await VitraTitulacao.pdf(r).arrayBuffer())],record);
  const pdf=Buffer.from(bytes).toString('latin1');
- for(const token of ['CONTROLE DE QUALIDADE · LABORATÓRIO','(ÁREA)','(VARIEDADE)','(PODA)','(IDADE)','(Produtor: EXPOFRUT)','OBSERVAÇÃO DE CAMPO']) assert(pdf.includes(token));
- assert(pdf.includes('/MediaBox [0 0 595 842]'));assert(!pdf.includes('PODA / IDADE'));assert(!pdf.includes('PRÉ-COLHEITA'));assert.equal(pdf.match(/\(VITRA\)/g)?.length,1);assert.equal(pdf.includes('EVOLUÇÃO DO BRIX'),chart);
+ for(const token of ['CONTROLE DE QUALIDADE · LABORATÓRIO','(ÁREA)','(VARIEDADE)','(PODA)','(IDADE)','(PRODUTOR)','(EXPOFRUT)','OBSERVAÇÃO DE CAMPO']) assert(pdf.includes(token));
+ assert(pdf.includes('/MediaBox [0 0 595 842]'));assert(!pdf.includes('PODA / IDADE'));assert(!pdf.includes('PRÉ-COLHEITA'));assert.equal(pdf.match(/\(VITRA\)/g)?.length,1);assert.equal(pdf.includes('Brix por intervalo'),chart);
  const png=await page.evaluate(async r=>{const [blob]=await VitraTitulacao.png(r);return [...new Uint8Array(await blob.arrayBuffer()).slice(0,8)]},record);
  assert.deepEqual(png,[137,80,78,71,13,10,26,10]);
  const external=await page.evaluate(r=>VitraTitulacao.pages(VitraTitulacao.validate({...r,area:'V6',producer:'PRODUTOR TESTE',origin:'external'}),true)[0].stream,record);
