@@ -3691,3 +3691,11 @@ dialog.vf-pilot-zoom[open]>header>[data-photo-close]{grid-column:3;justify-self:
  .va-matrix-toggle strong,.va-matrix-edit strong{font-size:13px}.va-matrix-toggle small,.va-matrix-edit small{font-size:11px}
 }
 @media(min-width:701px) and (max-width:950px){.va-matrix-layout{grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:12px}.va-matrix-report-list{grid-template-columns:minmax(0,1fr)}}
+
+/* Conteúdo e ações em regiões distintas: sem cartões aparecendo por baixo do rodapé. */
+#va-management-modal.va-access-matrix-dialog .va-modal{display:flex!important;flex-direction:column!important;overflow:hidden!important}
+#va-management-modal.va-access-matrix-dialog .va-modal>h3,#va-management-modal.va-access-matrix-dialog .va-modal>p{flex:none!important}
+#va-management-modal.va-access-matrix-dialog #va-modal-form{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;overflow:hidden!important;gap:0!important}
+#va-management-modal.va-access-matrix-dialog .va-matrix-scroll{display:grid;gap:12px;min-width:0;min-height:0;flex:1 1 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:0 3px 12px 0}
+#va-management-modal.va-access-matrix-dialog .va-modal-buttons{position:static!important;flex:0 0 auto!important;margin:0!important;box-shadow:none!important;padding:8px 0 0!important;z-index:auto!important}
+#va-management-modal.va-access-matrix-dialog .va-matrix-nav{max-height:none;overflow:visible}
