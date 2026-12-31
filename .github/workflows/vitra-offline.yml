@@ -90,7 +90,7 @@ jobs:
             /manifest.webmanifest
             /imagens/
             /scripts/
-            /tools/vitra-agenda/access-edge.ts
+            /tools/vitra-agenda/
             /tools/vitra-agenda/report-core.ts
             /relatorios/acompanhamento de área/ACOMPANHAMENTO_DE_AREA_PRE_-_COLHEITA-1791556756759-pt_BR.pdf
       - uses: actions/setup-node@v4
@@ -115,6 +115,16 @@ jobs:
           if-no-files-found: error
       - run: node scripts/testar-layout-acessos-local.mjs
       - run: node scripts/testar-gestao-redesign.mjs
+        env:
+          VITRA_MATRIX_SCREENSHOTS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vitra-gestao-acessos-visual
+          path: |
+            access-matrix-390.png
+            access-matrix-1440.png
+          retention-days: 2
+          if-no-files-found: error
       - run: node scripts/testar-permissoes-relatorios.mjs
       - run: node scripts/testar-sincronizacao-relatorios.mjs
       - run: node scripts/testar-calculos-relatorios.mjs
@@ -134,6 +144,40 @@ jobs:
       - run: node scripts/testar-atualizacao-navegador.mjs
 
       - run: node scripts/testar-snapshot-offline.mjs
+
+  access-matrix:
+    name: Matriz de acessos e autorização por autor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.html
+            /*.js
+            /*.css
+            /manifest.webmanifest
+            /imagens/
+            /scripts/
+            /tools/vitra-agenda/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: node scripts/testar-permissoes-relatorios.mjs
+      - run: node scripts/testar-gestao-redesign.mjs
+        env:
+          VITRA_MATRIX_SCREENSHOTS: '1'
+      - run: HISTORY_MATRIX=1 node scripts/testar-historico-tipos-navegador.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vitra-access-matrix-screenshots
+          path: access-matrix-*.png
+          retention-days: 2
+          if-no-files-found: warn
 
   estoque-webkit:
     name: Estoque integrado no motor Safari/WebKit
