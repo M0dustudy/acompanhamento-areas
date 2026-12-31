@@ -12,13 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          filter: blob:none
           sparse-checkout: |
-            /*
-            !relatorios/
+            /*.html
+            /*.js
+            /*.css
+            /manifest.webmanifest
+            /imagens/
+            /scripts/
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save playwright-core@1.51.1 playwright@1.51.1
-      - run: npx playwright install --with-deps chromium
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
       - run: node scripts/testar-acompanhamento-piloto.mjs
