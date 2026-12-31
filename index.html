@@ -2238,8 +2238,8 @@ showHome();
  }
  function refreshFieldDecoration(){if(!active())return;if(fieldChartPointer){pendingFieldDecoration=true;return;}pendingFieldDecoration=false;const already=!!document.querySelector('#panel>.vf-pilot-banner');resetPhotos();decorate(already);}
  const releaseFieldPointer=()=>{fieldChartPointer=false;if(pendingFieldDecoration)requestAnimationFrame(refreshFieldDecoration)};
- document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.vtp svg[data-pilot-chart]'))fieldChartPointer=true;},true);
- window.addEventListener('pointerup',releaseFieldPointer,true);window.addEventListener('pointercancel',releaseFieldPointer,true);window.addEventListener('blur',releaseFieldPointer);
+ document.addEventListener?.('pointerdown',e=>{if(e.target.closest?.('.vtp svg[data-pilot-chart]'))fieldChartPointer=true;},true);
+ window.addEventListener?.('pointerup',releaseFieldPointer,true);window.addEventListener?.('pointercancel',releaseFieldPointer,true);window.addEventListener?.('blur',releaseFieldPointer);
  const oldRender=render;render=function(){resetPhotos();oldRender();if(pilot&&!window.VITRA_FIELD_PILOT_ALLOWED?.())pilot=null;decorate()};
  const oldPs=ps;ps=function(s){resetPhotos();const result=oldPs(s);window.VITRA_FIELD_REFRESH?.();return result};
  const oldMark=markMain;markMain=function(k){if(!modeModule[k])resetPhotos();return oldMark(k)};
